@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { Download, Eye, FileText, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PdfAutofillBar } from "@/components/dashboard/pdf-autofill-bar";
 
 function previewKind(fileName: string): "pdf" | "image" | "other" {
   const lower = fileName.toLowerCase();
@@ -16,11 +17,13 @@ export function DocumentPreviewButton({
   fileName,
   label = "Anteprima",
   className,
+  applicationId,
 }: {
   src: string;
   fileName: string;
   label?: string;
   className?: string;
+  applicationId?: string;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -41,6 +44,7 @@ export function DocumentPreviewButton({
         <DocumentPreviewOverlay
           src={src}
           fileName={fileName}
+          applicationId={applicationId}
           onClose={() => setOpen(false)}
         />
       ) : null}
@@ -51,30 +55,34 @@ export function DocumentPreviewButton({
 export function DocumentPreviewOverlay({
   src,
   fileName,
+  applicationId,
   onClose,
 }: {
   src: string;
   fileName: string;
+  applicationId?: string;
   onClose: () => void;
 }) {
   const kind = previewKind(fileName);
+  const [currentSrc, setCurrentSrc] = useState(src);
+  const [currentFileName, setCurrentFileName] = useState(fileName);
 
   return (
     <div
       className="fixed inset-0 z-[100] flex flex-col bg-slate-950/92 backdrop-blur-sm animate-in fade-in-0 duration-150"
       role="dialog"
       aria-modal="true"
-      aria-label={fileName}
+      aria-label={currentFileName}
     >
       <header className="flex shrink-0 items-center justify-between gap-3 border-b border-white/10 px-4 py-3 sm:px-6">
         <div className="min-w-0">
-          <p className="truncate text-sm font-semibold text-white">{fileName}</p>
+          <p className="truncate text-sm font-semibold text-white">{currentFileName}</p>
           <p className="text-xs text-slate-400">Anteprima</p>
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <a
-            href={src}
-            download={fileName}
+            href={currentSrc}
+            download={currentFileName}
             target="_blank"
             rel="noreferrer"
             className="inline-flex min-h-10 cursor-pointer items-center gap-2 rounded-xl bg-white px-3 text-sm font-semibold text-slate-900 transition hover:bg-slate-100"
@@ -95,19 +103,33 @@ export function DocumentPreviewOverlay({
         </div>
       </header>
 
+      {kind === "pdf" && (
+        <div className="px-4 pt-3 sm:px-6">
+          <PdfAutofillBar
+            pdfUrl={currentSrc}
+            fileName={currentFileName}
+            defaultApplicationId={applicationId}
+            onPdfUpdated={(newBlobUrl) => {
+              setCurrentSrc(newBlobUrl);
+            }}
+          />
+        </div>
+      )}
+
       <div className="flex min-h-0 flex-1 items-center justify-center p-3 sm:p-6">
         {kind === "pdf" ? (
           <iframe
-            title={fileName}
-            src={src}
+            key={currentSrc}
+            title={currentFileName}
+            src={currentSrc}
             className="h-full min-h-[70vh] w-full max-w-5xl rounded-xl bg-white shadow-2xl"
           />
         ) : null}
         {kind === "image" ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img
-            src={src}
-            alt={fileName}
+            src={currentSrc}
+            alt={currentFileName}
             className="max-h-full max-w-full rounded-xl object-contain shadow-2xl"
           />
         ) : null}
@@ -119,8 +141,8 @@ export function DocumentPreviewOverlay({
               scaricarlo.
             </p>
             <a
-              href={src}
-              download={fileName}
+              href={currentSrc}
+              download={currentFileName}
               target="_blank"
               rel="noreferrer"
               className="inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-xl bg-primary-600 px-5 text-sm font-semibold text-white hover:bg-primary-700"

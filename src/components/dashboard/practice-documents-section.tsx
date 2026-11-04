@@ -271,6 +271,7 @@ function DocRow({
               src={doc.driveFileUrl}
               fileName={doc.renamedFileName}
               label="Anteprima"
+              applicationId={doc.applicationId}
             />
           ) : null}
         </div>
