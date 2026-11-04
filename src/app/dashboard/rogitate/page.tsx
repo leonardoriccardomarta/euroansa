@@ -150,7 +150,7 @@ export default async function RogitatePage() {
         revenue,
         payout: collaboratorPayout(revenue, effectiveShare),
         ltv: calculateLtv(r.loanAmount, r.propertyAmount),
-        clientProfitability: calculateClientProfitability(r.commissionClient, r.loanAmount),
+        clientProfitability: calculateClientProfitability(revenue, r.loanAmount),
         month: monthKey(when),
         brokerName:
           allUsers.find((u) => u.id === r.brokerId)?.name ?? "n.d.",
@@ -186,9 +186,9 @@ export default async function RogitatePage() {
   const grandCqs = calculated.reduce((s, r) => s + (r.commissionCqs ?? 0), 0);
   const grandNotaio = calculated.reduce((s, r) => s + (r.commissionNotary ?? 0), 0);
   const grandPrestiti = calculated.reduce((s, r) => s + (r.commissionLoans ?? 0), 0);
-  const grandProfitability = grandErogato > 0 ? (grandCliente / grandErogato) * 100 : null;
   const grandRevenue = calculated.reduce((s, r) => s + r.revenue, 0);
   const grandPayout = calculated.reduce((s, r) => s + r.payout, 0);
+  const grandProfitability = grandErogato > 0 ? (grandRevenue / grandErogato) * 100 : null;
 
   const overrideRevenue = overrideRows.reduce((s, r) => s + r.revenue, 0);
   const overridePayout = overrideRows.reduce((s, r) => s + r.payout, 0);
@@ -367,9 +367,9 @@ export default async function RogitatePage() {
           const monthCqs = list.reduce((s, r) => s + (r.commissionCqs ?? 0), 0);
           const monthNotaio = list.reduce((s, r) => s + (r.commissionNotary ?? 0), 0);
           const monthPrestiti = list.reduce((s, r) => s + (r.commissionLoans ?? 0), 0);
-          const monthProfitability = monthErogato > 0 ? (monthCliente / monthErogato) * 100 : null;
           const monthRevenue = list.reduce((s, r) => s + r.revenue, 0);
           const monthPayout = list.reduce((s, r) => s + r.payout, 0);
+          const monthProfitability = monthErogato > 0 ? (monthRevenue / monthErogato) * 100 : null;
 
           return (
             <section

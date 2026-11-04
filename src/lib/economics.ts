@@ -156,17 +156,17 @@ export function calculateLtv(
 }
 
 /**
- * Redditività Cliente %: (CLIENTE € / EROGATO) * 100
- * Ritorna null se erogato è <= 0.
+ * % Cliente / Redditività: (FATTURATO / EROGATO) * 100
+ * Ritorna null se erogato è <= 0 o fatturato è 0.
  */
 export function calculateClientProfitability(
-  commissionClient: number | null | undefined,
+  revenue: number | null | undefined,
   loanAmount: number | null | undefined,
 ): number | null {
-  const client = n(commissionClient);
+  const rev = n(revenue);
   const loan = n(loanAmount);
   if (loan <= 0) return null;
-  return (client / loan) * 100;
+  return (rev / loan) * 100;
 }
 
 export function collaboratorPayout(
