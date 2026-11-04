@@ -142,7 +142,7 @@ export function fullPracticeRevenue(c: CommissionInputs): number {
 }
 
 /**
- * LTV: (EROGATO / CASA) * 100
+ * LTC: (EROGATO / CASA) * 100
  * Ritorna null se CASA è <= 0 o erogato è nullo.
  */
 export function calculateLtv(

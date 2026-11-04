@@ -198,7 +198,7 @@ export default async function RogitatePage() {
       <div>
         <h1 className="text-3xl font-bold text-slate-900">Rogitate</h1>
         <p className="mt-2 text-slate-600">
-          Audit gestionale pratiche concluse con metriche finanziarie complete (Erogato, Casa, LTV, Redditività, Provvigioni e Quote).{" "}
+          Audit gestionale pratiche concluse con metriche finanziarie complete (Erogato, Casa, LTC, Redditività, Provvigioni e Quote).{" "}
           {session.role === "ADMIN" ? (
             <>Quote per broker (impostate in Utenti o nella pratica).</>
           ) : (
@@ -241,7 +241,7 @@ export default async function RogitatePage() {
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            LTV Medio Ponderato
+            LTC Medio Ponderato
           </p>
           <p className="mt-1 text-2xl font-bold text-sky-700">
             {grandLtv == null ? "n.d." : `${grandLtv.toFixed(1)}%`}
@@ -388,7 +388,7 @@ export default async function RogitatePage() {
                 </div>
                 <div className="flex flex-wrap items-center gap-4 text-sm">
                   <div>
-                    <span className="text-xs text-slate-500">LTV Ponderato:</span>{" "}
+                    <span className="text-xs text-slate-500">LTC Ponderato:</span>{" "}
                     <span className="font-semibold text-sky-700">
                       {monthLtv == null ? "n.d." : `${monthLtv.toFixed(1)}%`}
                     </span>
@@ -422,7 +422,7 @@ export default async function RogitatePage() {
                       <th className="px-2 py-2.5">Rogito</th>
                       <th className="px-2 py-2.5 text-right">Erogato</th>
                       <th className="px-2 py-2.5 text-right">Casa</th>
-                      <th className="px-2 py-2.5 text-right">LTV</th>
+                      <th className="px-2 py-2.5 text-right">LTC</th>
                       <th className="px-2 py-2.5 text-right">Polizza €</th>
                       <th className="px-2 py-2.5 text-right">Banca €</th>
                       <th className="px-2 py-2.5 text-right">Cliente €</th>

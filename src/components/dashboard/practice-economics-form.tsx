@@ -279,7 +279,7 @@ export function PracticeEconomicsForm({
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="ltvPercent">% LTV</Label>
+            <Label htmlFor="ltvPercent">% LTC</Label>
             <Input
               id="ltvPercent"
               name="ltvPercent"
