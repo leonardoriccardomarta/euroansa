@@ -97,7 +97,7 @@ const responseSchema = {
   required: ["documentType", "isValid", "extractedData", "validationIssues"],
 };
 
-function sanitizeNamePart(value: string | null | undefined): string {
+export function sanitizeNamePart(value: string | null | undefined): string {
   if (!value) return "NA";
   return (
     value
@@ -111,16 +111,25 @@ function sanitizeNamePart(value: string | null | undefined): string {
 /** Standard naming per i documenti della pratica */
 export function buildStandardizedFileName(
   documentType: DocumentType,
-  extracted: ExtractedDocumentData,
+  extracted: Partial<ExtractedDocumentData>,
   originalFileName: string,
+  clientSurnameHint?: string,
 ): string {
   const ext = originalFileName.includes(".")
     ? originalFileName.slice(originalFileName.lastIndexOf("."))
     : ".pdf";
   const safeExt = ext.toLowerCase() === ".pdf" ? ".pdf" : ext;
-  const surname = sanitizeNamePart(
-    extracted.lastName || extracted.firstName,
+
+  // Strict Applicant Prefix Locking:
+  // If clientSurnameHint is provided, ALWAYS use it as the leading prefix.
+  // Never let notary/seller/appraiser/bank overwrite the client surname.
+  const lockedSurname = clientSurnameHint
+    ? sanitizeNamePart(clientSurnameHint).toUpperCase()
+    : "";
+  const extractedSurname = sanitizeNamePart(
+    extracted.lastName || extracted.firstName || "",
   ).toUpperCase();
+  const surname = lockedSurname || extractedSurname || "DOC";
   const origLower = originalFileName.toLowerCase();
 
   // 1. EUROANSA Folder (Signed Compliance Forms - OUTSIDE Requirements Checklist)
@@ -180,11 +189,14 @@ export function buildStandardizedFileName(
     }
     return `${surname}_Visura_Catastale${detail}${safeExt}`;
   }
-  if (documentType === "ATTO_IMMOBILE") {
+  if (documentType === "ATTO_IMMOBILE" || /atto.*notar|atto.*provenienza|rogito|compravendita/i.test(origLower)) {
     return `${surname}_Atto_Provenienza${safeExt}`;
   }
-  if (documentType === "PRELIMINARE_COMPRAVENDITA") {
+  if (documentType === "PRELIMINARE_COMPRAVENDITA" || /preliminare.*compravendita|compromesso/i.test(origLower)) {
     return `${surname}_Preliminare_Compravendita${safeExt}`;
+  }
+  if (/perizia/i.test(origLower)) {
+    return `${surname}_Perizia_Immobile${safeExt}`;
   }
 
   // 4. CLIENT Folder: Base & Anagrafica
@@ -283,6 +295,16 @@ export function buildStandardizedFileName(
   if (documentType === "QUIETANZA_RATA_MUTUO") return `${surname}_Quietanza_Rata_Mutuo${safeExt}`;
   if (documentType === "NUMERO_TELEFONO_COMMERCIALISTA") return `${surname}_Telefono_Commercialista${safeExt}`;
 
+  if (documentType === "SCONOSCIUTO") {
+    const rawClean = sanitizeNamePart(
+      originalFileName.replace(/\.[^/.]+$/, "").replace(/^[_\s-]+|[_\s-]+$/g, ""),
+    );
+    if (rawClean && rawClean !== "DOC" && rawClean !== surname) {
+      return `${surname}_${rawClean}${safeExt}`;
+    }
+    return `${surname}_Documento${safeExt}`;
+  }
+
   const prefix = FILE_NAME_PREFIX[documentType] ?? "Doc";
   return `${surname}_${sanitizeNamePart(prefix)}${safeExt}`;
 }
@@ -321,6 +343,7 @@ export async function analyzeDocument(params: {
   buffer: Buffer;
   mimeType: string;
   originalFileName: string;
+  clientSurname?: string;
 }): Promise<AnalyzeDocumentResult> {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey) {
@@ -499,6 +522,7 @@ Numeri numerici. File originale (solo hint): ${params.originalFileName}`;
             documentType,
             extractedData,
             params.originalFileName,
+            params.clientSurname,
           ),
         };
       } catch (error) {

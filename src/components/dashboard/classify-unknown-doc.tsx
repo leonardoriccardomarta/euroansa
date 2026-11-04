@@ -28,6 +28,10 @@ export function ClassifyUnknownDoc({
 
   const isUnknown = !currentType || currentType === "SCONOSCIUTO";
   const label = isUnknown ? "Classifica…" : "Cambia tipo…";
+  const [customText, setCustomText] = useState("");
+
+  const isCustomMode = value === "__CUSTOM__";
+  const canConfirm = isCustomMode ? customText.trim().length > 0 : Boolean(value);
 
   return (
     <div className="mt-2">
@@ -37,7 +41,11 @@ export function ClassifyUnknownDoc({
           variant="outline"
           size="sm"
           className="h-8 text-xs"
-          onClick={() => setOpen(true)}
+          onClick={() => {
+            setValue("");
+            setCustomText("");
+            setOpen(true);
+          }}
         >
           {label}
         </Button>
@@ -55,17 +63,31 @@ export function ClassifyUnknownDoc({
                 {DOCUMENT_TYPE_LABELS[t] ?? t}
               </option>
             ))}
+            <option value="__CUSTOM__">+ Altra etichetta (es. DELEGA)…</option>
           </select>
+          {isCustomMode ? (
+            <input
+              type="text"
+              placeholder="Es. DELEGA"
+              value={customText}
+              onChange={(e) => setCustomText(e.target.value)}
+              className="h-8 w-36 rounded-md border border-slate-200 bg-white px-2 text-xs uppercase"
+              disabled={pending}
+              autoFocus
+            />
+          ) : null}
           <Button
             type="button"
             size="sm"
             className="h-8 bg-primary-600 text-xs hover:bg-primary-700"
-            disabled={pending || !value}
+            disabled={pending || !canConfirm}
             onClick={() => {
               startTransition(async () => {
+                const typeToSubmit = isCustomMode ? customText.trim() : value;
                 const res = await classifyUnknownDocumentAction(
                   documentId,
-                  value as DocumentType,
+                  typeToSubmit,
+                  isCustomMode,
                 );
                 if ("error" in res) {
                   toast.error(res.error);
@@ -89,7 +111,11 @@ export function ClassifyUnknownDoc({
             size="sm"
             className="h-8 text-xs"
             disabled={pending}
-            onClick={() => setOpen(false)}
+            onClick={() => {
+              setOpen(false);
+              setValue("");
+              setCustomText("");
+            }}
           >
             Annulla
           </Button>

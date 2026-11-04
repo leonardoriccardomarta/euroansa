@@ -334,6 +334,10 @@ export const documents = pgTable("documents", {
   analysisClaimedAt: timestamp("analysis_claimed_at", { withTimezone: true }),
   extractedData: jsonb("extracted_data").$type<ExtractedDocumentData>(),
   validationIssues: text("validation_issues").array().notNull().default([]),
+  /** Etichetta personalizzata (es. DELEGA o tipo libero fuori checklist) */
+  customLabel: text("custom_label"),
+  /** Posizione manuale drag-and-drop nella cartella */
+  displayOrder: real("display_order").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 

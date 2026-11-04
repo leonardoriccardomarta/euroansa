@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { desc, eq } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import { ChevronLeft, Folder } from "lucide-react";
 import { getSession } from "@/lib/auth";
 import { db } from "@/db";
@@ -11,11 +11,11 @@ import { isLegacyDriveKey } from "@/lib/storage/paths";
 import {
   CreateFolderForm,
   DeleteFolderButton,
-  DocumentFileRow,
   FolderReorderButtons,
   FolderUploadButton,
   RenameFolderDialog,
 } from "@/components/dashboard/file-browser-actions";
+import { DraggableFolderFilesList } from "@/components/dashboard/draggable-folder-files-list";
 import { RelazioneFileActions } from "@/components/dashboard/relazione-file-actions";
 import { ZipDownloadButton } from "@/components/dashboard/zip-download-button";
 
@@ -48,7 +48,7 @@ export default async function ClientFilesPage({
     .select()
     .from(documents)
     .where(eq(documents.applicationId, id))
-    .orderBy(desc(documents.createdAt));
+    .orderBy(asc(documents.displayOrder), desc(documents.createdAt));
 
   const fallbackFolder = folders[0] ?? "DOC";
 
@@ -156,26 +156,12 @@ export default async function ClientFilesPage({
                 </div>
               </div>
 
-              {list.length === 0 ? (
-                <p className="text-sm text-slate-500">Cartella vuota.</p>
-              ) : (
-                <div>
-                  {list.map((doc) => (
-                    <DocumentFileRow
-                      key={doc.id}
-                      documentId={doc.id}
-                      name={doc.renamedFileName}
-                      downloadUrl={doc.driveFileUrl}
-                      legacyDrive={isLegacyDriveKey(doc.driveFileId)}
-                      meta={`${DOCUMENT_TYPE_LABELS[doc.documentType] ?? doc.documentType}${
-                        doc.isValid ? "" : ", da verificare"
-                      }`}
-                      availableFolders={folders}
-                      currentFolder={label}
-                    />
-                  ))}
-                </div>
-              )}
+              <DraggableFolderFilesList
+                applicationId={app.id}
+                folderName={label}
+                initialDocuments={list}
+                availableFolders={folders}
+              />
             </section>
           );
         })}

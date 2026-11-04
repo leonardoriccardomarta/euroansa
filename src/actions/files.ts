@@ -1,12 +1,13 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { applications, documents } from "@/db/schema";
 import type { DocumentType } from "@/db/schema";
 import { requireSession, type SessionUser } from "@/lib/auth";
 import { getAppBaseUrl } from "@/lib/app-url";
+import { sanitizeNamePart } from "@/lib/ai/analyze-document";
 import {
   CHECKLIST_DOCUMENT_TYPES,
   FILE_NAME_PREFIX,
@@ -21,6 +22,7 @@ import {
   type StorageFolderKind,
 } from "@/lib/config/documents";
 import {
+  getTargetApplicantSurname,
   processIncomingFiles,
   refreshApplicationState,
   resolveUniqueFileName,
@@ -282,7 +284,7 @@ export async function renameStorageFolderAction(
     .where(
       and(
         eq(documents.applicationId, applicationId),
-        eq(documents.storageSubfolder, sanitizedOld),
+        sql`LOWER(TRIM(${documents.storageSubfolder})) = LOWER(TRIM(${sanitizedOld}))`,
       ),
     );
 
@@ -406,7 +408,7 @@ export async function deleteStorageFolderAction(
     .where(
       and(
         eq(documents.applicationId, applicationId),
-        eq(documents.storageSubfolder, name),
+        sql`LOWER(TRIM(${documents.storageSubfolder})) = LOWER(TRIM(${name}))`,
       ),
     );
 
@@ -426,7 +428,7 @@ export async function deleteStorageFolderAction(
       .where(
         and(
           eq(documents.applicationId, applicationId),
-          eq(documents.storageSubfolder, name),
+          sql`LOWER(TRIM(${documents.storageSubfolder})) = LOWER(TRIM(${name}))`,
         ),
       );
   }
@@ -435,7 +437,9 @@ export async function deleteStorageFolderAction(
     app.storageFolders?.length > 0
       ? app.storageFolders
       : defaultStorageFolders(app.clientName, app.isCouple);
-  const folders = base.filter((f) => f !== name);
+  const folders = base.filter(
+    (f) => f.trim().toLowerCase() !== name.trim().toLowerCase(),
+  );
 
   await db
     .update(applications)
@@ -847,19 +851,18 @@ export async function acceptDocumentAnywayAction(documentId: string) {
 }
 
 /**
- * Classifica / cambia tipo checklist di un documento (anche già tipizzato).
- * Rinomina, cartella DOC/IMMOBILE, spunta checklist.
+ * Classifica / cambia tipo checklist di un documento (o assegna etichetta custom).
+ * Rinomina con prefisso rigorosamente bloccato sul cognome del richiedente.
  */
 export async function classifyUnknownDocumentAction(
   documentId: string,
-  documentType: DocumentType,
+  typeOrCustom: string,
+  isCustom?: boolean,
 ) {
   const session = await requireSession();
-  if (!documentType || documentType === "SCONOSCIUTO") {
-    return { error: "Scegli un tipo dalla checklist" };
-  }
-  if (!CHECKLIST_DOCUMENT_TYPES.includes(documentType)) {
-    return { error: "Tipo non valido per la checklist" };
+  const trimmed = typeOrCustom?.trim();
+  if (!trimmed) {
+    return { error: "Specificare una classificazione o tipo valido" };
   }
 
   const [doc] = await db
@@ -876,37 +879,145 @@ export async function classifyUnknownDocumentAction(
   const ext = doc.rawFileName.includes(".")
     ? doc.rawFileName.slice(doc.rawFileName.lastIndexOf("."))
     : ".pdf";
-  const surname = clientSurnameShort(app.clientName);
-  const prefix = FILE_NAME_PREFIX[documentType] ?? "doc";
-  const renamedFileName = `${surname}_${prefix}${ext}`;
 
-  const folderKind = storageFolderKindForDocument(documentType);
-  const storageSubfolder = storageSubfolderLabel(folderKind, app.clientName);
+  // Strict Applicant Prefix Locking:
+  const surname = getTargetApplicantSurname(app, doc.storageSubfolder);
+
+  const isChecklistType =
+    !isCustom && CHECKLIST_DOCUMENT_TYPES.includes(trimmed as DocumentType);
+
+  if (isChecklistType) {
+    const documentType = trimmed as DocumentType;
+    const prefix = FILE_NAME_PREFIX[documentType] ?? "doc";
+    const renamedFileName = `${surname}_${prefix}${ext}`;
+    const folderKind = storageFolderKindForDocument(documentType);
+    const storageSubfolder =
+      doc.storageSubfolder || storageSubfolderLabel(folderKind, app.clientName);
+
+    await db
+      .update(documents)
+      .set({
+        documentType,
+        customLabel: null,
+        isValid: true,
+        renamedFileName,
+        storageSubfolder,
+        validationIssues: [],
+      })
+      .where(eq(documents.id, documentId));
+
+    const required = new Set(app.requiredDocumentTypes ?? []);
+    required.add(documentType);
+    await db
+      .update(applications)
+      .set({
+        requiredDocumentTypes: [...required],
+        updatedAt: new Date(),
+      })
+      .where(eq(applications.id, app.id));
+
+    await refreshApplicationState(app.id);
+    revalidateFiles(app.id);
+    return { ok: true as const, renamedFileName };
+  }
+
+  // Custom classification label (es. DELEGA, PERIZIA GIURATA, ecc.)
+  const cleanLabel = trimmed.replace(/[\\/:*?"<>|]+/g, " ");
+  const cleanNamePart = sanitizeNamePart(cleanLabel);
+  const renamedFileName = `${surname}_${cleanNamePart}${ext}`;
 
   await db
     .update(documents)
     .set({
-      documentType,
+      documentType: "SCONOSCIUTO",
+      customLabel: cleanLabel,
       isValid: true,
       renamedFileName,
-      storageSubfolder,
       validationIssues: [],
     })
     .where(eq(documents.id, documentId));
 
-  const required = new Set(app.requiredDocumentTypes ?? []);
-  required.add(documentType);
+  await refreshApplicationState(app.id);
+  revalidateFiles(app.id);
+  return { ok: true as const, renamedFileName, customLabel: cleanLabel };
+}
+
+/**
+ * Modifica libera dell'etichetta per documenti (es. IMMOBILE o EUROANSA fuori checklist).
+ */
+export async function updateDocumentCustomLabelAction(
+  documentId: string,
+  newLabel: string,
+) {
+  const session = await requireSession();
+  const trimmed = newLabel?.trim();
+  if (!trimmed) {
+    return { error: "Inserisci un'etichetta valida" };
+  }
+
+  const [doc] = await db
+    .select()
+    .from(documents)
+    .where(eq(documents.id, documentId))
+    .limit(1);
+  if (!doc) return { error: "Documento non trovato" };
+
+  const access = await assertCanAccessApp(session, doc.applicationId);
+  if ("error" in access && access.error) return { error: access.error };
+  const app = access.app!;
+
+  const ext = doc.rawFileName.includes(".")
+    ? doc.rawFileName.slice(doc.rawFileName.lastIndexOf("."))
+    : ".pdf";
+  const surname = getTargetApplicantSurname(app, doc.storageSubfolder);
+  const cleanLabel = trimmed.replace(/[\\/:*?"<>|]+/g, " ");
+  const cleanNamePart = sanitizeNamePart(cleanLabel);
+  const renamedFileName = `${surname}_${cleanNamePart}${ext}`;
+
   await db
-    .update(applications)
+    .update(documents)
     .set({
-      requiredDocumentTypes: [...required],
-      updatedAt: new Date(),
+      customLabel: cleanLabel,
+      renamedFileName,
+      isValid: true,
+      validationIssues: (doc.validationIssues ?? []).filter(
+        (i) => !/tipo non riconosciuto|sconosciuto/i.test(i),
+      ),
     })
-    .where(eq(applications.id, app.id));
+    .where(eq(documents.id, documentId));
 
   await refreshApplicationState(app.id);
   revalidateFiles(app.id);
-  return { ok: true as const, renamedFileName };
+  return { ok: true as const, renamedFileName, customLabel: cleanLabel };
+}
+
+/**
+ * Persiste l'ordine visuale (display_order) dei documenti all'interno di una cartella (drag-and-drop).
+ */
+export async function reorderDocumentsAction(
+  applicationId: string,
+  folderName: string,
+  orderedDocumentIds: string[],
+) {
+  const session = await requireSession();
+  const access = await assertCanAccessApp(session, applicationId);
+  if ("error" in access && access.error) return { error: access.error };
+
+  for (let i = 0; i < orderedDocumentIds.length; i++) {
+    const docId = orderedDocumentIds[i];
+    await db
+      .update(documents)
+      .set({ displayOrder: i })
+      .where(
+        and(
+          eq(documents.id, docId),
+          eq(documents.applicationId, applicationId),
+        ),
+      );
+  }
+
+  revalidateFiles(applicationId);
+  return { ok: true as const };
 }
 
 /** Esportato per la page server: unisce cartelle salvate + trovate sui file */

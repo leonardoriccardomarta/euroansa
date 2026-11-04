@@ -132,14 +132,44 @@ export async function isDuplicateUpload(params: {
   return match;
 }
 
+export function getTargetApplicantSurname(
+  app: {
+    clientName: string;
+    isCouple?: boolean | null;
+    coApplicantName?: string | null;
+  },
+  folderName?: string | null,
+): string {
+  const mainSurname = clientSurnameShort(app.clientName);
+  if (!app.isCouple) return mainSurname || "DOC";
+  const coSurname = app.coApplicantName
+    ? clientSurnameShort(app.coApplicantName)
+    : "";
+  if (folderName && coSurname) {
+    const fn = folderName.trim().toUpperCase();
+    if (
+      fn.startsWith(coSurname.toUpperCase()) ||
+      fn.includes(coSurname.toUpperCase())
+    ) {
+      return coSurname;
+    }
+  }
+  return mainSurname || "DOC";
+}
+
 function withResolvedType<
   T extends {
     documentType: DocumentType;
     standardizedFileName: string;
     extractedData?: ExtractedDocumentData;
   },
->(analysis: T, resolved: DocumentType, originalFileName: string): T {
-  if (analysis.documentType === resolved) return analysis;
+>(
+  analysis: T,
+  resolved: DocumentType,
+  originalFileName: string,
+  clientSurnameHint?: string,
+): T {
+  if (analysis.documentType === resolved && !clientSurnameHint) return analysis;
   if (analysis.extractedData) {
     return {
       ...analysis,
@@ -148,6 +178,7 @@ function withResolvedType<
         resolved,
         analysis.extractedData,
         originalFileName,
+        clientSurnameHint,
       ),
     };
   }
@@ -156,18 +187,15 @@ function withResolvedType<
     : ".pdf";
   const prefix = FILE_NAME_PREFIX[resolved] ?? "doc";
   const match = analysis.standardizedFileName.match(/^([^_]+)_(.+?)(\.[^.]+)?$/);
-  if (match) {
-    const surname = match[1]!;
-    return {
-      ...analysis,
-      documentType: resolved,
-      standardizedFileName: `${surname}_${prefix}${match[3] ?? ext}`,
-    };
-  }
+  const surname = clientSurnameHint
+    ? clientSurnameHint.trim().toUpperCase()
+    : match
+      ? match[1]!
+      : "DOC";
   return {
     ...analysis,
     documentType: resolved,
-    standardizedFileName: `NA_${prefix}_${Date.now()}${ext}`,
+    standardizedFileName: `${surname}_${prefix}${match?.[3] ?? ext}`,
   };
 }
 
@@ -1207,6 +1235,16 @@ export async function processIncomingFiles(
       extractedLastName: analysis.extractedData?.lastName,
     });
 
+    const lockedSurname = getTargetApplicantSurname(app, subfolder);
+    if (analysis.extractedData) {
+      analysis.standardizedFileName = buildStandardizedFileName(
+        analysis.documentType,
+        analysis.extractedData,
+        file.originalFileName,
+        lockedSurname,
+      );
+    }
+
     const uniqueStandardizedName = await resolveUniqueFileName(
       app.id,
       analysis.standardizedFileName,
@@ -2164,11 +2202,21 @@ export async function processPendingDocumentAnalyses(limit = 2) {
         analysis.documentType,
         knownTypes,
       );
+      const lockedSurname = getTargetApplicantSurname(targetApp, docFolder);
       let finalAnalysis = withResolvedType(
         analysis,
         resolved,
         doc.rawFileName,
+        lockedSurname,
       );
+      if (finalAnalysis.extractedData) {
+        finalAnalysis.standardizedFileName = buildStandardizedFileName(
+          finalAnalysis.documentType,
+          finalAnalysis.extractedData,
+          doc.rawFileName,
+          lockedSurname,
+        );
+      }
       if (wasDup) {
         finalAnalysis = {
           ...finalAnalysis,

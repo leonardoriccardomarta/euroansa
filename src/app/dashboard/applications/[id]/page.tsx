@@ -1,5 +1,5 @@
 import { notFound, redirect } from "next/navigation";
-import { desc, eq } from "drizzle-orm";
+import { asc, desc, eq } from "drizzle-orm";
 import {
   CheckCircle2,
   Circle,
@@ -88,7 +88,7 @@ export default async function ApplicationDetailPage({
       .select()
       .from(documents)
       .where(eq(documents.applicationId, id))
-      .orderBy(desc(documents.createdAt)),
+      .orderBy(asc(documents.displayOrder), desc(documents.createdAt)),
     db
       .select()
       .from(secretarySendLogs)
