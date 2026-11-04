@@ -36,6 +36,11 @@ import {
   notifySecretarySendFailed,
 } from "@/lib/notify/broker-mail";
 import { parseEuroExpression } from "@/lib/economics";
+import {
+  getOfficeGoogleHub,
+  oauthClientFromRefreshToken,
+} from "@/lib/google/auth";
+import { sendGmailHtml } from "@/lib/google/gmail";
 
 export async function assignBrokerAction(
   applicationId: string,
@@ -364,14 +369,108 @@ export async function getSollecitoTextAction(applicationId: string) {
     .where(eq(systemSettings.id, "global"))
     .limit(1);
 
+  let brokerName = settings?.brokerName ?? "Broker";
+  if (app.brokerId) {
+    const [assignedUser] = await db
+      .select({ name: users.name })
+      .from(users)
+      .where(eq(users.id, app.brokerId))
+      .limit(1);
+    if (assignedUser?.name) {
+      brokerName = assignedUser.name;
+    }
+  }
+
   const checklist = evaluateChecklist(app.requiredDocumentTypes, docs);
   const text = buildSollecitoMessage({
     clientName: app.clientName,
-    brokerName: settings?.brokerName ?? "Broker",
+    brokerName,
     checklist,
   });
 
-  return { text };
+  return { text, clientEmail: app.clientEmail ?? "" };
+}
+
+export async function sendSollecitoEmailAction(
+  applicationId: string,
+  recipientEmail: string,
+  emailText: string,
+) {
+  const session = await requireSession();
+  const to = recipientEmail.trim();
+  if (!to || !to.includes("@")) {
+    return { error: "Inserisci un indirizzo email valido" };
+  }
+
+  const [app] = await db
+    .select({
+      id: applications.id,
+      clientName: applications.clientName,
+      brokerId: applications.brokerId,
+    })
+    .from(applications)
+    .where(eq(applications.id, applicationId))
+    .limit(1);
+
+  if (!app) return { error: "Pratica non trovata" };
+
+  // Aggiorna l'email del cliente nella pratica se modificata
+  await db
+    .update(applications)
+    .set({ clientEmail: to, updatedAt: new Date() })
+    .where(eq(applications.id, applicationId));
+
+  const subject = `Sollecito documenti per pratica mutuo - ${app.clientName}`;
+
+  let sent = false;
+  let sendError: string | null = null;
+
+  try {
+    const brokerUserId = app.brokerId || session.id;
+    const [brokerUser] = await db
+      .select({
+        googleRefreshToken: users.googleRefreshToken,
+        name: users.name,
+      })
+      .from(users)
+      .where(eq(users.id, brokerUserId))
+      .limit(1);
+
+    const html = `<pre style="font-family:Arial,sans-serif;font-size:14px;white-space:pre-wrap;line-height:1.5;">${emailText
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")}</pre>`;
+
+    if (brokerUser?.googleRefreshToken) {
+      const client = oauthClientFromRefreshToken(brokerUser.googleRefreshToken);
+      await sendGmailHtml({ to, subject, html }, client);
+      sent = true;
+    } else {
+      const hub = await getOfficeGoogleHub();
+      if (hub?.googleRefreshToken) {
+        const client = oauthClientFromRefreshToken(hub.googleRefreshToken);
+        await sendGmailHtml({ to, subject, html }, client);
+        sent = true;
+      }
+    }
+  } catch (err) {
+    sendError = err instanceof Error ? err.message : String(err);
+    console.error("sendSollecitoEmailAction error", err);
+  }
+
+  if (!sent && sendError) {
+    return { error: `Errore durante l'invio dell'email: ${sendError}` };
+  }
+
+  if (!sent) {
+    return {
+      error:
+        "Nessun account Google/Gmail collegato per l'invio. Collega l'account in Impostazioni oppure copia il testo.",
+    };
+  }
+
+  revalidatePath(`/dashboard/applications/${applicationId}`);
+  return { ok: true as const };
 }
 
 export async function updateRequiredDocumentsAction(

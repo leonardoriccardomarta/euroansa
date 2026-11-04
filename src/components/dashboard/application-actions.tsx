@@ -14,6 +14,7 @@ import {
   SecretarySendDialog,
   type SecretarySendDocOption,
 } from "@/components/dashboard/secretary-send-dialog";
+import { SollecitoDialog } from "@/components/dashboard/sollecito-dialog";
 import { toast } from "sonner";
 
 export function ApplicationActions({
@@ -21,6 +22,7 @@ export function ApplicationActions({
   status,
   isAdmin = false,
   clientName,
+  clientEmail = "",
   hasRelazione = false,
   hasPackageLink = false,
   signature = "Broker",
@@ -31,6 +33,7 @@ export function ApplicationActions({
   isAdmin?: boolean;
   isTest?: boolean;
   clientName?: string;
+  clientEmail?: string;
   hasRelazione?: boolean;
   hasPackageLink?: boolean;
   signature?: string;
@@ -38,7 +41,9 @@ export function ApplicationActions({
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  const [sollecito, setSollecito] = useState<string | null>(null);
+  const [sollecitoOpen, setSollecitoOpen] = useState(false);
+  const [sollecitoText, setSollecitoText] = useState("");
+  const [sollecitoEmail, setSollecitoEmail] = useState(clientEmail || "");
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [sendOpen, setSendOpen] = useState(false);
 
@@ -104,14 +109,16 @@ export function ApplicationActions({
             startTransition(async () => {
               const res = await getSollecitoTextAction(applicationId);
               if ("text" in res && res.text) {
-                setSollecito(res.text);
-                await navigator.clipboard.writeText(res.text);
-                toast.success("Sollecito copiato");
+                setSollecitoText(res.text);
+                setSollecitoEmail(res.clientEmail || clientEmail || "");
+                setSollecitoOpen(true);
+                await navigator.clipboard.writeText(res.text).catch(() => {});
+                toast.success("Sollecito pronto");
               }
             });
           }}
         >
-          Copia sollecito
+          Sollecito
         </Button>
         {isAdmin ? (
           <Button
@@ -131,11 +138,14 @@ export function ApplicationActions({
         </p>
       ) : null}
 
-      {sollecito && (
-        <pre className="mt-2 max-w-md whitespace-pre-wrap rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs text-slate-700">
-          {sollecito}
-        </pre>
-      )}
+      <SollecitoDialog
+        open={sollecitoOpen}
+        onOpenChange={setSollecitoOpen}
+        applicationId={applicationId}
+        clientName={clientName || "Cliente"}
+        initialEmail={sollecitoEmail}
+        initialText={sollecitoText}
+      />
 
       {clientName ? (
         <SecretarySendDialog

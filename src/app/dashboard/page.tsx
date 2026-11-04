@@ -8,10 +8,13 @@ import {
   APPLICATION_STATUS_LABELS,
   splitCoupleNames,
 } from "@/lib/config/documents";
-import { buildPracticeAlerts } from "@/lib/practice-alerts";
 import { StatusFilter } from "@/components/dashboard/status-filter";
 import { ApplicationCard } from "@/components/dashboard/application-card";
-import { PracticeAlertsPanel } from "@/components/dashboard/practice-alerts-panel";
+import {
+  EstimatedPayinPanel,
+  type EstimatedPayinItem,
+} from "@/components/dashboard/estimated-payin-panel";
+import { fullPracticeRevenue } from "@/lib/economics";
 
 export const dynamic = "force-dynamic";
 
@@ -97,6 +100,14 @@ export default async function DashboardPage({
       lastPipelineError: applications.lastPipelineError,
       updatedAt: applications.updatedAt,
       rogitoAt: applications.rogitoAt,
+      loanAmount: applications.loanAmount,
+      propertyAmount: applications.propertyAmount,
+      commissionClient: applications.commissionClient,
+      commissionBank: applications.commissionBank,
+      commissionPolicy: applications.commissionPolicy,
+      commissionCqs: applications.commissionCqs,
+      commissionLoans: applications.commissionLoans,
+      commissionNotary: applications.commissionNotary,
     })
     .from(applications)
     .$dynamic();
@@ -230,20 +241,58 @@ export default async function DashboardPage({
       });
   }
 
-  // KPI Counters:
-  // PRATICHE ATTIVE: conteggio totale pratiche non rogitate
-  const totalActive = apps.filter((a) => a.status !== "ROGITATA").length;
-  // INVIATE IN BANCA: conteggio pratiche attualmente in stato INVIATA_IN_BANCA / INVIATA_A_SEGRETERIA
-  const sentToBank = apps.filter(
-    (a) =>
-      a.status === "INVIATA_IN_BANCA" || a.status === "INVIATA_A_SEGRETERIA",
-  ).length;
-  // IN LAVORAZIONE: conteggio strettamente delle pratiche preliminari prima dell'invio (DOCUMENTI_INCOMPLETI e COMPLETA_DA_INOLTRARE)
-  const inProgress = apps.filter(
-    (a) =>
-      a.status === "DOCUMENTI_INCOMPLETI" ||
-      a.status === "COMPLETA_DA_INOLTRARE",
-  ).length;
+  const statusCounts: Record<string, number> = {
+    "": apps.filter((a) => a.status !== "ROGITATA").length,
+    IN_ATTESA_RISCONTRO_CLIENTE: apps.filter(
+      (a) => a.status === "IN_ATTESA_RISCONTRO_CLIENTE",
+    ).length,
+    DOCUMENTI_INCOMPLETI: apps.filter(
+      (a) => a.status === "DOCUMENTI_INCOMPLETI",
+    ).length,
+    COMPLETA_DA_INOLTRARE: apps.filter(
+      (a) => a.status === "COMPLETA_DA_INOLTRARE",
+    ).length,
+    INVIATA_IN_BANCA: apps.filter(
+      (a) =>
+        a.status === "INVIATA_IN_BANCA" ||
+        a.status === "INVIATA_A_SEGRETERIA",
+    ).length,
+    DELIBERATA: apps.filter(
+      (a) =>
+        a.status === "DELIBERATA" || a.status === "DELIBERA_REDDITUALE",
+    ).length,
+    PERIZIA_INCARICATA: apps.filter(
+      (a) =>
+        a.status === "PERIZIA_INCARICATA" ||
+        a.status === "PERIZIA_PRESA",
+    ).length,
+    PERIZIA_EFFETTUATA: apps.filter(
+      (a) => a.status === "PERIZIA_EFFETTUATA",
+    ).length,
+    DELIBERA_FINALE: apps.filter(
+      (a) => a.status === "DELIBERA_FINALE",
+    ).length,
+    PREPARAZIONE_ATTO: apps.filter(
+      (a) => a.status === "PREPARAZIONE_ATTO",
+    ).length,
+    ROGITATA: apps.filter((a) => a.status === "ROGITATA").length,
+  };
+
+  const activeApps = apps.filter((a) => a.status !== "ROGITATA" && !a.isTest);
+  const payinItems: EstimatedPayinItem[] = activeApps.map((a) => {
+    const brokerName =
+      brokerRows.find((b) => b.id === a.brokerId)?.name ?? "Non assegnato";
+    const estimatedRevenue = fullPracticeRevenue(a);
+    return {
+      id: a.id,
+      clientName: a.clientName,
+      status: a.status,
+      statusLabel: APPLICATION_STATUS_LABELS[a.status] ?? a.status,
+      estimatedRevenue,
+      brokerName,
+      loanAmount: a.loanAmount,
+    };
+  });
 
   const brokers = brokerRows
     .filter((b) => b.role === "BROKER")
@@ -254,20 +303,6 @@ export default async function DashboardPage({
     }));
 
   const isAdmin = session.role === "ADMIN";
-
-  const alerts = buildPracticeAlerts(
-    apps
-      .filter((a) => !a.isTest && a.status !== "ROGITATA")
-      .map((a) => ({
-        id: a.id,
-        clientName: a.clientName,
-        status: a.status,
-        updatedAt: a.updatedAt,
-        requiredDocumentTypes: a.requiredDocumentTypes,
-        docs: docsByApp.get(a.id) ?? [],
-        lastPipelineError: a.lastPipelineError,
-      })),
-  );
 
   return (
     <div className="space-y-8">
@@ -282,35 +317,10 @@ export default async function DashboardPage({
         </p>
       </div>
 
-      <PracticeAlertsPanel alerts={alerts} />
-
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Pratiche attive
-          </p>
-          <p className="mt-2 text-3xl font-bold text-slate-900">{totalActive}</p>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Inviate in banca
-          </p>
-          <p className="mt-2 text-3xl font-bold text-amber-600">
-            {sentToBank}
-          </p>
-        </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            In lavorazione
-          </p>
-          <p className="mt-2 text-3xl font-bold text-amber-600">
-            {inProgress}
-          </p>
-        </div>
-      </div>
+      <EstimatedPayinPanel items={payinItems} />
 
       <div className="-mx-4 overflow-x-auto px-4 pb-1 md:mx-0 md:overflow-visible md:px-0">
-        <StatusFilter current={status} />
+        <StatusFilter current={status} counts={statusCounts} />
       </div>
 
       <section className="space-y-3">

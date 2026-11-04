@@ -1,19 +1,29 @@
 import { sheetRowsForRequired } from "@/lib/config/documents";
 import type { ChecklistResult } from "@/lib/checklist";
 
+function formatBrokerSignature(brokerName?: string): string {
+  const b = (brokerName || "").trim();
+  if (!b) return "Euroansa Inzago";
+  if (/euroansa/i.test(b)) return b;
+  return `${b} - Euroansa Inzago`;
+}
+
 export function buildSollecitoMessage(params: {
   clientName: string;
   brokerName: string;
   checklist: ChecklistResult;
 }): string {
+  const clientFirstName = params.clientName.trim().split(/\s+/)[0] || params.clientName;
+  const signature = formatBrokerSignature(params.brokerName);
+
   if (params.checklist.isUnset) {
-    return `Ciao ${params.clientName.split(" ")[0] || ""},
+    return `Ciao ${clientFirstName},
 
 per procedere con la pratica mutuo ti ricordo di inviarmi i documenti che ti ho indicato.
 
 Puoi inviarmeli pure via WhatsApp o email.
 Grazie!
-${params.brokerName}`;
+${signature}`;
   }
 
   const rows = sheetRowsForRequired(params.checklist.required);
@@ -31,18 +41,25 @@ ${params.brokerName}`;
       return invalid ? `${row.label} (da rifare)` : row.label;
     });
 
-  const list =
-    missingLabels.length > 0
-      ? missingLabels.map((l) => `• ${l}`).join("\n")
-      : "• (nessun documento mancante)";
+  if (missingLabels.length === 0) {
+    return `Ciao ${clientFirstName},
 
-  return `Ciao ${params.clientName.split(" ")[0] || ""},
+per procedere con la pratica mutuo ti ricordo di inviarmi i documenti che ti ho indicato.
 
-per procedere con la pratica mutuo ci servono ancora questi documenti:
+Puoi inviarmeli pure via WhatsApp o email.
+Grazie!
+${signature}`;
+  }
+
+  const list = missingLabels.map((l) => `• ${l}`).join("\n");
+
+  return `Ciao ${clientFirstName},
+
+per procedere con la pratica mutuo ti ricordo di inviarmi i documenti che ti ho indicato:
 
 ${list}
 
 Puoi inviarmeli pure via WhatsApp o email.
 Grazie!
-${params.brokerName}`;
+${signature}`;
 }

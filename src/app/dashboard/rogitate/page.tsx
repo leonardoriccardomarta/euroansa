@@ -6,12 +6,13 @@ import { db } from "@/db";
 import { applications, systemSettings, users } from "@/db/schema";
 import {
   DEFAULT_COLLABORATOR_SHARE,
+  calculateClientProfitability,
+  calculateLtv,
   collaboratorPayout,
   formatEuro,
+  fullPracticeRevenue,
   monthKey,
   monthLabelIt,
-  practiceRevenue,
-  revenueOnLoanPercent,
 } from "@/lib/economics";
 
 export const dynamic = "force-dynamic";
@@ -22,12 +23,14 @@ type AppRow = {
   provenance: string | null;
   bankName: string | null;
   loanAmount: number | null;
+  propertyAmount: number | null;
   commissionClient: number | null;
   commissionBank: number | null;
   commissionPolicy: number | null;
   commissionCqs: number | null;
   commissionLoans: number | null;
   commissionNotary: number | null;
+  brokerSharePercent: number | null;
   rogitoAt: Date | null;
   updatedAt: Date;
   brokerId: string | null;
@@ -49,7 +52,7 @@ export default async function RogitatePage() {
 
   const myShare = viewer?.payoutSharePercent ?? DEFAULT_COLLABORATOR_SHARE;
   const overrideShare = viewer?.overrideOnOthersPercent ?? 0;
-  /** Override/quote personali solo broker   admin non ha partecipazione economica. */
+  /** Override/quote personali solo broker — admin non ha partecipazione economica. */
   const canSeeOverride = session.role !== "ADMIN" && overrideShare > 0;
 
   const ownWhere =
@@ -67,12 +70,14 @@ export default async function RogitatePage() {
     provenance: applications.provenance,
     bankName: applications.bankName,
     loanAmount: applications.loanAmount,
+    propertyAmount: applications.propertyAmount,
     commissionClient: applications.commissionClient,
     commissionBank: applications.commissionBank,
     commissionPolicy: applications.commissionPolicy,
     commissionCqs: applications.commissionCqs,
     commissionLoans: applications.commissionLoans,
     commissionNotary: applications.commissionNotary,
+    brokerSharePercent: applications.brokerSharePercent,
     rogitoAt: applications.rogitoAt,
     updatedAt: applications.updatedAt,
     brokerId: applications.brokerId,
@@ -124,9 +129,11 @@ export default async function RogitatePage() {
   type RowCalc = AppRow & {
     revenue: number;
     payout: number;
-    onLoan: number | null;
+    ltv: number | null;
+    clientProfitability: number | null;
     month: string;
     brokerName: string;
+    effectiveShare: number;
   };
 
   function calcRows(
@@ -134,17 +141,20 @@ export default async function RogitatePage() {
     payoutShare: (r: AppRow) => number,
   ): RowCalc[] {
     return list.map((r) => {
-      const revenue = practiceRevenue(r);
-      const share = payoutShare(r);
+      // FATTURATO: somma di CLIENTE + BANCA + POLIZZA + CQS + NOTAIO + PRESTITI
+      const revenue = fullPracticeRevenue(r);
+      const effectiveShare = r.brokerSharePercent ?? payoutShare(r);
       const when = r.rogitoAt ?? r.updatedAt;
       return {
         ...r,
         revenue,
-        payout: collaboratorPayout(revenue, share),
-        onLoan: revenueOnLoanPercent(revenue, r.loanAmount),
+        payout: collaboratorPayout(revenue, effectiveShare),
+        ltv: calculateLtv(r.loanAmount, r.propertyAmount),
+        clientProfitability: calculateClientProfitability(r.commissionClient, r.loanAmount),
         month: monthKey(when),
         brokerName:
           allUsers.find((u) => u.id === r.brokerId)?.name ?? "n.d.",
+        effectiveShare,
       };
     });
   }
@@ -152,9 +162,7 @@ export default async function RogitatePage() {
   // Admin vede tutte le pratiche con la quota del broker titolare.
   // Broker vede solo le sue con la sua quota.
   const calculated = calcRows(rows as AppRow[], (r) =>
-    session.role === "ADMIN"
-      ? shareForBroker(r.brokerId)
-      : myShare,
+    session.role === "ADMIN" ? shareForBroker(r.brokerId) : myShare,
   );
 
   const overrideRows = calcRows(othersRows as AppRow[], () => overrideShare);
@@ -167,8 +175,21 @@ export default async function RogitatePage() {
   }
   const months = [...byMonth.keys()].sort((a, b) => b.localeCompare(a));
 
+  // Totali complessivi Audit
+  const grandRogiti = calculated.length;
+  const grandErogato = calculated.reduce((s, r) => s + (r.loanAmount ?? 0), 0);
+  const grandCasa = calculated.reduce((s, r) => s + (r.propertyAmount ?? 0), 0);
+  const grandLtv = grandCasa > 0 ? (grandErogato / grandCasa) * 100 : null;
+  const grandPolizza = calculated.reduce((s, r) => s + (r.commissionPolicy ?? 0), 0);
+  const grandBanca = calculated.reduce((s, r) => s + (r.commissionBank ?? 0), 0);
+  const grandCliente = calculated.reduce((s, r) => s + (r.commissionClient ?? 0), 0);
+  const grandCqs = calculated.reduce((s, r) => s + (r.commissionCqs ?? 0), 0);
+  const grandNotaio = calculated.reduce((s, r) => s + (r.commissionNotary ?? 0), 0);
+  const grandPrestiti = calculated.reduce((s, r) => s + (r.commissionLoans ?? 0), 0);
+  const grandProfitability = grandErogato > 0 ? (grandCliente / grandErogato) * 100 : null;
   const grandRevenue = calculated.reduce((s, r) => s + r.revenue, 0);
   const grandPayout = calculated.reduce((s, r) => s + r.payout, 0);
+
   const overrideRevenue = overrideRows.reduce((s, r) => s + r.revenue, 0);
   const overridePayout = overrideRows.reduce((s, r) => s + r.payout, 0);
 
@@ -177,9 +198,9 @@ export default async function RogitatePage() {
       <div>
         <h1 className="text-3xl font-bold text-slate-900">Rogitate</h1>
         <p className="mt-2 text-slate-600">
-          Resoconto pratiche chiuse.{" "}
+          Audit gestionale pratiche concluse con metriche finanziarie complete (Erogato, Casa, LTV, Redditività, Provvigioni e Quote).{" "}
           {session.role === "ADMIN" ? (
-            <>Quote per broker (impostate in Utenti).</>
+            <>Quote per broker (impostate in Utenti o nella pratica).</>
           ) : (
             <>
               La tua quota collaboratore{" "}
@@ -192,32 +213,83 @@ export default async function RogitatePage() {
         </p>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-3">
+      {/* Audit Totali Complessivi */}
+      <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-6">
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Pratiche
+            Totale Rogiti
           </p>
           <p className="mt-1 text-2xl font-bold text-slate-900">
-            {calculated.length}
+            {grandRogiti}
           </p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            Fatturato totale
+            Totale Erogato
+          </p>
+          <p className="mt-1 text-2xl font-bold text-slate-900">
+            {formatEuro(grandErogato)}
+          </p>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Totale Casa
+          </p>
+          <p className="mt-1 text-2xl font-bold text-slate-900">
+            {formatEuro(grandCasa)}
+          </p>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            LTV Medio Ponderato
+          </p>
+          <p className="mt-1 text-2xl font-bold text-sky-700">
+            {grandLtv == null ? "n.d." : `${grandLtv.toFixed(1)}%`}
+          </p>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            % Redditività Cliente
+          </p>
+          <p className="mt-1 text-2xl font-bold text-indigo-700">
+            {grandProfitability == null ? "n.d." : `${grandProfitability.toFixed(2)}%`}
+          </p>
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Fatturato Totale
           </p>
           <p className="mt-1 text-2xl font-bold text-emerald-800">
             {formatEuro(grandRevenue)}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            {session.role === "ADMIN"
-              ? "Totale quote broker"
-              : "Quota collaboratore"}
-          </p>
-          <p className="mt-1 text-2xl font-bold text-primary-700">
-            {formatEuro(grandPayout)}
-          </p>
+      </div>
+
+      {/* Ripartizione Commissioni Totali */}
+      <div className="grid gap-2 rounded-xl border border-slate-200 bg-slate-50 p-4 text-xs sm:grid-cols-3 md:grid-cols-6 text-slate-600">
+        <div>
+          <span className="font-semibold text-slate-700">Totale Polizza:</span>{" "}
+          {formatEuro(grandPolizza)}
+        </div>
+        <div>
+          <span className="font-semibold text-slate-700">Totale Banca:</span>{" "}
+          {formatEuro(grandBanca)}
+        </div>
+        <div>
+          <span className="font-semibold text-slate-700">Totale Cliente:</span>{" "}
+          {formatEuro(grandCliente)}
+        </div>
+        <div>
+          <span className="font-semibold text-slate-700">Totale CQS:</span>{" "}
+          {formatEuro(grandCqs)}
+        </div>
+        <div>
+          <span className="font-semibold text-slate-700">Totale Notaio:</span>{" "}
+          {formatEuro(grandNotaio)}
+        </div>
+        <div>
+          <span className="font-semibold text-slate-700">Totale Prestiti:</span>{" "}
+          {formatEuro(grandPrestiti)}
         </div>
       </div>
 
@@ -280,60 +352,95 @@ export default async function RogitatePage() {
       {months.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
           Nessuna pratica rogitata ancora. Quando imposti lo stato su Rogitata e
-          salvi le provvigioni, compaiono qui mese per mese.
+          salvi le provvigioni, compaiono qui mese per mese con tutte le metriche finanziarie.
         </div>
       ) : (
         months.map((key) => {
           const list = byMonth.get(key)!;
+          const monthRogiti = list.length;
+          const monthErogato = list.reduce((s, r) => s + (r.loanAmount ?? 0), 0);
+          const monthCasa = list.reduce((s, r) => s + (r.propertyAmount ?? 0), 0);
+          const monthLtv = monthCasa > 0 ? (monthErogato / monthCasa) * 100 : null;
+          const monthPolizza = list.reduce((s, r) => s + (r.commissionPolicy ?? 0), 0);
+          const monthBanca = list.reduce((s, r) => s + (r.commissionBank ?? 0), 0);
+          const monthCliente = list.reduce((s, r) => s + (r.commissionClient ?? 0), 0);
+          const monthCqs = list.reduce((s, r) => s + (r.commissionCqs ?? 0), 0);
+          const monthNotaio = list.reduce((s, r) => s + (r.commissionNotary ?? 0), 0);
+          const monthPrestiti = list.reduce((s, r) => s + (r.commissionLoans ?? 0), 0);
+          const monthProfitability = monthErogato > 0 ? (monthCliente / monthErogato) * 100 : null;
           const monthRevenue = list.reduce((s, r) => s + r.revenue, 0);
           const monthPayout = list.reduce((s, r) => s + r.payout, 0);
+
           return (
             <section
               key={key}
               className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm"
             >
-              <div className="flex flex-wrap items-end justify-between gap-3 border-b border-slate-100 bg-slate-50 px-4 py-3 sm:px-5">
+              {/* Header Mese con riepilogo rapido */}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 bg-slate-50 px-4 py-3 sm:px-5">
                 <div>
-                  <h2 className="text-lg font-semibold capitalize text-slate-900">
+                  <h2 className="text-lg font-bold capitalize text-slate-900">
                     {monthLabelIt(key)}
                   </h2>
-                  <p className="text-sm text-slate-500">
-                    {list.length} pratic{list.length === 1 ? "a" : "he"}
+                  <p className="text-xs text-slate-500">
+                    {monthRogiti} pratic{monthRogiti === 1 ? "a" : "he"} · Erogato {formatEuro(monthErogato)} · Casa {formatEuro(monthCasa)}
                   </p>
                 </div>
-                <div className="text-right text-sm">
-                  <p className="font-semibold text-emerald-800">
-                    {formatEuro(monthRevenue)}
-                  </p>
-                  <p className="text-slate-500">
-                    quota {formatEuro(monthPayout)}
-                  </p>
+                <div className="flex flex-wrap items-center gap-4 text-sm">
+                  <div>
+                    <span className="text-xs text-slate-500">LTV Ponderato:</span>{" "}
+                    <span className="font-semibold text-sky-700">
+                      {monthLtv == null ? "n.d." : `${monthLtv.toFixed(1)}%`}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-xs text-slate-500">% Redd. Cliente:</span>{" "}
+                    <span className="font-semibold text-indigo-700">
+                      {monthProfitability == null ? "n.d." : `${monthProfitability.toFixed(2)}%`}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-xs text-slate-500">Fatturato:</span>{" "}
+                    <span className="font-bold text-emerald-800">
+                      {formatEuro(monthRevenue)}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="text-xs text-slate-500">Quota:</span>{" "}
+                    <span className="font-semibold text-primary-700">
+                      {formatEuro(monthPayout)}
+                    </span>
+                  </div>
                 </div>
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[720px] text-left text-sm">
-                  <thead className="border-b border-slate-100 text-xs uppercase tracking-wide text-slate-500">
+                <table className="w-full min-w-[1100px] text-left text-xs">
+                  <thead className="border-b border-slate-200 bg-slate-100/70 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
                     <tr>
-                      <th className="px-4 py-2 font-medium">Cliente</th>
-                      <th className="px-3 py-2 font-medium">Rogito</th>
-                      <th className="px-3 py-2 font-medium">Mutuo</th>
-                      <th className="px-3 py-2 font-medium">Cliente €</th>
-                      <th className="px-3 py-2 font-medium">Banca €</th>
-                      <th className="px-3 py-2 font-medium">Polizza €</th>
-                      <th className="px-3 py-2 font-medium">CQS €</th>
-                      <th className="px-3 py-2 font-medium">Fatturato</th>
-                      <th className="px-3 py-2 font-medium">Quota</th>
-                      <th className="px-3 py-2 font-medium">% mutuo</th>
+                      <th className="px-3 py-2.5">Cliente</th>
+                      <th className="px-2 py-2.5">Rogito</th>
+                      <th className="px-2 py-2.5 text-right">Erogato</th>
+                      <th className="px-2 py-2.5 text-right">Casa</th>
+                      <th className="px-2 py-2.5 text-right">LTV</th>
+                      <th className="px-2 py-2.5 text-right">Polizza €</th>
+                      <th className="px-2 py-2.5 text-right">Banca €</th>
+                      <th className="px-2 py-2.5 text-right">Cliente €</th>
+                      <th className="px-2 py-2.5 text-right">CQS €</th>
+                      <th className="px-2 py-2.5 text-right">Notaio €</th>
+                      <th className="px-2 py-2.5 text-right">Prestiti €</th>
+                      <th className="px-2 py-2.5 text-right">% Cliente</th>
+                      <th className="px-2.5 py-2.5 text-right font-bold text-emerald-900">Fatturato</th>
+                      <th className="px-2.5 py-2.5 text-right font-bold text-primary-900">Quota Broker</th>
                     </tr>
                   </thead>
-                  <tbody>
+                  <tbody className="divide-y divide-slate-100">
                     {list.map((r) => (
                       <tr
                         key={r.id}
-                        className="border-b border-slate-50 last:border-0 hover:bg-slate-50/80"
+                        className="hover:bg-slate-50/80 transition-colors"
                       >
-                        <td className="px-4 py-2.5">
+                        <td className="px-3 py-2.5">
                           <Link
                             href={`/dashboard/applications/${r.id}`}
                             className="font-semibold text-primary-700 hover:underline"
@@ -341,47 +448,101 @@ export default async function RogitatePage() {
                             {r.clientName}
                           </Link>
                           {r.provenance || r.bankName ? (
-                            <p className="text-xs text-slate-500">
-                              {[r.provenance, r.bankName]
+                            <p className="text-[10px] text-slate-500">
+                              {[r.provenance, r.bankName, r.brokerName !== "n.d." ? `Broker: ${r.brokerName}` : null]
                                 .filter(Boolean)
                                 .join(" · ")}
                             </p>
                           ) : null}
                         </td>
-                        <td className="px-3 py-2.5 text-slate-600">
+                        <td className="px-2 py-2.5 whitespace-nowrap text-slate-600">
                           {r.rogitoAt
                             ? new Date(r.rogitoAt).toLocaleDateString("it-IT")
                             : "n.d."}
                         </td>
-                        <td className="px-3 py-2.5 text-slate-700">
-                          {r.loanAmount != null
-                            ? formatEuro(r.loanAmount)
-                            : "n.d."}
+                        <td className="px-2 py-2.5 text-right font-medium text-slate-800">
+                          {r.loanAmount != null ? formatEuro(r.loanAmount) : "n.d."}
                         </td>
-                        <td className="px-3 py-2.5">
-                          {formatEuro(r.commissionClient ?? 0)}
+                        <td className="px-2 py-2.5 text-right text-slate-700">
+                          {r.propertyAmount != null ? formatEuro(r.propertyAmount) : "n.d."}
                         </td>
-                        <td className="px-3 py-2.5">
-                          {formatEuro(r.commissionBank ?? 0)}
+                        <td className="px-2 py-2.5 text-right font-semibold text-sky-700">
+                          {r.ltv == null ? "-" : `${r.ltv.toFixed(1)}%`}
                         </td>
-                        <td className="px-3 py-2.5">
+                        <td className="px-2 py-2.5 text-right text-slate-600">
                           {formatEuro(r.commissionPolicy ?? 0)}
                         </td>
-                        <td className="px-3 py-2.5">
+                        <td className="px-2 py-2.5 text-right text-slate-600">
+                          {formatEuro(r.commissionBank ?? 0)}
+                        </td>
+                        <td className="px-2 py-2.5 text-right text-slate-600">
+                          {formatEuro(r.commissionClient ?? 0)}
+                        </td>
+                        <td className="px-2 py-2.5 text-right text-slate-600">
                           {formatEuro(r.commissionCqs ?? 0)}
                         </td>
-                        <td className="px-3 py-2.5 font-semibold text-emerald-800">
+                        <td className="px-2 py-2.5 text-right text-slate-600">
+                          {formatEuro(r.commissionNotary ?? 0)}
+                        </td>
+                        <td className="px-2 py-2.5 text-right text-slate-600">
+                          {formatEuro(r.commissionLoans ?? 0)}
+                        </td>
+                        <td className="px-2 py-2.5 text-right font-medium text-indigo-700">
+                          {r.clientProfitability == null ? "-" : `${r.clientProfitability.toFixed(2)}%`}
+                        </td>
+                        <td className="px-2.5 py-2.5 text-right font-bold text-emerald-800">
                           {formatEuro(r.revenue)}
                         </td>
-                        <td className="px-3 py-2.5 font-semibold text-primary-700">
+                        <td className="px-2.5 py-2.5 text-right font-semibold text-primary-700">
                           {formatEuro(r.payout)}
-                        </td>
-                        <td className="px-3 py-2.5 text-slate-600">
-                          {r.onLoan == null ? "n.d." : `${r.onLoan.toFixed(2)}%`}
                         </td>
                       </tr>
                     ))}
                   </tbody>
+                  <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-semibold text-slate-800">
+                    <tr>
+                      <td className="px-3 py-2.5">
+                        Totale {monthLabelIt(key)} ({monthRogiti})
+                      </td>
+                      <td className="px-2 py-2.5 text-slate-400">—</td>
+                      <td className="px-2 py-2.5 text-right text-slate-900">
+                        {formatEuro(monthErogato)}
+                      </td>
+                      <td className="px-2 py-2.5 text-right text-slate-900">
+                        {formatEuro(monthCasa)}
+                      </td>
+                      <td className="px-2 py-2.5 text-right text-sky-800">
+                        {monthLtv == null ? "-" : `${monthLtv.toFixed(1)}%`}
+                      </td>
+                      <td className="px-2 py-2.5 text-right">
+                        {formatEuro(monthPolizza)}
+                      </td>
+                      <td className="px-2 py-2.5 text-right">
+                        {formatEuro(monthBanca)}
+                      </td>
+                      <td className="px-2 py-2.5 text-right">
+                        {formatEuro(monthCliente)}
+                      </td>
+                      <td className="px-2 py-2.5 text-right">
+                        {formatEuro(monthCqs)}
+                      </td>
+                      <td className="px-2 py-2.5 text-right">
+                        {formatEuro(monthNotaio)}
+                      </td>
+                      <td className="px-2 py-2.5 text-right">
+                        {formatEuro(monthPrestiti)}
+                      </td>
+                      <td className="px-2 py-2.5 text-right text-indigo-800">
+                        {monthProfitability == null ? "-" : `${monthProfitability.toFixed(2)}%`}
+                      </td>
+                      <td className="px-2.5 py-2.5 text-right font-bold text-emerald-800">
+                        {formatEuro(monthRevenue)}
+                      </td>
+                      <td className="px-2.5 py-2.5 text-right font-bold text-primary-700">
+                        {formatEuro(monthPayout)}
+                      </td>
+                    </tr>
+                  </tfoot>
                 </table>
               </div>
             </section>

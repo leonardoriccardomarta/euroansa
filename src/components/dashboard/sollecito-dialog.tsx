@@ -1,0 +1,169 @@
+"use client";
+
+import { useEffect, useState, useTransition } from "react";
+import { Mail, Copy, Check, Send, AlertCircle } from "lucide-react";
+import { toast } from "sonner";
+import { sendSollecitoEmailAction } from "@/actions/applications";
+import { Button } from "@/components/ui/button";
+
+export function SollecitoDialog({
+  open,
+  onOpenChange,
+  applicationId,
+  clientName,
+  initialEmail,
+  initialText,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  applicationId: string;
+  clientName: string;
+  initialEmail: string;
+  initialText: string;
+}) {
+  const [email, setEmail] = useState(initialEmail);
+  const [text, setText] = useState(initialText);
+  const [copied, setCopied] = useState(false);
+  const [isPending, startTransition] = useTransition();
+
+  useEffect(() => {
+    setEmail(initialEmail);
+    setText(initialText);
+  }, [initialEmail, initialText]);
+
+  if (!open) return null;
+
+  const handleCopy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      toast.success("Testo sollecito copiato negli appunti");
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error("Impossibile copiare il testo");
+    }
+  };
+
+  const handleSendEmail = () => {
+    const to = email.trim();
+    if (!to || !to.includes("@")) {
+      toast.error("Inserisci un indirizzo email valido");
+      return;
+    }
+    if (!text.trim()) {
+      toast.error("Il testo del sollecito non può essere vuoto");
+      return;
+    }
+
+    startTransition(async () => {
+      try {
+        const res = await sendSollecitoEmailAction(applicationId, to, text);
+        if (res && "error" in res && res.error) {
+          toast.error(res.error);
+        } else {
+          toast.success("Email inviata con successo al cliente");
+          onOpenChange(false);
+        }
+      } catch (err) {
+        toast.error("Errore durante l'invio dell'email");
+      }
+    });
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+      <div
+        className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl animate-in fade-in-0 zoom-in-95"
+        role="dialog"
+        aria-modal="true"
+      >
+        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div className="flex items-center gap-2">
+            <Mail className="h-5 w-5 text-primary-600" />
+            <h3 className="text-lg font-bold text-slate-900">
+              Sollecito Documenti
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={() => onOpenChange(false)}
+            className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+          >
+            ✕
+          </button>
+        </div>
+
+        <div className="mt-4 space-y-4">
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600">
+              Email Destinatario Cliente
+            </label>
+            <input
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="cliente@email.com"
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+            />
+            <p className="mt-1 text-xs text-slate-500">
+              Precompilata con l&apos;email del cliente (modificabile prima dell&apos;invio).
+            </p>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600">
+              Testo Messaggio
+            </label>
+            <textarea
+              rows={8}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              className="mt-1 w-full rounded-lg border border-slate-300 p-3 font-mono text-xs text-slate-800 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+            />
+          </div>
+        </div>
+
+        <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={handleCopy}
+            className="gap-1.5 text-xs font-medium"
+          >
+            {copied ? (
+              <>
+                <Check className="h-4 w-4 text-emerald-600" />
+                Copiato!
+              </>
+            ) : (
+              <>
+                <Copy className="h-4 w-4 text-slate-500" />
+                Copia Testo
+              </>
+            )}
+          </Button>
+
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              onClick={() => onOpenChange(false)}
+              className="text-xs"
+            >
+              Chiudi
+            </Button>
+            <Button
+              type="button"
+              disabled={isPending}
+              onClick={handleSendEmail}
+              className="gap-1.5 bg-primary-600 text-xs font-semibold text-white hover:bg-primary-700"
+            >
+              <Send className="h-4 w-4" />
+              {isPending ? "Invio in corso..." : "Invia Email al Cliente"}
+            </Button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

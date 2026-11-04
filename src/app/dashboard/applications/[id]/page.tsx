@@ -285,6 +285,7 @@ export default async function ApplicationDetailPage({
             isAdmin={session.role === "ADMIN"}
             isTest={current.isTest}
             clientName={current.clientName}
+            clientEmail={current.clientEmail}
             hasRelazione={Boolean(
               current.relazioneStorageKey &&
                 isSiteStorageKey(current.relazioneStorageKey),

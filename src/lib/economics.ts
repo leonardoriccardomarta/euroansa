@@ -126,6 +126,49 @@ export function practiceRevenue(c: CommissionInputs): number {
   );
 }
 
+/**
+ * Fatturato totale pratica:
+ * CLIENTE + BANCA + POLIZZA + CQS + NOTAIO + PRESTITI
+ */
+export function fullPracticeRevenue(c: CommissionInputs): number {
+  return (
+    n(c.commissionClient) +
+    n(c.commissionBank) +
+    n(c.commissionPolicy) +
+    n(c.commissionCqs) +
+    n(c.commissionNotary) +
+    n(c.commissionLoans)
+  );
+}
+
+/**
+ * LTV: (EROGATO / CASA) * 100
+ * Ritorna null se CASA è <= 0 o erogato è nullo.
+ */
+export function calculateLtv(
+  loanAmount: number | null | undefined,
+  propertyAmount: number | null | undefined,
+): number | null {
+  const loan = n(loanAmount);
+  const prop = n(propertyAmount);
+  if (prop <= 0 || loan <= 0) return null;
+  return (loan / prop) * 100;
+}
+
+/**
+ * Redditività Cliente %: (CLIENTE € / EROGATO) * 100
+ * Ritorna null se erogato è <= 0.
+ */
+export function calculateClientProfitability(
+  commissionClient: number | null | undefined,
+  loanAmount: number | null | undefined,
+): number | null {
+  const client = n(commissionClient);
+  const loan = n(loanAmount);
+  if (loan <= 0) return null;
+  return (client / loan) * 100;
+}
+
 export function collaboratorPayout(
   revenue: number,
   sharePercent = DEFAULT_COLLABORATOR_SHARE,
