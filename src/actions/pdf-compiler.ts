@@ -1,6 +1,5 @@
 "use server";
 
-import { and, eq } from "drizzle-orm";
 import {
   PDFDocument,
   StandardFonts,
@@ -12,10 +11,13 @@ import {
 } from "pdf-lib";
 import { GoogleGenAI, Type } from "@google/genai";
 import { db } from "@/db";
-import { applications, documents, type ApplicationStatus } from "@/db/schema";
+import { applications, type ApplicationStatus } from "@/db/schema";
 import { requireSession } from "@/lib/auth";
 import { APPLICATION_STATUS_LABELS } from "@/lib/config/documents";
-import { calculateDeterministicIncome, type PayslipItem } from "@/lib/financial-calculations";
+import {
+  buildPracticeMasterDossier,
+  type PracticeMasterDossier,
+} from "@/lib/pdf/dossier-aggregator";
 
 export interface ClientFolderSummary {
   id: string;
@@ -30,129 +32,17 @@ export interface ClientFolderSummary {
   employmentType: string;
 }
 
-export interface ClientMasterRecord {
-  applicationId: string;
-  // Anagrafica Richiedente
-  richiedente: {
-    nome_completo: string;
-    nome: string;
-    cognome: string;
-    codice_fiscale: string;
-    data_nascita?: string; // GG/MM/AAAA
-    giorno_nascita?: string;
-    mese_nascita?: string;
-    anno_nascita?: string;
-    sesso?: string; // M o F
-    email: string;
-    telefono: string;
-    indirizzo_residenza?: string;
-    comune_residenza?: string;
-    tipo_impiego: string;
-    datore_lavoro?: string;
-    documento_tipo?: string;
-    documento_scadenza?: string;
-  };
-  // Cointestatario (se presente)
-  cointestatario?: {
-    nome_completo: string;
-    nome: string;
-    cognome: string;
-    codice_fiscale: string;
-    data_nascita?: string;
-    giorno_nascita?: string;
-    mese_nascita?: string;
-    anno_nascita?: string;
-    sesso?: string;
-    email?: string;
-    telefono?: string;
-  };
-  // Dati Reddituali & Scoring Deterministico
-  finanziario: {
-    netto_mensile: number;
-    netto_mensile_formattato: string;
-    obblighi_mensili: number;
-    obblighi_mensili_formattati: string;
-    disponibilita_mensile: number;
-    rata_max_35: number;
-    rata_max_formattata: string;
-    cud_lordo_annuale: number;
-    cud_lordo_formattato: string;
-    fonte_calcolo: string;
-    capacita_mutuo_25y: number;
-    capacita_mutuo_30y: number;
-  };
-  // Dati Pratica, Mutuo & Immobile
-  pratica: {
-    banca?: string;
-    importo_mutuo?: string;
-    importo_mutuo_num?: number;
-    valore_immobile?: string;
-    valore_immobile_num?: number;
-    ltc?: string;
-    indirizzo_immobile?: string;
-    notaio?: string;
-    perito?: string;
-    broker_assegnato?: string;
-  };
-  // Note e dettagli grezzi estratti dai documenti
-  documenti_estratti: Record<string, unknown>;
-}
-
-function decodeItalianFiscalCode(cf: string | null | undefined): {
-  birthDate?: string;
-  day?: string;
-  month?: string;
-  year?: string;
-  gender?: "M" | "F";
-} {
-  if (!cf || cf.length !== 16) return {};
-  const clean = cf.toUpperCase().trim();
-  const yearDigits = clean.substring(6, 8);
-  const monthChar = clean.charAt(8);
-  const dayDigits = clean.substring(9, 11);
-
-  const monthsMap: Record<string, string> = {
-    A: "01",
-    B: "02",
-    C: "03",
-    D: "04",
-    E: "05",
-    H: "06",
-    L: "07",
-    M: "08",
-    P: "09",
-    R: "10",
-    S: "11",
-    T: "12",
-  };
-
-  const rawDay = parseInt(dayDigits, 10);
-  if (isNaN(rawDay)) return {};
-
-  let gender: "M" | "F" = "M";
-  let actualDay = rawDay;
-  if (rawDay > 40) {
-    gender = "F";
-    actualDay = rawDay - 40;
-  }
-
-  const dayStr = actualDay < 10 ? `0${actualDay}` : `${actualDay}`;
-  const monthStr = monthsMap[monthChar] || "01";
-  const numYear = parseInt(yearDigits, 10);
-  const currentYearLastTwo = new Date().getFullYear() % 100;
-  const fullYear = numYear <= currentYearLastTwo ? 2000 + numYear : 1900 + numYear;
-
-  return {
-    birthDate: `${dayStr}/${monthStr}/${fullYear}`,
-    day: dayStr,
-    month: monthStr,
-    year: `${fullYear}`,
-    gender,
-  };
-}
+export type CompilePdfInput =
+  | FormData
+  | {
+      applicationId: string;
+      pdfBase64?: string;
+      fileName?: string;
+      manualOverrides?: Record<string, string>;
+    };
 
 /**
- * 1. Recupera la lista rapida delle pratiche cliente per il Selettore Cartella
+ * 1. Recupera la lista delle pratiche per il Selettore Cartella Cliente
  */
 export async function getClientFoldersForCompilerAction(): Promise<ClientFolderSummary[]> {
   await requireSession();
@@ -187,194 +77,17 @@ export async function getClientFoldersForCompilerAction(): Promise<ClientFolderS
 }
 
 /**
- * 2. Recupero istantaneo Master Record da PostgreSQL (Zero chiamate a R2 / OCR a runtime)
+ * 2. Recupero istantaneo del Dossier Master della Pratica da PostgreSQL
  */
-export async function getMasterRecordForCompilerAction(
+export async function getPracticeDossierAction(
   applicationId: string,
-): Promise<{ ok: true; record: ClientMasterRecord } | { ok: false; error: string }> {
+): Promise<{ ok: true; dossier: PracticeMasterDossier } | { ok: false; error: string }> {
   await requireSession();
-
-  const [app] = await db
-    .select()
-    .from(applications)
-    .where(eq(applications.id, applicationId))
-    .limit(1);
-
-  if (!app) {
-    return { ok: false, error: "Pratica cliente non trovata" };
-  }
-
-  // Lettura documenti con dati pre-estratti da Postgres
-  const docs = await db
-    .select({
-      documentType: documents.documentType,
-      extractedData: documents.extractedData,
-      storageSubfolder: documents.storageSubfolder,
-    })
-    .from(documents)
-    .where(
-      and(
-        eq(documents.applicationId, applicationId),
-        eq(documents.filePurged, false),
-      ),
-    );
-
-  // Suddivisione Nome e Cognome
-  const parts = app.clientName.trim().split(/\s+/);
-  const firstName = parts.length > 1 ? parts.slice(1).join(" ") : parts[0];
-  const lastName = parts.length > 1 ? parts[0] : "";
-  const cfInfo = decodeItalianFiscalCode(app.clientFiscalCode);
-
-  // Cointestatario
-  let coApplicantRecord: ClientMasterRecord["cointestatario"] = undefined;
-  if (app.isCouple && app.coApplicantName) {
-    const coParts = app.coApplicantName.trim().split(/\s+/);
-    const coFirst = coParts.length > 1 ? coParts.slice(1).join(" ") : coParts[0];
-    const coLast = coParts.length > 1 ? coParts[0] : "";
-    const coCfInfo = decodeItalianFiscalCode(app.coApplicantFiscalCode);
-    coApplicantRecord = {
-      nome_completo: app.coApplicantName,
-      nome: coFirst,
-      cognome: coLast,
-      codice_fiscale: app.coApplicantFiscalCode || "",
-      data_nascita: coCfInfo.birthDate,
-      giorno_nascita: coCfInfo.day,
-      mese_nascita: coCfInfo.month,
-      anno_nascita: coCfInfo.year,
-      sesso: coCfInfo.gender,
-      email: undefined,
-      telefono: undefined,
-    };
-  }
-
-  // Dati estratti da singoli documenti (CU, buste paga, CI, APE, rogiti)
-  const docsAggregated: Record<string, unknown> = {};
-  let docExpiry: string | undefined;
-  let docTypeStr: string | undefined;
-  let employerDoc: string | undefined;
-  let propertyAddressDoc: string | undefined;
-
-  const payslipsForCalc: PayslipItem[] = [];
-  let cudGrossDoc = 0;
-
-  for (const d of docs) {
-    if (d.extractedData) {
-      docsAggregated[d.documentType] = d.extractedData;
-      if (d.extractedData.expiryDate && !docExpiry) {
-        docExpiry = d.extractedData.expiryDate;
-      }
-      if (d.extractedData.propertyDetail && !propertyAddressDoc) {
-        propertyAddressDoc = d.extractedData.propertyDetail;
-      }
-      if (d.extractedData.bankName && !employerDoc) {
-        employerDoc = d.extractedData.bankName;
-      }
-
-      if (
-        (d.documentType.startsWith("BUSTA_PAGA") || d.documentType === "CEDOLINO_PENSIONE") &&
-        typeof d.extractedData.netSalary === "number"
-      ) {
-        payslipsForCalc.push({
-          netSalary: d.extractedData.netSalary,
-          referenceMonth: d.extractedData.referenceMonth,
-          loanDeductions: d.extractedData.loanDeductions,
-        });
-      }
-
-      if (
-        (d.documentType === "MODELLO_CUD" ||
-          d.documentType === "CUD_730" ||
-          d.documentType === "MODELLO_730" ||
-          d.documentType.startsWith("MODELLO_UNICO")) &&
-        typeof d.extractedData.grossIncomeAnnual === "number"
-      ) {
-        cudGrossDoc = Math.max(cudGrossDoc, d.extractedData.grossIncomeAnnual);
-      }
-    }
-  }
-
-  // Se la pratica ha preScoringData memorizzato o calcola deterministico
-  const scoringStored = app.preScoringData;
-  const financialResult = calculateDeterministicIncome({
-    payslips: payslipsForCalc,
-    cudGrossAnnual: scoringStored?.cud_gross_annual_income || cudGrossDoc,
-    monthlyObligations: scoringStored?.monthly_obligations,
-  });
-
-  const netMonthly = financialResult.netMonthlyIncome;
-  const obligations = financialResult.monthlyObligations;
-  const available = financialResult.netAvailableIncome;
-  const maxInst = financialResult.maxInstallment;
-  const cudGross = financialResult.cudGrossAnnual;
-
-  const ltcStr =
-    app.loanAmount && app.propertyAmount && app.propertyAmount > 0
-      ? `${((app.loanAmount / app.propertyAmount) * 100).toFixed(1)}%`
-      : undefined;
-
-  const record: ClientMasterRecord = {
-    applicationId: app.id,
-    richiedente: {
-      nome_completo: app.clientName,
-      nome: firstName,
-      cognome: lastName,
-      codice_fiscale: app.clientFiscalCode || "",
-      data_nascita: cfInfo.birthDate,
-      giorno_nascita: cfInfo.day,
-      mese_nascita: cfInfo.month,
-      anno_nascita: cfInfo.year,
-      sesso: cfInfo.gender,
-      email: app.clientEmail || "",
-      telefono: app.phone || "",
-      tipo_impiego: app.employmentType,
-      datore_lavoro: employerDoc,
-      documento_tipo: docTypeStr,
-      documento_scadenza: docExpiry,
-    },
-    cointestatario: coApplicantRecord,
-    finanziario: {
-      netto_mensile: netMonthly,
-      netto_mensile_formattato: `€ ${netMonthly.toFixed(2)}`,
-      obblighi_mensili: obligations,
-      obblighi_mensili_formattati: `€ ${obligations.toFixed(2)}`,
-      disponibilita_mensile: available,
-      rata_max_35: maxInst,
-      rata_max_formattata: `€ ${maxInst.toFixed(2)}`,
-      cud_lordo_annuale: cudGross,
-      cud_lordo_formattato: `€ ${cudGross.toFixed(2)}`,
-      fonte_calcolo: financialResult.source,
-      capacita_mutuo_25y: financialResult.mortgageCapacity25Y.theoreticalCapital,
-      capacita_mutuo_30y: financialResult.mortgageCapacity30Y.theoreticalCapital,
-    },
-    pratica: {
-      banca: app.bankName || undefined,
-      importo_mutuo: app.loanAmount ? `€ ${app.loanAmount.toLocaleString("it-IT")}` : undefined,
-      importo_mutuo_num: app.loanAmount || undefined,
-      valore_immobile: app.propertyAmount ? `€ ${app.propertyAmount.toLocaleString("it-IT")}` : undefined,
-      valore_immobile_num: app.propertyAmount || undefined,
-      ltc: ltcStr,
-      indirizzo_immobile: propertyAddressDoc,
-      notaio: undefined,
-      perito: undefined,
-    },
-    documenti_estratti: docsAggregated,
-  };
-
-  return { ok: true, record };
+  return await buildPracticeMasterDossier(applicationId);
 }
 
-export type CompilePdfInput =
-  | FormData
-  | {
-      applicationId: string;
-      pdfBase64?: string;
-      fileName?: string;
-      manualOverrides?: Record<string, string>;
-    };
-
 /**
- * 3. Compilazione Ibrida Universale (AcroForm nativi con flatten() / Fallback Coordinate Multimodal)
- * Supporta sia invio diretto in streaming FormData (file binario senza base64 overhead) sia JSON
+ * 3. Mapping e Compilazione Resiliente PDF con gemini-3.8-flash (AcroForms con flatten() e Scansioni/Coordinate)
  */
 export async function compilePdfUniversalAction(input: CompilePdfInput): Promise<{
   ok: boolean;
@@ -441,21 +154,22 @@ export async function compilePdfUniversalAction(input: CompilePdfInput): Promise
       };
     }
 
-    const masterRes = await getMasterRecordForCompilerAction(applicationId);
-    if (!masterRes.ok) {
+    // Costruzione del Dossier Master completo da PostgreSQL
+    const dossierRes = await buildPracticeMasterDossier(applicationId);
+    if (!dossierRes.ok) {
       return {
         ok: false,
         pdfBase64: pdfBytes.toString("base64"),
         filledFields: {},
         method: "acroform",
         count: 0,
-        message: masterRes.error,
-        error: masterRes.error,
+        message: dossierRes.error,
+        error: dossierRes.error,
       };
     }
-    const master = masterRes.record;
+    const dossier = dossierRes.dossier;
 
-    // Carica il documento con pdf-lib in modo efficiente
+    // Carica il documento con pdf-lib
     const pdfDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
     const form = pdfDoc.getForm();
     const fields = form.getFields();
@@ -463,26 +177,50 @@ export async function compilePdfUniversalAction(input: CompilePdfInput): Promise
     const apiKey = process.env.GEMINI_API_KEY;
     const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
 
-    // SCENARIO 1: AcroForms Nativi presenti
+    // RAMO A: Form AcroForms Nativo (pdfDoc.getForm().getFields().length > 0)
     if (fields.length > 0) {
-      const fieldNames = fields.map((f) => f.getName()).filter(Boolean);
+      const fieldInfos = fields.map((f) => ({
+        name: f.getName(),
+        type:
+          f instanceof PDFTextField
+            ? "text"
+            : f instanceof PDFCheckBox
+              ? "checkbox"
+              : f instanceof PDFRadioGroup
+                ? "radio"
+                : f instanceof PDFDropdown
+                  ? "dropdown"
+                  : "other",
+      }));
+
       const filledFieldsMap: Record<string, string> = {};
 
       if (ai) {
-        const prompt = `Sei un compilatore esperto di modulistica bancaria, assicurativa (polizze IDD, Euroansa) e mutui.
-Dato il seguente Master Record cliente e la lista dei nomi di campi AcroForm del documento PDF, associa a ciascun nome di campo il valore appropriato.
+        const prompt = `Sei un compilatore esperto di modulistica bancaria, mutui e polizze (CONSAP Fondo Prima Casa, IDD Euroansa, Istituti Bancari e Moduli Privacy).
+Dato il seguente Dossier Master della pratica cliente e l'elenco dei campi AcroForm del documento PDF, associa a ciascun campo il valore corretto.
 
-MASTER RECORD CLIENTE:
-${JSON.stringify(master, null, 2)}
+DOSSIER MASTER PRATICA CLIENTE:
+${JSON.stringify(dossier, null, 2)}
 
-LISTA DEI CAMPI ACROFORM NEL PDF:
-${JSON.stringify(fieldNames, null, 2)}
+CAMPI DEL FORM PDF:
+${JSON.stringify(fieldInfos, null, 2)}
 
-REGOLE CRITICHE:
-1. Mappa solo i campi di cui hai un dato certo o deducibile (es. nome, cognome, codice fiscale, data di nascita, sesso, indirizzo, reddito netto, rata max, banca, valore immobile, importo mutuo).
-2. Per checkbox/radio ("true"/"false" o "1"/"0"), se il campo riguarda il richiedente o la presenza di mutuo, valorizza coerentemente.
-3. Se un campo non è presente nel master record, ometti la chiave o valorizzala con stringa vuota.
-4. Restituisci ESCLUSIVAMENTE un oggetto JSON { [nomeCampo]: valoreTesto }.`;
+ISTRUZIONI DI DOMINIO CRITICHE:
+1. CONTATTI REALI: Assegna sempre cellulare ("${dossier.applicant.phone}") ed email verificata ("${dossier.applicant.email}") del richiedente. Non utilizzare MAI domini fittizi tipo @prontopratica.local.
+2. AUTORITÀ DOCUMENTO IDENTITÀ: Per le carte d'identità italiane, se il campo richiede l'autorità di rilascio ("rilasciato da", "autorità", "issued by"), assegna "COMUNE" oppure "${dossier.applicant.identityDocument.issuedBy}".
+3. MODULI BILINGUE: In presenza di campi duplicati o bilingue tipo "Città / City" o "Comune / Municipality", assegna il nome del comune di residenza ("${dossier.applicant.residence.city}") o dell'immobile in base al blocco anagrafico o immobile.
+4. MODULI CONSAP FONDO PRIMA CASA:
+   - Spunta l'opzione "acquistare" per finalità acquisto prima casa.
+   - Se isUnder36 è true (età richiedente under 36, isUnder36=${dossier.loan.isUnder36}), spunta tassativamente la voce "Giovane/i che non ha/hanno compiuto trentasei anni di età" o casella corrispondente.
+   - Valorizza il prezzo di acquisto con "${dossier.property.purchasePrice}".
+   - Imposta il luogo di firma a "${dossier.operation.signLocation}" ("INZAGO") e la data di firma alla data corrente "${dossier.operation.signDate}".
+5. TIPOLOGIA VALORI:
+   - Per campi di testo: fornisci la stringa corrispondente (es. "${dossier.applicant.fullName}", "${dossier.applicant.fiscalCode}", "${dossier.applicant.birthDate}", ecc.).
+   - Per campi checkbox: restituisci "true" se la casella deve essere spuntata, "false" altrimenti.
+   - Per campi radio: restituisci il valore dell'opzione corretta.
+   - Ometti i campi non pertinenti o privi di corrispondenza nel dossier.
+
+Restituisci ESCLUSIVAMENTE un oggetto JSON { [nomeCampo]: stringValore }.`;
 
         try {
           const response = await ai.models.generateContent({
@@ -497,45 +235,63 @@ REGOLE CRITICHE:
           const parsed = JSON.parse(rawText) as Record<string, string>;
           Object.assign(filledFieldsMap, parsed);
         } catch (geminiErr) {
-          console.warn("AcroForm Gemini mapping fallback to heuristics:", geminiErr);
+          console.warn("AcroForm gemini-3.8-flash mapping fallback to heuristics:", geminiErr);
         }
       }
 
-      // Applica eventuali override manuali forniti dall'utente
+      // Override manuali forniti dall'operatore
       if (manualOverrides) {
         Object.assign(filledFieldsMap, manualOverrides);
       }
 
-      // Se Gemini non ha mappato o manca API key, applica euristica semantica
+      // Euristica di fallback semantico
       if (Object.keys(filledFieldsMap).length === 0) {
-        for (const name of fieldNames) {
-          const lower = name.toLowerCase();
-          if (lower.includes("nome_e_cognome") || lower.includes("nominativo") || lower.includes("intestatario")) {
-            filledFieldsMap[name] = master.richiedente.nome_completo;
+        for (const info of fieldInfos) {
+          const lower = info.name.toLowerCase();
+          if (lower.includes("nome_e_cognome") || lower.includes("nominativo") || lower.includes("intestatario") || lower.includes("richiedente")) {
+            filledFieldsMap[info.name] = dossier.applicant.fullName;
           } else if (lower.includes("cognome")) {
-            filledFieldsMap[name] = master.richiedente.cognome;
+            filledFieldsMap[info.name] = dossier.applicant.lastName;
           } else if (lower.includes("nome")) {
-            filledFieldsMap[name] = master.richiedente.nome;
+            filledFieldsMap[info.name] = dossier.applicant.firstName;
           } else if (lower.includes("fiscale") || lower.includes("cf")) {
-            filledFieldsMap[name] = master.richiedente.codice_fiscale;
+            filledFieldsMap[info.name] = dossier.applicant.fiscalCode;
           } else if (lower.includes("nascita") || lower.includes("data_nasc")) {
-            filledFieldsMap[name] = master.richiedente.data_nascita || "";
+            filledFieldsMap[info.name] = dossier.applicant.birthDate;
+          } else if (lower.includes("luogo_nascita") || lower.includes("comune_nasc")) {
+            filledFieldsMap[info.name] = dossier.applicant.birthPlace;
           } else if (lower.includes("telefono") || lower.includes("cell")) {
-            filledFieldsMap[name] = master.richiedente.telefono || "";
+            filledFieldsMap[info.name] = dossier.applicant.phone;
           } else if (lower.includes("mail")) {
-            filledFieldsMap[name] = master.richiedente.email || "";
+            filledFieldsMap[info.name] = dossier.applicant.email;
+          } else if (lower.includes("indirizzo") || lower.includes("residenza")) {
+            filledFieldsMap[info.name] = dossier.applicant.residence.fullAddress;
+          } else if (lower.includes("comune") || lower.includes("citta")) {
+            filledFieldsMap[info.name] = dossier.applicant.residence.city;
+          } else if (lower.includes("prov")) {
+            filledFieldsMap[info.name] = dossier.applicant.residence.province;
+          } else if (lower.includes("cap")) {
+            filledFieldsMap[info.name] = dossier.applicant.residence.cap;
           } else if (lower.includes("reddito") || lower.includes("netto")) {
-            filledFieldsMap[name] = master.finanziario.netto_mensile_formattato;
-          } else if (lower.includes("importo") || lower.includes("mutuo")) {
-            filledFieldsMap[name] = master.pratica.importo_mutuo || "";
+            filledFieldsMap[info.name] = `€ ${(dossier.loan.netMonthlyIncome ?? 0).toFixed(2)}`;
+          } else if (lower.includes("rata")) {
+            filledFieldsMap[info.name] = `€ ${(dossier.loan.maxInstallment ?? 0).toFixed(2)}`;
+          } else if (lower.includes("mutuo") || lower.includes("importo")) {
+            filledFieldsMap[info.name] = `€ ${dossier.loan.requestedAmount.toLocaleString("it-IT")}`;
+          } else if (lower.includes("prezzo") || lower.includes("valore")) {
+            filledFieldsMap[info.name] = `€ ${dossier.property.purchasePrice.toLocaleString("it-IT")}`;
+          } else if (lower.includes("luogo") || lower.includes("firma_luogo")) {
+            filledFieldsMap[info.name] = dossier.operation.signLocation;
+          } else if (lower.includes("data_firma") || lower.includes("data_oggi")) {
+            filledFieldsMap[info.name] = dossier.operation.signDate;
           }
         }
       }
 
-      // Scrittura campi con pdf-lib
+      // Scrittura campi nel form
       let filledCount = 0;
       for (const [fName, fVal] of Object.entries(filledFieldsMap)) {
-        if (!fVal) continue;
+        if (fVal === undefined || fVal === null || fVal === "") continue;
         try {
           const field = form.getFieldMaybe(fName);
           if (!field) continue;
@@ -544,32 +300,30 @@ REGOLE CRITICHE:
             field.setText(String(fVal));
             filledCount++;
           } else if (field instanceof PDFCheckBox) {
-            const valLower = String(fVal).toLowerCase();
-            if (valLower === "true" || valLower === "yes" || valLower === "1" || valLower === "si") {
+            const valStr = String(fVal).toLowerCase();
+            if (valStr === "true" || valStr === "yes" || valStr === "1" || valStr === "si") {
               field.check();
-              filledCount++;
+            } else {
+              field.uncheck();
             }
-          } else if (field instanceof PDFDropdown) {
-            try {
-              field.select(String(fVal));
-              filledCount++;
-            } catch {
-              // Option not in list
-            }
+            filledCount++;
           } else if (field instanceof PDFRadioGroup) {
             try {
               field.select(String(fVal));
               filledCount++;
-            } catch {
-              // Option not in list
-            }
+            } catch {}
+          } else if (field instanceof PDFDropdown) {
+            try {
+              field.select(String(fVal));
+              filledCount++;
+            } catch {}
           }
         } catch (fieldWriteErr) {
           console.warn(`Could not set field ${fName}:`, fieldWriteErr);
         }
       }
 
-      // Flatten the AcroForm as explicitly requested by architecture
+      // Esegui form.flatten() per incorporare definitivamente caratteri e valori
       try {
         form.flatten();
       } catch (flattenErr) {
@@ -585,11 +339,11 @@ REGOLE CRITICHE:
         filledFields: filledFieldsMap,
         method: "acroform",
         count: filledCount,
-        message: `Compilati con successo ${filledCount} campi interattivi nativi (AcroForm).`,
+        message: `Compilati con successo ${filledCount} campi interattivi nativi (AcroForm) con form.flatten().`,
       };
     }
 
-    // SCENARIO 2: Fallback PDF Statici / Scansioni senza AcroForm
+    // RAMO B: Fallback Coordinate su Scansione / PDF Statico
     if (!ai) {
       return {
         ok: false,
@@ -597,8 +351,8 @@ REGOLE CRITICHE:
         filledFields: {},
         method: "overlay",
         count: 0,
-        message: "Il file è un PDF statico senza form nativi e manca GEMINI_API_KEY per l'overlay.",
-        error: "GEMINI_API_KEY non configurata per fallback multimodale",
+        message: "Il documento è un PDF statico e GEMINI_API_KEY non è configurata.",
+        error: "Missing GEMINI_API_KEY",
       };
     }
 
@@ -615,48 +369,45 @@ REGOLE CRITICHE:
       };
     }
 
-    const firstPage = pages[0];
-    const { width: pageWidth, height: pageHeight } = firstPage.getSize();
-
-    const overlayPrompt = `Sei un assistente specializzato nell'analisi visiva e compilazione di moduli cartacei scansionati o PDF statici (senza form nativi).
-Analizza il documento PDF allegato. Individua i campi da compilare, le righe di puntini o le caselle in cui inserire i seguenti dati del cliente:
+    const overlayPrompt = `Sei un assistente specializzato nella compilazione visiva su scansioni e moduli cartacei PDF statici.
+Analizza il documento PDF allegato e individua le righe di puntini, box, o etichette corrispondenti ai dati del Dossier Master del cliente:
 
 DATI CLIENTE DISPONIBILI:
-- Nome e Cognome: "${master.richiedente.nome_completo}"
-- Nome: "${master.richiedente.nome}"
-- Cognome: "${master.richiedente.cognome}"
-- Codice Fiscale: "${master.richiedente.codice_fiscale}"
-- Data di nascita: "${master.richiedente.data_nascita || ""}"
-- Sesso: "${master.richiedente.sesso || ""}"
-- Telefono: "${master.richiedente.telefono || ""}"
-- Email: "${master.richiedente.email || ""}"
-- Netto mensile: "${master.finanziario.netto_mensile_formattato}"
-- Rata massima sostenibile: "${master.finanziario.rata_max_formattata}"
-- CUD Lordo: "${master.finanziario.cud_lordo_formattato}"
-- Importo mutuo: "${master.pratica.importo_mutuo || ""}"
+- Nome e Cognome: "${dossier.applicant.fullName}"
+- Nome: "${dossier.applicant.firstName}"
+- Cognome: "${dossier.applicant.lastName}"
+- Codice Fiscale: "${dossier.applicant.fiscalCode}"
+- Data di nascita: "${dossier.applicant.birthDate}"
+- Luogo di nascita: "${dossier.applicant.birthPlace}"
+- Sesso: "${dossier.applicant.gender}"
+- Cittadinanza: "${dossier.applicant.citizenship}"
+- Email verificata: "${dossier.applicant.email}"
+- Cellulare verificato: "${dossier.applicant.phone}"
+- Indirizzo residenza: "${dossier.applicant.residence.fullAddress}"
+- Comune residenza: "${dossier.applicant.residence.city}"
+- Documento numero: "${dossier.applicant.identityDocument.number}"
+- Rilasciato da: "${dossier.applicant.identityDocument.issuedBy}"
+- Scadenza documento: "${dossier.applicant.identityDocument.expiryDate}"
+- Datore di lavoro: "${dossier.applicant.employment.employer}"
+- Netto mensile: "€ ${(dossier.loan.netMonthlyIncome ?? 0).toFixed(2)}"
+- Rata massima sostenibile: "€ ${(dossier.loan.maxInstallment ?? 0).toFixed(2)}"
+- Importo mutuo: "€ ${dossier.loan.requestedAmount.toLocaleString("it-IT")}"
+- Prezzo immobile: "€ ${dossier.property.purchasePrice.toLocaleString("it-IT")}"
+- Indirizzo immobile: "${dossier.property.address} ${dossier.property.civicNumber}, ${dossier.property.city}"
+- Luogo firma: "${dossier.operation.signLocation}"
+- Data firma: "${dossier.operation.signDate}"
 
 ISTRUZIONI PER LE COORDINATE:
 Per ogni dato che riesci a collocare visivamente in uno spazio vuoto, riga o casella del documento, restituisci:
 - "field": etichetta descrittiva
 - "text": il valore testuale esatto da scrivere
-- "page": indice pagina (1-based, es. 1 per la prima pagina)
+- "page": indice pagina (1 per la prima pagina)
 - "ymin": coordinata superiore normalizzata da 0 a 1000
 - "xmin": coordinata sinistra normalizzata da 0 a 1000
 - "ymax": coordinata inferiore normalizzata da 0 a 1000
 - "xmax": coordinata destra normalizzata da 0 a 1000
 
-Restituisci ESCLUSIVAMENTE un array JSON di oggetti conformi allo schema:
-[
-  {
-    "field": "Nome e Cognome",
-    "text": "${master.richiedente.nome_completo}",
-    "page": 1,
-    "ymin": 210,
-    "xmin": 150,
-    "ymax": 230,
-    "xmax": 450
-  }
-]`;
+Restituisci ESCLUSIVAMENTE un array JSON con gli elementi individuati.`;
 
     const response = await ai.models.generateContent({
       model: "gemini-3.8-flash",
@@ -724,8 +475,7 @@ Restituisci ESCLUSIVAMENTE un array JSON di oggetti conformi allo schema:
       const targetPage = pages[pageIndex];
       const { width: pWidth, height: pHeight } = targetPage.getSize();
 
-      // Conversione coordinate normalizzate (0..1000) al sistema di riferimento di pdf-lib:
-      // In pdf-lib l'origine (0,0) è in BASSO a SINISTRA:
+      // Conversione coordinate normalizzate (0..1000) a coordinate cartesiane pdf-lib (origine in basso a sinistra):
       // x = (xmin / 1000) * pageWidth
       // y = pageHeight - ((ymax / 1000) * pageHeight)
       const x = Math.max(0, (item.xmin / 1000) * pWidth);
@@ -752,7 +502,7 @@ Restituisci ESCLUSIVAMENTE un array JSON di oggetti conformi allo schema:
       filledFields: filledFieldsMap,
       method: "overlay",
       count: writtenCount,
-      message: `Posizionati ${writtenCount} campi mediante overlay intelligente su coordinate PDF statico.`,
+      message: `Posizionati ${writtenCount} campi mediante overlay su coordinate PDF statico.`,
     };
   } catch (err: unknown) {
     console.error("Universal PDF compiler error:", err);

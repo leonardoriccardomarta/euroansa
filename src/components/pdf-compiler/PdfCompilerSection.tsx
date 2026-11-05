@@ -19,17 +19,23 @@ import {
   Percent,
   Check,
   Edit3,
-  ExternalLink,
-  Info,
+  Phone,
+  Mail,
+  Home,
+  FileBadge,
+  Calendar,
+  MapPin,
+  Landmark,
+  BadgeCheck,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
   getClientFoldersForCompilerAction,
-  getMasterRecordForCompilerAction,
+  getPracticeDossierAction,
   compilePdfUniversalAction,
   type ClientFolderSummary,
-  type ClientMasterRecord,
 } from "@/actions/pdf-compiler";
+import type { PracticeMasterDossier } from "@/lib/pdf/dossier-aggregator";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -42,9 +48,15 @@ const PRESET_TEMPLATES = [
     type: "acroform",
   },
   {
+    id: "consap_prima_casa",
+    name: "Modulo CONSAP Fondo Prima Casa (AcroForm)",
+    description: "Accesso al fondo di garanzia statale per giovani under 36 e acquisto prima casa",
+    type: "acroform",
+  },
+  {
     id: "banca_questionario",
     name: "Questionario Anagrafico & Reddituale Mutuo",
-    description: "Modulo bancario con coordinate anagrafiche, reddito e garanzie",
+    description: "Modulo statico/scansione compilato con overlay coordinate cartesiane 72pt",
     type: "static",
   },
 ];
@@ -60,9 +72,9 @@ export function PdfCompilerSection({
   const [clientSearch, setClientSearch] = useState("");
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
-  // Master record cliente caricato istantaneamente da Postgres
-  const [masterRecord, setMasterRecord] = useState<ClientMasterRecord | null>(null);
-  const [loadingMaster, setLoadingMaster] = useState(false);
+  // Dossier Master Pratica caricato istantaneamente da Postgres
+  const [dossier, setDossier] = useState<PracticeMasterDossier | null>(null);
+  const [loadingDossier, setLoadingDossier] = useState(false);
 
   // File PDF caricato (Blob o File per streaming diretto)
   const [pdfFileName, setPdfFileName] = useState<string>("");
@@ -108,25 +120,25 @@ export function PdfCompilerSection({
     };
   }, [initialApplicationId]);
 
-  // 2. Recupero istantaneo Master Record quando cambia cliente
+  // 2. Recupero istantaneo PracticeMasterDossier quando cambia cliente
   useEffect(() => {
     if (!selectedClientId) {
-      setMasterRecord(null);
+      setDossier(null);
       return;
     }
-    setLoadingMaster(true);
-    getMasterRecordForCompilerAction(selectedClientId)
+    setLoadingDossier(true);
+    getPracticeDossierAction(selectedClientId)
       .then((res) => {
-        setLoadingMaster(false);
+        setLoadingDossier(false);
         if (res.ok) {
-          setMasterRecord(res.record);
+          setDossier(res.dossier);
         } else {
-          toast.error(res.error || "Errore recupero anagrafica cliente");
+          toast.error(res.error || "Errore recupero dossier pratica");
         }
       })
       .catch((err) => {
-        setLoadingMaster(false);
-        console.error("Failed to load master record:", err);
+        setLoadingDossier(false);
+        console.error("Failed to load master dossier:", err);
       });
   }, [selectedClientId]);
 
@@ -188,68 +200,98 @@ export function PdfCompilerSection({
         const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
 
         if (presetId === "idd_euroansa") {
-          // Template AcroForm nativo
+          // Template AcroForm nativo IDD
           page.drawText("EUROANSA - MODULO IDD / INFORMATIVA INTERMEDIARIO", {
             x: 50,
             y: 790,
-            size: 14,
+            size: 13,
             font: fontBold,
             color: rgb(0.1, 0.2, 0.4),
           });
-          page.drawText("Compilazione dati anagrafici e finanziari del cliente richiedente:", {
+          page.drawText("Compilazione automatica dati richiedente e operazione creditizia:", {
             x: 50,
             y: 765,
-            size: 10,
+            size: 9,
             font,
             color: rgb(0.3, 0.3, 0.3),
           });
 
           const form = doc.getForm();
 
-          // Campi testo nativi
-          page.drawText("Nome e Cognome:", { x: 50, y: 720, size: 10, font });
-          const tfNome = form.createTextField("richiedente_nome_cognome");
-          tfNome.addToPage(page, { x: 180, y: 710, width: 350, height: 22 });
+          page.drawText("Nome e Cognome:", { x: 50, y: 720, size: 9, font });
+          form.createTextField("richiedente_nome_cognome").addToPage(page, { x: 170, y: 710, width: 360, height: 20 });
 
-          page.drawText("Codice Fiscale:", { x: 50, y: 680, size: 10, font });
-          const tfCf = form.createTextField("codice_fiscale");
-          tfCf.addToPage(page, { x: 180, y: 670, width: 200, height: 22 });
+          page.drawText("Codice Fiscale:", { x: 50, y: 680, size: 9, font });
+          form.createTextField("codice_fiscale").addToPage(page, { x: 170, y: 670, width: 180, height: 20 });
 
-          page.drawText("Data di Nascita:", { x: 50, y: 640, size: 10, font });
-          const tfNascita = form.createTextField("data_nascita");
-          tfNascita.addToPage(page, { x: 180, y: 630, width: 140, height: 22 });
+          page.drawText("Cellulare (reale):", { x: 50, y: 640, size: 9, font });
+          form.createTextField("telefono").addToPage(page, { x: 170, y: 630, width: 180, height: 20 });
 
-          page.drawText("Telefono:", { x: 50, y: 600, size: 10, font });
-          const tfTel = form.createTextField("telefono");
-          tfTel.addToPage(page, { x: 180, y: 590, width: 180, height: 22 });
+          page.drawText("Email verificata:", { x: 50, y: 600, size: 9, font });
+          form.createTextField("email").addToPage(page, { x: 170, y: 590, width: 250, height: 20 });
 
-          page.drawText("Email:", { x: 50, y: 560, size: 10, font });
-          const tfMail = form.createTextField("email");
-          tfMail.addToPage(page, { x: 180, y: 550, width: 250, height: 22 });
+          page.drawText("Comune Residenza:", { x: 50, y: 560, size: 9, font });
+          form.createTextField("comune_residenza").addToPage(page, { x: 170, y: 550, width: 180, height: 20 });
 
-          page.drawText("Netto Mensile (€):", { x: 50, y: 520, size: 10, font });
-          const tfNetto = form.createTextField("netto_mensile");
-          tfNetto.addToPage(page, { x: 180, y: 510, width: 140, height: 22 });
+          page.drawText("Importo Mutuo (€):", { x: 50, y: 520, size: 9, font });
+          form.createTextField("importo_mutuo").addToPage(page, { x: 170, y: 510, width: 140, height: 20 });
 
-          page.drawText("Rata Massima Sostenibile (35%):", { x: 50, y: 480, size: 10, font });
-          const tfRata = form.createTextField("rata_massima");
-          tfRata.addToPage(page, { x: 220, y: 470, width: 140, height: 22 });
+          page.drawText("Luogo e Data Firma:", { x: 50, y: 480, size: 9, font });
+          form.createTextField("luogo_firma").addToPage(page, { x: 170, y: 470, width: 140, height: 20 });
+          form.createTextField("data_firma").addToPage(page, { x: 320, y: 470, width: 120, height: 20 });
 
-          page.drawText("Importo Mutuo Richiesto (€):", { x: 50, y: 440, size: 10, font });
-          const tfMutuo = form.createTextField("importo_mutuo");
-          tfMutuo.addToPage(page, { x: 220, y: 430, width: 140, height: 22 });
+          setPdfFileName("Modulo_IDD_Euroansa_AcroForm.pdf");
+        } else if (presetId === "consap_prima_casa") {
+          // Template CONSAP Fondo Prima Casa
+          page.drawText("FONDO DI GARANZIA PRIMA CASA (CONSAP) - DOMANDA DI ACCESSO", {
+            x: 50,
+            y: 790,
+            size: 12,
+            font: fontBold,
+            color: rgb(0.1, 0.3, 0.2),
+          });
+          page.drawText("Modulo per l'accesso prioritario Fondo Prima Casa (under 36 / giovani coppie)", {
+            x: 50,
+            y: 765,
+            size: 9,
+            font,
+            color: rgb(0.3, 0.3, 0.3),
+          });
 
-          setPdfFileName("Modulo_IDD_Euroansa_Template.pdf");
+          const form = doc.getForm();
+
+          page.drawText("Richiedente:", { x: 50, y: 720, size: 9, font });
+          form.createTextField("richiedente_nome_cognome").addToPage(page, { x: 170, y: 710, width: 360, height: 20 });
+
+          page.drawText("Codice Fiscale:", { x: 50, y: 680, size: 9, font });
+          form.createTextField("codice_fiscale").addToPage(page, { x: 170, y: 670, width: 180, height: 20 });
+
+          page.drawText("Finalità: Acquistare", { x: 50, y: 640, size: 9, font });
+          const cbAcquisto = form.createCheckBox("finalita_acquistare");
+          cbAcquisto.addToPage(page, { x: 170, y: 638, width: 14, height: 14 });
+
+          page.drawText("Categoria Prioritaria: Under 36", { x: 50, y: 600, size: 9, font });
+          const cbUnder36 = form.createCheckBox("giovane_under_36");
+          cbUnder36.addToPage(page, { x: 220, y: 598, width: 14, height: 14 });
+
+          page.drawText("Prezzo Acquisto Imm.:", { x: 50, y: 560, size: 9, font });
+          form.createTextField("prezzo_acquisto").addToPage(page, { x: 170, y: 550, width: 140, height: 20 });
+
+          page.drawText("Luogo e Data Firma:", { x: 50, y: 520, size: 9, font });
+          form.createTextField("luogo_firma").addToPage(page, { x: 170, y: 510, width: 120, height: 20 });
+          form.createTextField("data_firma").addToPage(page, { x: 300, y: 510, width: 120, height: 20 });
+
+          setPdfFileName("Domanda_Fondo_Prima_Casa_CONSAP.pdf");
         } else {
           // Template Statico con righe di puntini
-          page.drawText("BANCA PARTNER - QUESTIONARIO REDDITO & MUTUO (PDF STATICO)", {
+          page.drawText("QUESTIONARIO MUTUO & REDDITO (PDF STATICO SCANSIONE)", {
             x: 50,
             y: 790,
             size: 13,
             font: fontBold,
             color: rgb(0.1, 0.1, 0.2),
           });
-          page.drawText("Il presente modulo cartaceo viene compilato tramite rilevamento visivo AI:", {
+          page.drawText("Modulo cartaceo compilato con intelligenza multimodale gemini-3.8-flash:", {
             x: 50,
             y: 765,
             size: 9,
@@ -349,10 +391,10 @@ export function PdfCompilerSection({
             </div>
             <div>
               <h1 className="text-2xl font-black text-slate-900 tracking-tight">
-                Compilatore Moduli PDF
+                Compilatore Moduli PDF & Dossier Master
               </h1>
               <p className="text-xs text-slate-500">
-                Workspace per la compilazione automatica istantanea di polizze IDD, moduli Euroansa e questionari bancari.
+                Aggregatore multi-fonte Postgres con motore di compilazione resiliente gemini-3.8-flash (CONSAP, IDD, Polizze).
               </p>
             </div>
           </div>
@@ -362,18 +404,18 @@ export function PdfCompilerSection({
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 font-medium text-slate-700">
             <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-            Zero Chiamate R2/OCR a Caldo (Postgres Cache)
+            PostgreSQL Multi-Source Cache (Zero R2 a caldo)
           </span>
           <span className="inline-flex items-center gap-1.5 rounded-lg border border-primary-200 bg-primary-50 px-3 py-1.5 font-medium text-primary-800">
             <Sparkles className="h-3.5 w-3.5 text-primary-600" />
-            Branching Ibrido: AcroForm & Coordinate Overlay
+            gemini-3.8-flash: AcroForms & 72pt Overlay
           </span>
         </div>
       </div>
 
       {/* Controlli Operativi Principali */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Sezione Sinistra: Selettore Cliente & Dati Master */}
+        {/* Sezione Sinistra: Selettore Cliente & Dossier Master Estratto */}
         <div className="flex flex-col gap-5 lg:col-span-5">
           {/* Card Selettore Cartella Cliente */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -455,64 +497,129 @@ export function PdfCompilerSection({
               )}
             </div>
 
-            {/* Scheda Sintetica Dati Master Estratti */}
-            {loadingMaster ? (
+            {/* Dossier Master Contextual Summary */}
+            {loadingDossier ? (
               <div className="mt-4 flex items-center justify-center p-6 text-xs text-slate-500">
                 <Loader2 className="mr-2 h-4 w-4 animate-spin text-primary-600" />
-                Caricamento Master Record da PostgreSQL...
+                Aggregazione Dossier Master da PostgreSQL in corso...
               </div>
-            ) : masterRecord ? (
-              <div className="mt-4 space-y-3 rounded-xl border border-slate-100 bg-slate-50/70 p-4 text-xs">
-                <div className="flex items-center justify-between border-b border-slate-200/60 pb-2">
-                  <span className="font-semibold text-slate-800">Dati Master Pratica</span>
+            ) : dossier ? (
+              <div className="mt-4 space-y-3 rounded-xl border border-slate-200 bg-slate-50/80 p-4 text-xs">
+                <div className="flex items-center justify-between border-b border-slate-200/80 pb-2">
+                  <div className="flex items-center gap-1.5 font-bold text-slate-900">
+                    <BadgeCheck className="h-4 w-4 text-emerald-600" />
+                    <span>Dossier Master Pratica</span>
+                  </div>
                   <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-                    Fonte: {masterRecord.finanziario.fonte_calcolo}
+                    {dossier.loan.isUnder36 ? "Under 36 (Fondo Prima Casa)" : "Standard"}
                   </span>
                 </div>
 
-                <div className="grid grid-cols-2 gap-2 text-slate-600">
-                  <div>
-                    <span className="text-[11px] text-slate-500">Codice Fiscale:</span>
-                    <p className="font-mono font-bold text-slate-800">
-                      {masterRecord.richiedente.codice_fiscale || "-"}
-                    </p>
+                {/* Sezione Contatti Verificati */}
+                <div className="space-y-1.5 rounded-lg bg-white p-2.5 border border-slate-100">
+                  <div className="flex items-center gap-1 font-semibold text-slate-800 text-[11px]">
+                    <Phone className="h-3 w-3 text-primary-600" />
+                    <span>Contatti Verificati:</span>
                   </div>
-                  <div>
-                    <span className="text-[11px] text-slate-500">Data Nascita & Sesso:</span>
-                    <p className="font-medium text-slate-800">
-                      {masterRecord.richiedente.data_nascita || "-"} ({masterRecord.richiedente.sesso || "-"})
-                    </p>
-                  </div>
-                  <div>
-                    <span className="text-[11px] text-slate-500">Netto Mensile Calcolato:</span>
-                    <p className="font-bold text-slate-900">
-                      {masterRecord.finanziario.netto_mensile_formattato}
-                    </p>
-                  </div>
-                  <div>
-                    <span className="text-[11px] text-slate-500">Rata Max 35%:</span>
-                    <p className="font-bold text-primary-700">
-                      {masterRecord.finanziario.rata_max_formattata}
-                    </p>
-                  </div>
-                  <div>
-                    <span className="text-[11px] text-slate-500">CUD Lordo Annuale:</span>
-                    <p className="font-medium text-slate-800">
-                      {masterRecord.finanziario.cud_lordo_formattato}
-                    </p>
-                  </div>
-                  <div>
-                    <span className="text-[11px] text-slate-500">Importo Mutuo / LTC:</span>
-                    <p className="font-medium text-slate-800">
-                      {masterRecord.pratica.importo_mutuo || "-"} {masterRecord.pratica.ltc ? `(${masterRecord.pratica.ltc})` : ""}
-                    </p>
+                  <div className="grid grid-cols-2 gap-2 text-slate-600 text-[11px]">
+                    <div>
+                      <span className="text-[10px] text-slate-400 block">Cellulare:</span>
+                      <p className="font-mono font-bold text-slate-800">{dossier.applicant.phone || "Non presente"}</p>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-slate-400 block">Email reale:</span>
+                      <p className="font-medium text-slate-800 truncate" title={dossier.applicant.email}>
+                        {dossier.applicant.email || "Non presente"}
+                      </p>
+                    </div>
                   </div>
                 </div>
 
-                {masterRecord.cointestatario && (
-                  <div className="border-t border-slate-200/60 pt-2 text-[11px] text-slate-600">
-                    <span className="font-semibold text-slate-800">Cointestatario:</span>{" "}
-                    {masterRecord.cointestatario.nome_completo} ({masterRecord.cointestatario.codice_fiscale})
+                {/* Sezione Anagrafica & Documento */}
+                <div className="space-y-1.5 rounded-lg bg-white p-2.5 border border-slate-100 text-[11px]">
+                  <div className="flex items-center gap-1 font-semibold text-slate-800">
+                    <FileBadge className="h-3 w-3 text-indigo-600" />
+                    <span>Anagrafica & Documento:</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-slate-600">
+                    <div>
+                      <span className="text-[10px] text-slate-400 block">CF / Nascita:</span>
+                      <p className="font-mono font-bold text-slate-800">{dossier.applicant.fiscalCode}</p>
+                      <p className="text-[10px] text-slate-500">
+                        {dossier.applicant.birthDate} ({dossier.applicant.birthPlace})
+                      </p>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-slate-400 block">Documento Identità:</span>
+                      <p className="font-medium text-slate-800">
+                        {dossier.applicant.identityDocument.type} {dossier.applicant.identityDocument.number}
+                      </p>
+                      <p className="text-[10px] text-slate-500">
+                        Ril: {dossier.applicant.identityDocument.issuedBy} · Scad: {dossier.applicant.identityDocument.expiryDate}
+                      </p>
+                    </div>
+                    <div className="col-span-2">
+                      <span className="text-[10px] text-slate-400 block">Residenza Anagrafica:</span>
+                      <p className="font-medium text-slate-800">{dossier.applicant.residence.fullAddress}</p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Sezione Immobile & Catasto */}
+                <div className="space-y-1.5 rounded-lg bg-white p-2.5 border border-slate-100 text-[11px]">
+                  <div className="flex items-center gap-1 font-semibold text-slate-800">
+                    <Home className="h-3 w-3 text-amber-600" />
+                    <span>Immobile & Dati Catastali:</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-slate-600">
+                    <div className="col-span-2">
+                      <span className="text-[10px] text-slate-400 block">Indirizzo Acquisto:</span>
+                      <p className="font-medium text-slate-800">
+                        {dossier.property.address} {dossier.property.civicNumber}, {dossier.property.city} ({dossier.property.province})
+                      </p>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-slate-400 block">Prezzo / Valore Immobile:</span>
+                      <p className="font-bold text-slate-900">€ {dossier.property.purchasePrice.toLocaleString("it-IT")}</p>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-slate-400 block">Catasto:</span>
+                      <p className="text-[10px] text-slate-700">
+                        Fg. {dossier.property.cadastralData.foglio || "-"} · Part. {dossier.property.cadastralData.particella || "-"} · Sub. {dossier.property.cadastralData.subalterno || "-"} ({dossier.property.cadastralData.category})
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Sezione Mutuo & Operazione */}
+                <div className="space-y-1.5 rounded-lg bg-white p-2.5 border border-slate-100 text-[11px]">
+                  <div className="flex items-center gap-1 font-semibold text-slate-800">
+                    <Landmark className="h-3 w-3 text-emerald-600" />
+                    <span>Dati Mutuo & Operazione:</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 text-slate-600">
+                    <div>
+                      <span className="text-[10px] text-slate-400 block">Importo Mutuo / LTV:</span>
+                      <p className="font-bold text-emerald-800">
+                        € {dossier.loan.requestedAmount.toLocaleString("it-IT")} ({dossier.loan.ltvPercentage}%)
+                      </p>
+                      <p className="text-[10px] text-slate-500">Banca: {dossier.loan.targetBank}</p>
+                    </div>
+                    <div>
+                      <span className="text-[10px] text-slate-400 block">Netto Mensile / Rata Max:</span>
+                      <p className="font-medium text-slate-800">€ {(dossier.loan.netMonthlyIncome ?? 0).toFixed(2)}/m</p>
+                      <p className="font-bold text-primary-700">Rata: € {(dossier.loan.maxInstallment ?? 0).toFixed(2)}</p>
+                    </div>
+                    <div className="col-span-2 border-t border-slate-100 pt-1 text-[10px] text-slate-500 flex justify-between">
+                      <span>Firma: {dossier.operation.signLocation} - {dossier.operation.signDate}</span>
+                      <span>Broker: {dossier.operation.brokerName}</span>
+                    </div>
+                  </div>
+                </div>
+
+                {dossier.coApplicant && (
+                  <div className="rounded-lg bg-slate-100/70 p-2 text-[11px] text-slate-700">
+                    <span className="font-semibold">Cointestatario:</span> {dossier.coApplicant.fullName} ({dossier.coApplicant.fiscalCode})
                   </div>
                 )}
               </div>
@@ -528,7 +635,7 @@ export function PdfCompilerSection({
             {/* Template pronti */}
             <div className="space-y-2 mb-3">
               <span className="text-[11px] font-semibold text-slate-600">Template Rapidi Predefiniti:</span>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div className="grid grid-cols-1 gap-2">
                 {PRESET_TEMPLATES.map((tmpl) => (
                   <button
                     key={tmpl.id}
@@ -578,7 +685,7 @@ export function PdfCompilerSection({
                 {isPending ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin text-white" />
-                    <span>Compilazione Universale in corso...</span>
+                    <span>Compilazione con gemini-3.8-flash in corso...</span>
                   </>
                 ) : (
                   <>
@@ -597,7 +704,7 @@ export function PdfCompilerSection({
                 <div className="flex items-center gap-1.5">
                   <CheckCircle2 className="h-4 w-4 text-emerald-600" />
                   <span className="font-bold text-xs text-slate-900">
-                    {compileCount} Campi Compilati ({compileMethod === "acroform" ? "AcroForm Nativo" : "Overlay Coordinate"})
+                    {compileCount} Campi Compilati ({compileMethod === "acroform" ? "AcroForm Nativo con flatten()" : "Overlay Coordinate 72pt"})
                   </span>
                 </div>
                 <button
@@ -686,7 +793,7 @@ export function PdfCompilerSection({
                 <FileText className="h-16 w-16 mb-3 text-slate-600" />
                 <p className="text-sm font-semibold text-slate-300">Nessun file PDF caricato</p>
                 <p className="text-xs text-slate-500 max-w-sm mt-1">
-                  Seleziona un template rapido a sinistra o carica un file PDF dal tuo computer per visualizzarlo e autocompilarlo.
+                  Seleziona un template rapido a sinistra (es. IDD Euroansa o CONSAP Prima Casa) o carica un file PDF dal tuo computer per visualizzarlo e autocompilarlo.
                 </p>
               </div>
             )}
