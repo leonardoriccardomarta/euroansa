@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { Download, Eye, FileText, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { PdfAutofillBar } from "@/components/dashboard/pdf-autofill-bar";
 
 function previewKind(fileName: string): "pdf" | "image" | "other" {
   const lower = fileName.toLowerCase();
@@ -102,19 +101,6 @@ export function DocumentPreviewOverlay({
           </Button>
         </div>
       </header>
-
-      {kind === "pdf" && (
-        <div className="px-4 pt-3 sm:px-6">
-          <PdfAutofillBar
-            pdfUrl={currentSrc}
-            fileName={currentFileName}
-            defaultApplicationId={applicationId}
-            onPdfUpdated={(newBlobUrl) => {
-              setCurrentSrc(newBlobUrl);
-            }}
-          />
-        </div>
-      )}
 
       <div className="flex min-h-0 flex-1 items-center justify-center p-3 sm:p-6">
         {kind === "pdf" ? (
