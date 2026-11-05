@@ -195,6 +195,74 @@ export async function compilePdfUniversalAction(input: CompilePdfInput): Promise
 
       const filledFieldsMap: Record<string, string> = {};
 
+      // 1. Mappatura deterministica istantanea (Zero-latency AcroForm mapping per moduli bancari & CONSAP)
+      for (const info of fieldInfos) {
+        const lower = info.name.toLowerCase();
+        if (info.type === "checkbox") {
+          if (lower.includes("acquist")) {
+            filledFieldsMap[info.name] = "true";
+          } else if (
+            (lower.includes("under") || lower.includes("36") || lower.includes("giovane") || lower.includes("priorit")) &&
+            dossier.loan.isUnder36
+          ) {
+            filledFieldsMap[info.name] = "true";
+          } else if (lower.includes("prima_casa")) {
+            filledFieldsMap[info.name] = "true";
+          }
+        } else {
+          if (lower.includes("nome_e_cognome") || lower.includes("nominativo") || lower.includes("intestatario") || lower.includes("richiedente")) {
+            filledFieldsMap[info.name] = dossier.applicant.fullName;
+          } else if (lower.includes("cognome")) {
+            filledFieldsMap[info.name] = dossier.applicant.lastName;
+          } else if (lower.includes("nome")) {
+            filledFieldsMap[info.name] = dossier.applicant.firstName;
+          } else if (lower.includes("fiscale") || lower.includes("cf")) {
+            filledFieldsMap[info.name] = dossier.applicant.fiscalCode;
+          } else if (lower.includes("nascita") || lower.includes("data_nasc")) {
+            filledFieldsMap[info.name] = dossier.applicant.birthDate;
+          } else if (lower.includes("luogo_nascita") || lower.includes("comune_nasc")) {
+            filledFieldsMap[info.name] = dossier.applicant.birthPlace;
+          } else if (lower.includes("sesso") || lower.includes("gender")) {
+            filledFieldsMap[info.name] = dossier.applicant.gender;
+          } else if (lower.includes("cittadinanza")) {
+            filledFieldsMap[info.name] = dossier.applicant.citizenship || "Italiana";
+          } else if (lower.includes("telefono") || lower.includes("cell")) {
+            if (dossier.applicant.phone) filledFieldsMap[info.name] = dossier.applicant.phone;
+          } else if (lower.includes("mail")) {
+            if (dossier.applicant.email) filledFieldsMap[info.name] = dossier.applicant.email;
+          } else if (lower.includes("indirizzo_residenza") || (lower.includes("residenza") && !lower.includes("comune"))) {
+            if (dossier.applicant.residence.fullAddress) filledFieldsMap[info.name] = dossier.applicant.residence.fullAddress;
+          } else if (lower.includes("comune_residenza") || lower.includes("citta_residenza")) {
+            if (dossier.applicant.residence.city) filledFieldsMap[info.name] = dossier.applicant.residence.city;
+          } else if (lower.includes("prov_residenza") || lower.includes("provincia_residenza")) {
+            if (dossier.applicant.residence.province) filledFieldsMap[info.name] = dossier.applicant.residence.province;
+          } else if (lower.includes("cap_residenza") || (lower.includes("cap") && !lower.includes("capitale"))) {
+            if (dossier.applicant.residence.cap) filledFieldsMap[info.name] = dossier.applicant.residence.cap;
+          } else if (lower.includes("numero_documento") || lower.includes("num_doc") || lower.includes("doc_numero")) {
+            if (dossier.applicant.identityDocument.number) filledFieldsMap[info.name] = dossier.applicant.identityDocument.number;
+          } else if (lower.includes("rilasciato_da") || lower.includes("autorita") || lower.includes("ente_rilascio")) {
+            if (dossier.applicant.identityDocument.issuedBy) filledFieldsMap[info.name] = dossier.applicant.identityDocument.issuedBy;
+          } else if (lower.includes("data_rilascio")) {
+            if (dossier.applicant.identityDocument.issueDate) filledFieldsMap[info.name] = dossier.applicant.identityDocument.issueDate;
+          } else if (lower.includes("data_scadenza") || lower.includes("scadenza_doc")) {
+            if (dossier.applicant.identityDocument.expiryDate) filledFieldsMap[info.name] = dossier.applicant.identityDocument.expiryDate;
+          } else if (lower.includes("indirizzo_immobile") || lower.includes("immobile_via")) {
+            if (dossier.property.address) filledFieldsMap[info.name] = `${dossier.property.address} ${dossier.property.civicNumber}, ${dossier.property.city}`.trim();
+          } else if (lower.includes("comune_immobile")) {
+            if (dossier.property.city) filledFieldsMap[info.name] = dossier.property.city;
+          } else if (lower.includes("prezzo") || lower.includes("valore_immobile")) {
+            if (dossier.property.purchasePrice > 0) filledFieldsMap[info.name] = `€ ${dossier.property.purchasePrice.toLocaleString("it-IT")}`;
+          } else if (lower.includes("mutuo") || lower.includes("importo_richiesto") || lower.includes("importo_mutuo")) {
+            if (dossier.loan.requestedAmount > 0) filledFieldsMap[info.name] = `€ ${dossier.loan.requestedAmount.toLocaleString("it-IT")}`;
+          } else if (lower.includes("luogo") || lower.includes("firma_luogo") || lower.includes("luogo_firma")) {
+            filledFieldsMap[info.name] = dossier.operation.signLocation || "INZAGO";
+          } else if (lower.includes("data_firma") || lower.includes("data_oggi") || lower.includes("data_sottoscrizione")) {
+            filledFieldsMap[info.name] = dossier.operation.signDate;
+          }
+        }
+      }
+
+      // 2. Integrazione AI gemini-3.8-flash per mapping semantico avanzato
       if (ai) {
         const prompt = `Sei un compilatore esperto di modulistica bancaria, mutui e polizze (CONSAP Fondo Prima Casa, IDD Euroansa, Istituti Bancari e Moduli Privacy).
 Dato il seguente Dossier Master della pratica cliente e l'elenco dei campi AcroForm del documento PDF, associa a ciascun campo il valore corretto.
@@ -206,16 +274,15 @@ CAMPI DEL FORM PDF:
 ${JSON.stringify(fieldInfos, null, 2)}
 
 ISTRUZIONI DI DOMINIO CRITICHE:
-1. CONTATTI REALI: Assegna sempre cellulare ("${dossier.applicant.phone}") ed email verificata ("${dossier.applicant.email}") del richiedente. Non utilizzare MAI domini fittizi tipo @prontopratica.local.
+1. CONTATTI REALI: Assegna sempre cellulare ("${dossier.applicant.phone}") ed email verificata ("${dossier.applicant.email}") del richiedente. Non utilizzare MAI domini fittizi tipo @prontopratica.local. Se un dato non è presente nel dossier, non valorizzarlo.
 2. AUTORITÀ DOCUMENTO IDENTITÀ: Per le carte d'identità italiane, se il campo richiede l'autorità di rilascio ("rilasciato da", "autorità", "issued by"), assegna "COMUNE" oppure "${dossier.applicant.identityDocument.issuedBy}".
-3. MODULI BILINGUE: In presenza di campi duplicati o bilingue tipo "Città / City" o "Comune / Municipality", assegna il nome del comune di residenza ("${dossier.applicant.residence.city}") o dell'immobile in base al blocco anagrafico o immobile.
-4. MODULI CONSAP FONDO PRIMA CASA:
+3. MODULI CONSAP FONDO PRIMA CASA:
    - Spunta l'opzione "acquistare" per finalità acquisto prima casa.
-   - Se isUnder36 è true (età richiedente under 36, isUnder36=${dossier.loan.isUnder36}), spunta tassativamente la voce "Giovane/i che non ha/hanno compiuto trentasei anni di età" o casella corrispondente.
+   - Se isUnder36 è true (isUnder36=${dossier.loan.isUnder36}), spunta tassativamente la voce "Giovane/i che non ha/hanno compiuto trentasei anni di età" o casella corrispondente.
    - Valorizza il prezzo di acquisto con "${dossier.property.purchasePrice}".
    - Imposta il luogo di firma a "${dossier.operation.signLocation}" ("INZAGO") e la data di firma alla data corrente "${dossier.operation.signDate}".
-5. TIPOLOGIA VALORI:
-   - Per campi di testo: fornisci la stringa corrispondente (es. "${dossier.applicant.fullName}", "${dossier.applicant.fiscalCode}", "${dossier.applicant.birthDate}", ecc.).
+4. TIPOLOGIA VALORI:
+   - Per campi di testo: fornisci la stringa corrispondente.
    - Per campi checkbox: restituisci "true" se la casella deve essere spuntata, "false" altrimenti.
    - Per campi radio: restituisci il valore dell'opzione corretta.
    - Ometti i campi non pertinenti o privi di corrispondenza nel dossier.
@@ -239,56 +306,34 @@ Restituisci ESCLUSIVAMENTE un oggetto JSON { [nomeCampo]: stringValore }.`;
         }
       }
 
+      // Regole definitive CONSAP e luogo firma
+      for (const info of fieldInfos) {
+        const lower = info.name.toLowerCase();
+        if (info.type === "checkbox") {
+          if (lower.includes("acquist")) {
+            filledFieldsMap[info.name] = "true";
+          }
+          if (
+            (lower.includes("under") || lower.includes("36") || lower.includes("giovane") || lower.includes("priorit")) &&
+            dossier.loan.isUnder36
+          ) {
+            filledFieldsMap[info.name] = "true";
+          }
+        }
+        if (lower.includes("luogo_firma") || lower.includes("firma_luogo") || (lower.includes("luogo") && !lower.includes("nascita"))) {
+          filledFieldsMap[info.name] = "INZAGO";
+        }
+        if (lower.includes("data_firma") || lower.includes("data_sottoscrizione")) {
+          filledFieldsMap[info.name] = dossier.operation.signDate;
+        }
+      }
+
       // Override manuali forniti dall'operatore
       if (manualOverrides) {
         Object.assign(filledFieldsMap, manualOverrides);
       }
 
-      // Euristica di fallback semantico
-      if (Object.keys(filledFieldsMap).length === 0) {
-        for (const info of fieldInfos) {
-          const lower = info.name.toLowerCase();
-          if (lower.includes("nome_e_cognome") || lower.includes("nominativo") || lower.includes("intestatario") || lower.includes("richiedente")) {
-            filledFieldsMap[info.name] = dossier.applicant.fullName;
-          } else if (lower.includes("cognome")) {
-            filledFieldsMap[info.name] = dossier.applicant.lastName;
-          } else if (lower.includes("nome")) {
-            filledFieldsMap[info.name] = dossier.applicant.firstName;
-          } else if (lower.includes("fiscale") || lower.includes("cf")) {
-            filledFieldsMap[info.name] = dossier.applicant.fiscalCode;
-          } else if (lower.includes("nascita") || lower.includes("data_nasc")) {
-            filledFieldsMap[info.name] = dossier.applicant.birthDate;
-          } else if (lower.includes("luogo_nascita") || lower.includes("comune_nasc")) {
-            filledFieldsMap[info.name] = dossier.applicant.birthPlace;
-          } else if (lower.includes("telefono") || lower.includes("cell")) {
-            filledFieldsMap[info.name] = dossier.applicant.phone;
-          } else if (lower.includes("mail")) {
-            filledFieldsMap[info.name] = dossier.applicant.email;
-          } else if (lower.includes("indirizzo") || lower.includes("residenza")) {
-            filledFieldsMap[info.name] = dossier.applicant.residence.fullAddress;
-          } else if (lower.includes("comune") || lower.includes("citta")) {
-            filledFieldsMap[info.name] = dossier.applicant.residence.city;
-          } else if (lower.includes("prov")) {
-            filledFieldsMap[info.name] = dossier.applicant.residence.province;
-          } else if (lower.includes("cap")) {
-            filledFieldsMap[info.name] = dossier.applicant.residence.cap;
-          } else if (lower.includes("reddito") || lower.includes("netto")) {
-            filledFieldsMap[info.name] = `€ ${(dossier.loan.netMonthlyIncome ?? 0).toFixed(2)}`;
-          } else if (lower.includes("rata")) {
-            filledFieldsMap[info.name] = `€ ${(dossier.loan.maxInstallment ?? 0).toFixed(2)}`;
-          } else if (lower.includes("mutuo") || lower.includes("importo")) {
-            filledFieldsMap[info.name] = `€ ${dossier.loan.requestedAmount.toLocaleString("it-IT")}`;
-          } else if (lower.includes("prezzo") || lower.includes("valore")) {
-            filledFieldsMap[info.name] = `€ ${dossier.property.purchasePrice.toLocaleString("it-IT")}`;
-          } else if (lower.includes("luogo") || lower.includes("firma_luogo")) {
-            filledFieldsMap[info.name] = dossier.operation.signLocation;
-          } else if (lower.includes("data_firma") || lower.includes("data_oggi")) {
-            filledFieldsMap[info.name] = dossier.operation.signDate;
-          }
-        }
-      }
-
-      // Scrittura campi nel form
+      // Scrittura campi nel form con pdf-lib
       let filledCount = 0;
       for (const [fName, fVal] of Object.entries(filledFieldsMap)) {
         if (fVal === undefined || fVal === null || fVal === "") continue;
@@ -297,7 +342,17 @@ Restituisci ESCLUSIVAMENTE un oggetto JSON { [nomeCampo]: stringValore }.`;
           if (!field) continue;
 
           if (field instanceof PDFTextField) {
-            field.setText(String(fVal));
+            const textToSet = String(fVal);
+            try {
+              field.setText(textToSet);
+            } catch {
+              // Sanitizzazione caratteri speciali se il font PDF è ristretto
+              const sanitized = textToSet
+                .normalize("NFD")
+                .replace(/[\u0300-\u036f]/g, "")
+                .replace(/[^\x20-\x7E]/g, "");
+              field.setText(sanitized);
+            }
             filledCount++;
           } else if (field instanceof PDFCheckBox) {
             const valStr = String(fVal).toLowerCase();

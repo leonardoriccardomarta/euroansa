@@ -97,6 +97,7 @@ export type PreScoringData = {
   monthly_obligations: number;
   cud_gross_annual_income: number;
   notes: string[];
+  master_dossier?: Record<string, any> | null;
 };
 
 export type PreventivoData = {
