@@ -363,15 +363,20 @@ export async function getMasterRecordForCompilerAction(
   return { ok: true, record };
 }
 
+export type CompilePdfInput =
+  | FormData
+  | {
+      applicationId: string;
+      pdfBase64?: string;
+      fileName?: string;
+      manualOverrides?: Record<string, string>;
+    };
+
 /**
  * 3. Compilazione Ibrida Universale (AcroForm nativi con flatten() / Fallback Coordinate Multimodal)
+ * Supporta sia invio diretto in streaming FormData (file binario senza base64 overhead) sia JSON
  */
-export async function compilePdfUniversalAction(params: {
-  applicationId: string;
-  pdfBase64: string;
-  fileName: string;
-  manualOverrides?: Record<string, string>;
-}): Promise<{
+export async function compilePdfUniversalAction(input: CompilePdfInput): Promise<{
   ok: boolean;
   pdfBase64: string;
   filledFields: Record<string, string>;
@@ -383,11 +388,64 @@ export async function compilePdfUniversalAction(params: {
   try {
     await requireSession();
 
-    const masterRes = await getMasterRecordForCompilerAction(params.applicationId);
+    let applicationId = "";
+    let fileName = "documento.pdf";
+    let manualOverrides: Record<string, string> | undefined;
+    let pdfBytes: Buffer;
+
+    if (input instanceof FormData) {
+      applicationId = String(input.get("applicationId") || "");
+      fileName = String(input.get("fileName") || "documento.pdf");
+      const overridesRaw = input.get("manualOverrides");
+      if (typeof overridesRaw === "string" && overridesRaw) {
+        try {
+          manualOverrides = JSON.parse(overridesRaw);
+        } catch {}
+      }
+      const fileEntry = input.get("file");
+      if (fileEntry instanceof Blob) {
+        const arrayBuf = await fileEntry.arrayBuffer();
+        pdfBytes = Buffer.from(arrayBuf);
+      } else {
+        const b64 = String(input.get("pdfBase64") || "");
+        pdfBytes = Buffer.from(b64, "base64");
+      }
+    } else {
+      applicationId = input.applicationId;
+      fileName = input.fileName || "documento.pdf";
+      manualOverrides = input.manualOverrides;
+      pdfBytes = Buffer.from(input.pdfBase64 || "", "base64");
+    }
+
+    if (!applicationId) {
+      return {
+        ok: false,
+        pdfBase64: "",
+        filledFields: {},
+        method: "acroform",
+        count: 0,
+        message: "Seleziona una cartella cliente valida",
+        error: "Missing applicationId",
+      };
+    }
+
+    if (!pdfBytes || pdfBytes.length === 0) {
+      return {
+        ok: false,
+        pdfBase64: "",
+        filledFields: {},
+        method: "acroform",
+        count: 0,
+        message: "Nessun contenuto PDF ricevuto o file vuoto",
+        error: "Empty PDF",
+      };
+    }
+
+    const masterRes = await getMasterRecordForCompilerAction(applicationId);
     if (!masterRes.ok) {
       return {
         ok: false,
-        pdfBase64: params.pdfBase64,
+        pdfBase64: pdfBytes.toString("base64"),
         filledFields: {},
         method: "acroform",
         count: 0,
@@ -397,8 +455,7 @@ export async function compilePdfUniversalAction(params: {
     }
     const master = masterRes.record;
 
-    // Carica il documento con pdf-lib
-    const pdfBytes = Buffer.from(params.pdfBase64, "base64");
+    // Carica il documento con pdf-lib in modo efficiente
     const pdfDoc = await PDFDocument.load(pdfBytes, { ignoreEncryption: true });
     const form = pdfDoc.getForm();
     const fields = form.getFields();
@@ -445,8 +502,8 @@ REGOLE CRITICHE:
       }
 
       // Applica eventuali override manuali forniti dall'utente
-      if (params.manualOverrides) {
-        Object.assign(filledFieldsMap, params.manualOverrides);
+      if (manualOverrides) {
+        Object.assign(filledFieldsMap, manualOverrides);
       }
 
       // Se Gemini non ha mappato o manca API key, applica euristica semantica
@@ -536,7 +593,7 @@ REGOLE CRITICHE:
     if (!ai) {
       return {
         ok: false,
-        pdfBase64: params.pdfBase64,
+        pdfBase64: pdfBytes.toString("base64"),
         filledFields: {},
         method: "overlay",
         count: 0,
@@ -549,7 +606,7 @@ REGOLE CRITICHE:
     if (pages.length === 0) {
       return {
         ok: false,
-        pdfBase64: params.pdfBase64,
+        pdfBase64: pdfBytes.toString("base64"),
         filledFields: {},
         method: "overlay",
         count: 0,
@@ -609,7 +666,7 @@ Restituisci ESCLUSIVAMENTE un array JSON di oggetti conformi allo schema:
           parts: [
             {
               inlineData: {
-                data: params.pdfBase64,
+                data: pdfBytes.toString("base64"),
                 mimeType: "application/pdf",
               },
             },
@@ -701,7 +758,7 @@ Restituisci ESCLUSIVAMENTE un array JSON di oggetti conformi allo schema:
     console.error("Universal PDF compiler error:", err);
     return {
       ok: false,
-      pdfBase64: params.pdfBase64,
+      pdfBase64: "",
       filledFields: {},
       method: "acroform",
       count: 0,

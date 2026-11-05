@@ -64,9 +64,9 @@ export function PdfCompilerSection({
   const [masterRecord, setMasterRecord] = useState<ClientMasterRecord | null>(null);
   const [loadingMaster, setLoadingMaster] = useState(false);
 
-  // File PDF caricato
+  // File PDF caricato (Blob o File per streaming diretto)
   const [pdfFileName, setPdfFileName] = useState<string>("");
-  const [pdfBase64, setPdfBase64] = useState<string | null>(null);
+  const [selectedPdfBlob, setSelectedPdfBlob] = useState<Blob | File | null>(null);
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
 
   // Esito compilazione
@@ -156,7 +156,7 @@ export function PdfCompilerSection({
     );
   }, [clients, clientSearch]);
 
-  // Upload file PDF dall'utente
+  // Upload file PDF dall'utente (memorizza il File direttamente senza overhead base64)
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -165,23 +165,16 @@ export function PdfCompilerSection({
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      const res = reader.result as string;
-      const b64 = res.split(",")[1] || res;
-      setPdfBase64(b64);
-      setPdfFileName(file.name);
-      setCompiledPdfUrl(null);
-      setCompiledFields({});
-      setCompileMethod(null);
-      setCompileCount(0);
+    setSelectedPdfBlob(file);
+    setPdfFileName(file.name);
+    setCompiledPdfUrl(null);
+    setCompiledFields({});
+    setCompileMethod(null);
+    setCompileCount(0);
 
-      // Crea preview URL iniziale
-      const blob = new Blob([file], { type: "application/pdf" });
-      setPdfPreviewUrl(URL.createObjectURL(blob));
-      toast.success(`Caricato modulo: ${file.name}`);
-    };
-    reader.readAsDataURL(file);
+    const blobUrl = URL.createObjectURL(file);
+    setPdfPreviewUrl(blobUrl);
+    toast.success(`Caricato modulo: ${file.name}`);
   };
 
   // Creazione di un PDF di esempio al volo se l'utente sceglie un preset
@@ -274,9 +267,8 @@ export function PdfCompilerSection({
         }
 
         const bytes = await doc.save();
-        const b64 = Buffer.from(bytes).toString("base64");
-        setPdfBase64(b64);
         const blob = new Blob([bytes as unknown as BlobPart], { type: "application/pdf" });
+        setSelectedPdfBlob(blob);
         setPdfPreviewUrl(URL.createObjectURL(blob));
         setCompiledPdfUrl(null);
         setCompiledFields({});
@@ -290,25 +282,28 @@ export function PdfCompilerSection({
     });
   };
 
-  // Esecuzione Compilazione Universale
+  // Esecuzione Compilazione Universale con FormData
   const handleCompile = () => {
     if (!selectedClientId) {
       toast.error("Seleziona una cartella cliente");
       return;
     }
-    if (!pdfBase64) {
+    if (!selectedPdfBlob) {
       toast.error("Carica un file PDF da compilare o scegli un template");
       return;
     }
 
     startTransition(async () => {
       try {
-        const res = await compilePdfUniversalAction({
-          applicationId: selectedClientId,
-          pdfBase64,
-          fileName: pdfFileName || "modulo.pdf",
-          manualOverrides: Object.keys(manualOverrides).length > 0 ? manualOverrides : undefined,
-        });
+        const fd = new FormData();
+        fd.append("applicationId", selectedClientId);
+        fd.append("fileName", pdfFileName || "modulo.pdf");
+        fd.append("file", selectedPdfBlob, pdfFileName || "modulo.pdf");
+        if (Object.keys(manualOverrides).length > 0) {
+          fd.append("manualOverrides", JSON.stringify(manualOverrides));
+        }
+
+        const res = await compilePdfUniversalAction(fd);
 
         if (!res.ok) {
           toast.error(res.message || "Errore durante la compilazione");
@@ -576,7 +571,7 @@ export function PdfCompilerSection({
             <div className="mt-4">
               <Button
                 type="button"
-                disabled={isPending || !selectedClientId || !pdfBase64}
+                disabled={isPending || !selectedClientId || !selectedPdfBlob}
                 onClick={handleCompile}
                 className="w-full h-11 gap-2 bg-gradient-to-r from-primary-600 to-indigo-600 text-sm font-bold text-white shadow-md hover:from-primary-500 hover:to-indigo-500 disabled:opacity-50"
               >
