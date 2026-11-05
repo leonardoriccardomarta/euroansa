@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { getSession } from "@/lib/auth";
@@ -9,6 +10,7 @@ import { getOfficeGoogleHub } from "@/lib/google/auth";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
+import { FileSignature, ArrowRight } from "lucide-react";
 import {
   DEFAULT_COLLABORATOR_SHARE,
   DEFAULT_PROVENANCE_OPTIONS,
@@ -159,6 +161,26 @@ export default async function SettingsPage({
       </div>
 
       <DriveMigrationPanel />
+
+      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
+          Strumenti Interni / Area Sperimentale
+        </p>
+        <h2 className="mb-2 text-lg font-semibold text-slate-900">
+          Compilatore Moduli PDF (Beta Sperimentale)
+        </h2>
+        <p className="mb-4 text-sm text-slate-600">
+          Workspace di test interno per l'autocompilazione di moduli e modelli bancari.
+        </p>
+        <Link
+          href="/dashboard/pdf-compiler"
+          className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary-600 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-primary-700"
+        >
+          <FileSignature className="size-4" />
+          <span>Apri Compilatore</span>
+          <ArrowRight className="size-4 opacity-80" />
+        </Link>
+      </div>
 
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
         <p className="mb-4 text-xs font-semibold uppercase tracking-wide text-slate-500">

@@ -7,7 +7,6 @@ import {
   Building2,
   CalendarDays,
   CircleDollarSign,
-  FileSignature,
   FolderKanban,
   HardDrive,
   Landmark,
@@ -74,12 +73,6 @@ export function AppShell({
       label: "Rogitate",
       icon: CircleDollarSign,
       tourId: "nav-rogitate",
-    },
-    {
-      href: "/dashboard/pdf-compiler",
-      label: "Compila PDF",
-      icon: FileSignature,
-      tourId: "nav-pdf-compiler",
     },
     ...brokerCrm,
     {
