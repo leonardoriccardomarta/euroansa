@@ -1,7 +1,9 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
+import { FileSignature } from "lucide-react";
 import {
   deleteApplicationAction,
   getSollecitoTextAction,
@@ -120,6 +122,13 @@ export function ApplicationActions({
         >
           Sollecito
         </Button>
+        <Link
+          href={`/dashboard/pdf-compiler?applicationId=${applicationId}`}
+          className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-800 shadow-xs hover:bg-slate-50 active:scale-95 sm:flex-none"
+        >
+          <FileSignature className="h-4 w-4 text-primary-600" />
+          <span>Compila PDF</span>
+        </Link>
         {isAdmin ? (
           <Button
             variant="outline"
