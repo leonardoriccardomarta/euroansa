@@ -98,6 +98,8 @@ export type PreScoringData = {
   cud_gross_annual_income: number;
   notes: string[];
   master_dossier?: Record<string, any> | null;
+  /** Se true, lo stato della pratica è stato impostato a mano e nessuna routine automatica può sovrascriverlo */
+  isManuallyLocked?: boolean;
 };
 
 export type PreventivoData = {

@@ -10,6 +10,7 @@ import {
   users,
   type ApplicationStatus,
   type DocumentType,
+  type PreScoringData,
 } from "@/db/schema";
 import { requireAdmin, requireSession } from "@/lib/auth";
 import { processIncomingFiles, refreshApplicationState } from "@/lib/pipeline";
@@ -111,16 +112,36 @@ export async function updateApplicationStatusAction(
   }
 
   const [current] = await db
-    .select({ status: applications.status, rogitoAt: applications.rogitoAt })
+    .select({
+      status: applications.status,
+      rogitoAt: applications.rogitoAt,
+      preScoringData: applications.preScoringData,
+    })
     .from(applications)
     .where(eq(applications.id, applicationId))
     .limit(1);
+
+  const updatedPreScoring: PreScoringData = {
+    ...(current?.preScoringData ?? {
+      net_monthly_income: 0,
+      estimated_max_installment: 0,
+      monthly_obligations: 0,
+      cud_gross_annual_income: 0,
+      notes: [],
+    }),
+    isManuallyLocked: true,
+  };
 
   const patch: {
     status: ApplicationStatus;
     updatedAt: Date;
     rogitoAt?: Date;
-  } = { status, updatedAt: new Date() };
+    preScoringData: PreScoringData;
+  } = {
+    status,
+    updatedAt: new Date(),
+    preScoringData: updatedPreScoring,
+  };
 
   if (status === "ROGITATA" && !current?.rogitoAt) {
     patch.rogitoAt = new Date();

@@ -1565,7 +1565,15 @@ export async function refreshApplicationState(applicationId: string) {
   const coherenceIssues = checkAnagraphicCoherence(docs, {
     isCouple: app.isCouple,
   });
+  const isManuallyLocked = Boolean(app.preScoringData?.isManuallyLocked);
+
   const preScoring = computePreScoring(docs);
+  if (app.preScoringData?.master_dossier) {
+    preScoring.master_dossier = app.preScoringData.master_dossier;
+  }
+  if (isManuallyLocked) {
+    preScoring.isManuallyLocked = true;
+  }
   if (coherenceIssues.length) {
     preScoring.notes = [...(preScoring.notes ?? []), ...coherenceIssues];
   }
@@ -1576,13 +1584,15 @@ export async function refreshApplicationState(applicationId: string) {
     }
   }
 
-  let nextStatus: ApplicationStatus | null = deriveApplicationStatus(
-    app.requiredDocumentTypes,
-    docs,
-    app.status,
-  );
+  let nextStatus: ApplicationStatus | null = isManuallyLocked
+    ? app.status
+    : deriveApplicationStatus(
+        app.requiredDocumentTypes,
+        docs,
+        app.status,
+      );
 
-  if (coherenceIssues.length && nextStatus === "COMPLETA_DA_INOLTRARE") {
+  if (!isManuallyLocked && coherenceIssues.length && nextStatus === "COMPLETA_DA_INOLTRARE") {
     nextStatus = "DOCUMENTI_INCOMPLETI";
   }
 
@@ -1630,7 +1640,7 @@ export async function refreshApplicationState(applicationId: string) {
   }
   const requiredDocumentTypes = [...requiredSet] as DocumentType[];
 
-  const statusUnchanged = !nextStatus || nextStatus === app.status;
+  const statusUnchanged = isManuallyLocked || !nextStatus || nextStatus === app.status;
   const scoringUnchanged =
     JSON.stringify(app.preScoringData ?? null) === JSON.stringify(preScoring);
   const employmentUnchanged = app.employmentType === employmentType;
@@ -1646,7 +1656,7 @@ export async function refreshApplicationState(applicationId: string) {
       .set({
         employmentType,
         preScoringData: preScoring,
-        ...(nextStatus ? { status: nextStatus } : {}),
+        ...(!isManuallyLocked && nextStatus ? { status: nextStatus } : {}),
         ...(requiredChanged ? { requiredDocumentTypes } : {}),
         updatedAt: new Date(),
       })
