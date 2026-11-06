@@ -1432,7 +1432,6 @@ export async function normalizePracticeSlots(applicationId: string) {
 
       for (let i = 0; i < sorted.length; i++) {
         const doc = sorted[i];
-        if (doc.isManuallyLocked) continue;
         const targetSlot =
           i < PAYSLIP_SLOTS.length
             ? PAYSLIP_SLOTS[i]
@@ -1476,7 +1475,6 @@ export async function normalizePracticeSlots(applicationId: string) {
       const unicoSlots: DocumentType[] = ["MODELLO_UNICO_1", "MODELLO_UNICO_2"];
       for (let i = 0; i < sorted.length; i++) {
         const doc = sorted[i];
-        if (doc.isManuallyLocked) continue;
         const targetSlot =
           i < unicoSlots.length
             ? unicoSlots[i]
@@ -1586,11 +1584,6 @@ export async function refreshApplicationState(applicationId: string) {
 
   if (coherenceIssues.length && nextStatus === "COMPLETA_DA_INOLTRARE") {
     nextStatus = "DOCUMENTI_INCOMPLETI";
-  }
-
-  // Se la pratica è stata bloccata manualmente dall'utente/broker, preserva lo stato manuale
-  if (app.isManuallyLocked) {
-    nextStatus = app.status;
   }
 
   // Tipi presenti → checklist, ma solo anagrafica + categoria lavorativa inferita + ulteriore
@@ -2330,26 +2323,18 @@ export async function processPendingDocumentAnalyses(limit = 2) {
         .update(documents)
         .set({
           applicationId: targetApp.id,
-          renamedFileName: doc.isManuallyLocked
-            ? (doc.renamedFileName || finalAnalysis.standardizedFileName)
-            : finalAnalysis.standardizedFileName,
-          documentType: doc.isManuallyLocked
-            ? doc.documentType
-            : finalAnalysis.documentType,
+          renamedFileName: finalAnalysis.standardizedFileName,
+          documentType: finalAnalysis.documentType,
           driveFileId: storageKey,
           driveFileUrl: `/api/files/${doc.id}`,
-          storageSubfolder: doc.isManuallyLocked
-            ? (doc.storageSubfolder || subfolder)
-            : subfolder,
-          isValid: doc.isManuallyLocked ? doc.isValid : finalAnalysis.isValid,
+          storageSubfolder: subfolder,
+          isValid: finalAnalysis.isValid,
           fileHash: docFileHash,
           fileSize: docFileSize,
           analysisStatus: "done" satisfies DocumentAnalysisStatus,
           analysisClaimedAt: null,
           extractedData: finalAnalysis.extractedData,
-          validationIssues: doc.isManuallyLocked
-            ? doc.validationIssues
-            : finalAnalysis.validationIssues,
+          validationIssues: finalAnalysis.validationIssues,
         })
         .where(eq(documents.id, doc.id));
 

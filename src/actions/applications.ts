@@ -120,21 +120,30 @@ export async function updateApplicationStatusAction(
     status: ApplicationStatus;
     updatedAt: Date;
     rogitoAt?: Date;
-    isManuallyLocked: boolean;
-  } = { status, updatedAt: new Date(), isManuallyLocked: true };
+  } = { status, updatedAt: new Date() };
 
   if (status === "ROGITATA" && !current?.rogitoAt) {
     patch.rogitoAt = new Date();
   }
 
-  await db
-    .update(applications)
-    .set(patch)
-    .where(eq(applications.id, applicationId));
-  revalidatePath(`/dashboard/applications/${applicationId}`);
-  revalidatePath("/dashboard");
-  revalidatePath("/dashboard/rogitate");
-  return { ok: true, status };
+  try {
+    await db
+      .update(applications)
+      .set(patch)
+      .where(eq(applications.id, applicationId));
+    revalidatePath(`/dashboard/applications/${applicationId}`);
+    revalidatePath("/dashboard");
+    revalidatePath("/dashboard/rogitate");
+    return { ok: true, status };
+  } catch (err) {
+    console.error("Failed to update application status:", err);
+    return {
+      error:
+        err instanceof Error
+          ? err.message
+          : "Errore durante l'aggiornamento dello stato",
+    };
+  }
 }
 
 export async function sendToSecretaryAction(

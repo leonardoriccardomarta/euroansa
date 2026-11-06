@@ -255,13 +255,22 @@ export function ApplicationCard({
                 const prev = currentStatus;
                 setCurrentStatus(next);
                 startTransition(async () => {
-                  const res = await updateApplicationStatusAction(id, next);
-                  if (res && "error" in res && res.error) {
+                  try {
+                    const res = await updateApplicationStatusAction(id, next);
+                    if (res && "error" in res && res.error) {
+                      setCurrentStatus(prev);
+                      toast.error(res.error);
+                      return;
+                    }
+                    toast.success("Stato aggiornato");
+                  } catch (err) {
                     setCurrentStatus(prev);
-                    toast.error(res.error);
-                    return;
+                    toast.error(
+                      err instanceof Error
+                        ? err.message
+                        : "Errore durante l'aggiornamento dello stato",
+                    );
                   }
-                  toast.success("Stato aggiornato");
                 });
               }}
             >
