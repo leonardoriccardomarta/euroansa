@@ -271,6 +271,8 @@ export const applications = pgTable("applications", {
   preventivoStorageKey: text("preventivo_storage_key"),
   preventivoFileName: text("preventivo_file_name"),
   preventivoData: jsonb("preventivo_data").$type<PreventivoData>(),
+  /** Blocco immutabilità stato / cartelle: se true, nessuna routine in background può sovrascrivere */
+  isManuallyLocked: boolean("is_manually_locked").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
@@ -339,6 +341,8 @@ export const documents = pgTable("documents", {
   customLabel: text("custom_label"),
   /** Posizione manuale drag-and-drop nella cartella */
   displayOrder: real("display_order").notNull().default(0),
+  /** Blocco immutabilità documento (cartella, etichetta o tipo fissati a mano): non sovrascrivere da OCR */
+  isManuallyLocked: boolean("is_manually_locked").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
 });
 

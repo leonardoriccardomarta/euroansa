@@ -20,11 +20,13 @@ export function RenameDocumentDialog({
   currentName,
   buttonVariant = "outline",
   size = "sm",
+  onRenamed,
 }: {
   documentId: string;
   currentName: string;
   buttonVariant?: "outline" | "default" | "secondary" | "ghost";
   size?: "default" | "sm";
+  onRenamed?: (newName: string) => void;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -46,15 +48,25 @@ export function RenameDocumentDialog({
       return;
     }
 
+    if (onRenamed) {
+      onRenamed(trimmed);
+    }
+
     startTransition(async () => {
       const res = await renameDocumentFileAction(documentId, trimmed);
       if ("error" in res) {
+        if (onRenamed) onRenamed(currentName);
         toast.error(res.error);
         return;
       }
       toast.success(`File rinominato in ${res.renamedFileName}`);
+      if (onRenamed && res.renamedFileName !== trimmed) {
+        onRenamed(res.renamedFileName);
+      }
       setOpen(false);
-      router.refresh();
+      if (!onRenamed) {
+        router.refresh();
+      }
     });
   }
 

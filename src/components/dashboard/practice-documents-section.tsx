@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -56,6 +56,12 @@ function DocRow({
   onDragOver,
   onDrop,
   onDragEnd,
+  onMoveDocument,
+  onRenameDocument,
+  onUpdateLabel,
+  onClassify,
+  onAccept,
+  onDelete,
 }: {
   doc: Document;
   classifyOptions: DocumentType[];
@@ -71,6 +77,12 @@ function DocRow({
   onDragOver?: (e: React.DragEvent) => void;
   onDrop?: (e: React.DragEvent) => void;
   onDragEnd?: () => void;
+  onMoveDocument?: (docId: string, targetFolder: string) => void;
+  onRenameDocument?: (docId: string, newFileName: string) => void;
+  onUpdateLabel?: (docId: string, newLabel: string, newFileName?: string) => void;
+  onClassify?: (docId: string, newType: DocumentType, newFileName?: string, customLabel?: string) => void;
+  onAccept?: (docId: string) => void;
+  onDelete?: (docId: string) => void;
 }) {
   const also =
     doc.extractedData?.alsoCovers?.filter((t) => t && t !== "SCONOSCIUTO") ??
@@ -235,12 +247,14 @@ function DocRow({
               <RenameDocumentDialog
                 documentId={doc.id}
                 currentName={doc.renamedFileName || doc.rawFileName}
+                onRenamed={(newName) => onRenameDocument?.(doc.id, newName)}
               />
               {allFolders && currentFolder ? (
                 <MoveDocumentSelect
                   documentId={doc.id}
                   currentFolder={currentFolder}
                   availableFolders={allFolders}
+                  onMove={(target) => onMoveDocument?.(doc.id, target)}
                 />
               ) : null}
               {showClassify ? (
@@ -248,20 +262,30 @@ function DocRow({
                   documentId={doc.id}
                   options={classifyOptions}
                   currentType={doc.documentType}
+                  onClassified={(newType, newFileName, customLabel) =>
+                    onClassify?.(doc.id, newType, newFileName, customLabel)
+                  }
                 />
               ) : null}
               <EditCustomLabelDialog
                 documentId={doc.id}
                 currentLabel={docLabel}
                 buttonLabel="Etichetta"
+                onLabelUpdated={(newLabel, newFileName) =>
+                  onUpdateLabel?.(doc.id, newLabel, newFileName)
+                }
               />
               {showAccept ? (
-                <AcceptDocumentAnyway documentId={doc.id} />
+                <AcceptDocumentAnyway
+                  documentId={doc.id}
+                  onAccepted={() => onAccept?.(doc.id)}
+                />
               ) : null}
               {allowClassify ? (
                 <DeletePracticeDoc
                   documentId={doc.id}
                   fileName={doc.renamedFileName || doc.rawFileName}
+                  onDeleted={() => onDelete?.(doc.id)}
                 />
               ) : null}
             </div>
@@ -341,15 +365,18 @@ export function PracticeDocumentsSection({
 }) {
   const defaultDocLabel = storageSubfolderLabel("DOC", clientName);
 
-  const allFolders =
-    folders && folders.length > 0
-      ? folders
-      : defaultStorageFolders(clientName, isCouple);
+  const allFolders = useMemo(
+    () =>
+      folders && folders.length > 0
+        ? folders
+        : defaultStorageFolders(clientName, isCouple),
+    [folders, clientName, isCouple],
+  );
 
   const fallbackFolder = allFolders[0] ?? defaultDocLabel;
 
   // Build initial folder map
-  const computeByFolder = () => {
+  const computeByFolder = useCallback(() => {
     const byFolderRaw = new Map<string, Document[]>();
     for (const doc of docs) {
       let key = doc.storageSubfolder?.trim() || fallbackFolder;
@@ -392,7 +419,7 @@ export function PracticeDocumentsSection({
       map.set(folderKey, folderDocs);
     }
     return map;
-  };
+  }, [docs, allFolders, defaultDocLabel, fallbackFolder]);
 
   const [folderState, setFolderState] = useState<Map<string, Document[]>>(computeByFolder);
   const [draggedDocId, setDraggedDocId] = useState<string | null>(null);
@@ -401,7 +428,119 @@ export function PracticeDocumentsSection({
 
   useEffect(() => {
     setFolderState(computeByFolder());
-  }, [docs, folders]);
+  }, [computeByFolder]);
+
+  // Zero-delay optimistic mutations across practice documents
+  const handleMoveDocument = useCallback((docId: string, targetFolder: string) => {
+    setFolderState((prev) => {
+      const next = new Map<string, Document[]>();
+      let foundDoc: Document | null = null;
+      for (const [fName, list] of prev) {
+        const filtered = list.filter((d) => {
+          if (d.id === docId) {
+            foundDoc = { ...d, storageSubfolder: targetFolder };
+            return false;
+          }
+          return true;
+        });
+        next.set(fName, filtered);
+      }
+      if (foundDoc) {
+        const targetList = next.get(targetFolder) ?? [];
+        next.set(targetFolder, [...targetList, foundDoc]);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleRenameDocument = useCallback((docId: string, newFileName: string) => {
+    setFolderState((prev) => {
+      const next = new Map<string, Document[]>();
+      for (const [fName, list] of prev) {
+        next.set(
+          fName,
+          list.map((d) => (d.id === docId ? { ...d, renamedFileName: newFileName } : d)),
+        );
+      }
+      return next;
+    });
+  }, []);
+
+  const handleUpdateLabel = useCallback(
+    (docId: string, newLabel: string, newFileName?: string) => {
+      setFolderState((prev) => {
+        const next = new Map<string, Document[]>();
+        for (const [fName, list] of prev) {
+          next.set(
+            fName,
+            list.map((d) =>
+              d.id === docId
+                ? {
+                    ...d,
+                    customLabel: newLabel,
+                    ...(newFileName ? { renamedFileName: newFileName } : {}),
+                  }
+                : d,
+            ),
+          );
+        }
+        return next;
+      });
+    },
+    [],
+  );
+
+  const handleClassify = useCallback(
+    (docId: string, newType: DocumentType, newFileName?: string, customLabel?: string) => {
+      setFolderState((prev) => {
+        const next = new Map<string, Document[]>();
+        for (const [fName, list] of prev) {
+          next.set(
+            fName,
+            list.map((d) =>
+              d.id === docId
+                ? {
+                    ...d,
+                    documentType: newType,
+                    isValid: true,
+                    ...(newFileName ? { renamedFileName: newFileName } : {}),
+                    ...(customLabel !== undefined ? { customLabel } : {}),
+                  }
+                : d,
+            ),
+          );
+        }
+        return next;
+      });
+    },
+    [],
+  );
+
+  const handleAccept = useCallback((docId: string) => {
+    setFolderState((prev) => {
+      const next = new Map<string, Document[]>();
+      for (const [fName, list] of prev) {
+        next.set(
+          fName,
+          list.map((d) => (d.id === docId ? { ...d, isValid: true } : d)),
+        );
+      }
+      return next;
+    });
+  }, []);
+
+  const handleDelete = useCallback((docId: string) => {
+    setFolderState((prev) => {
+      const next = new Map<string, Document[]>();
+      for (const [fName, list] of prev) {
+        next.set(
+          fName,
+          list.filter((d) => d.id !== docId),
+        );
+      }
+      return next;
+    });
+  }, []);
 
   const handleDragStart = (e: React.DragEvent, id: string) => {
     e.dataTransfer.setData("text/plain", id);
@@ -452,35 +591,50 @@ export function PracticeDocumentsSection({
     setDragOverDocId(null);
   };
 
-  const allStateDocs: Document[] = [];
-  for (const list of folderState.values()) {
-    allStateDocs.push(...list);
-  }
+  const allStateDocs = useMemo(() => {
+    const arr: Document[] = [];
+    for (const list of folderState.values()) {
+      arr.push(...list);
+    }
+    return arr;
+  }, [folderState]);
 
-  const presentTypes = new Set(
-    allStateDocs
-      .filter((d) => d.isValid && d.documentType !== "SCONOSCIUTO")
-      .map((d) => d.documentType),
+  const presentTypes = useMemo(
+    () =>
+      new Set(
+        allStateDocs
+          .filter((d) => d.isValid && d.documentType !== "SCONOSCIUTO")
+          .map((d) => d.documentType),
+      ),
+    [allStateDocs],
   );
-  const required = (requiredDocumentTypes ?? []).filter(
-    (t) => t && t !== "SCONOSCIUTO",
-  );
-  const missing = required.filter((t) => !presentTypes.has(t));
-  const classifyOptions = [
-    ...new Set([
-      ...missing,
-      ...required,
-      ...CHECKLIST_DOCUMENT_TYPES,
-    ]),
-  ];
 
-  const dupRanks = rankDuplicateDocuments(allStateDocs);
+  const required = useMemo(
+    () =>
+      (requiredDocumentTypes ?? []).filter((t) => t && t !== "SCONOSCIUTO"),
+    [requiredDocumentTypes],
+  );
+
+  const missing = useMemo(
+    () => required.filter((t) => !presentTypes.has(t)),
+    [required, presentTypes],
+  );
+
+  const classifyOptions = useMemo(
+    () => [...new Set([...missing, ...required, ...CHECKLIST_DOCUMENT_TYPES])],
+    [missing, required],
+  );
+
+  const dupRanks = useMemo(() => rankDuplicateDocuments(allStateDocs), [allStateDocs]);
 
   // Preserve folder order from allFolders, plus any orphan folders that contain documents
-  const combinedFolders = [
-    ...allFolders,
-    ...[...folderState.keys()].filter((k) => !allFolders.includes(k)),
-  ];
+  const combinedFolders = useMemo(
+    () => [
+      ...allFolders,
+      ...[...folderState.keys()].filter((k) => !allFolders.includes(k)),
+    ],
+    [allFolders, folderState],
+  );
 
   return (
     <section id="files" className="space-y-4">
@@ -591,6 +745,12 @@ export function PracticeDocumentsSection({
                       onDragOver={(e) => handleDragOver(e, doc.id)}
                       onDrop={(e) => handleDrop(e, doc.id, label)}
                       onDragEnd={handleDragEnd}
+                      onMoveDocument={handleMoveDocument}
+                      onRenameDocument={handleRenameDocument}
+                      onUpdateLabel={handleUpdateLabel}
+                      onClassify={handleClassify}
+                      onAccept={handleAccept}
+                      onDelete={handleDelete}
                     />
                   ));
                 })()}

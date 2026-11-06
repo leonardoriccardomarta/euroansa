@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import {
   assignBrokerAction,
   updateApplicationStatusAction,
@@ -82,9 +82,15 @@ export function ApplicationCard({
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const [currentStatus, setCurrentStatus] = useState<ApplicationStatus>(status);
+
+  useEffect(() => {
+    setCurrentStatus(status);
+  }, [status]);
+
   const isGuida = isTutorialPractice({ clientName, clientEmail });
 
-  const isFrozen = status === "IN_ATTESA_RISCONTRO_CLIENTE";
+  const isFrozen = currentStatus === "IN_ATTESA_RISCONTRO_CLIENTE";
   const displayTitle =
     isCouple && coApplicantName
       ? `${clientName} & ${coApplicantName}`
@@ -239,20 +245,23 @@ export function ApplicationCard({
               Stato
             </label>
             <select
-              value={status}
+              value={currentStatus}
               disabled={pending}
               className="min-h-10 w-full rounded-lg border border-slate-200 bg-white px-2 text-sm font-medium text-slate-800"
               onClick={(e) => e.stopPropagation()}
               onChange={(e) => {
                 const next = e.target.value as ApplicationStatus;
+                if (next === currentStatus) return;
+                const prev = currentStatus;
+                setCurrentStatus(next);
                 startTransition(async () => {
                   const res = await updateApplicationStatusAction(id, next);
                   if (res && "error" in res && res.error) {
+                    setCurrentStatus(prev);
                     toast.error(res.error);
                     return;
                   }
                   toast.success("Stato aggiornato");
-                  router.refresh();
                 });
               }}
             >

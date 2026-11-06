@@ -75,10 +75,9 @@ export function RequiredDocsEditor({
       try {
         await updateRequiredDocumentsAction(applicationId, next);
         toast.success("Checklist aggiornata");
-        router.refresh();
       } catch {
         toast.error("Salvataggio fallito");
-        router.refresh();
+        setSelected(requiredDocumentTypes);
       }
     });
   }

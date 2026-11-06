@@ -58,7 +58,6 @@ function revalidateFiles(applicationId: string) {
   revalidatePath("/dashboard/files");
   revalidatePath(`/dashboard/files/${applicationId}`);
   revalidatePath(`/dashboard/applications/${applicationId}`);
-  revalidatePath("/dashboard");
 }
 
 function folderKindFromName(
@@ -174,6 +173,7 @@ export async function renameDocumentFileAction(
     .update(documents)
     .set({
       renamedFileName: uniqueName,
+      isManuallyLocked: true,
     })
     .where(eq(documents.id, documentId));
 
@@ -355,7 +355,10 @@ export async function moveDocumentFolderAction(
   // NON modifica né rompe la storageKey fisica Cloudflare R2 (driveFileId)
   await db
     .update(documents)
-    .set({ storageSubfolder: sanitizedTarget })
+    .set({
+      storageSubfolder: sanitizedTarget,
+      isManuallyLocked: true,
+    })
     .where(eq(documents.id, documentId));
 
   // Assicura che la cartella sia salvata anche nell'elenco storageFolders della pratica
@@ -832,6 +835,7 @@ export async function acceptDocumentAnywayAction(documentId: string) {
       isValid: true,
       validationIssues: [note, ...prev],
       analysisStatus: "done",
+      isManuallyLocked: true,
     })
     .where(eq(documents.id, documentId));
 
@@ -903,6 +907,7 @@ export async function classifyUnknownDocumentAction(
         renamedFileName,
         storageSubfolder,
         validationIssues: [],
+        isManuallyLocked: true,
       })
       .where(eq(documents.id, documentId));
 
@@ -934,6 +939,7 @@ export async function classifyUnknownDocumentAction(
       isValid: true,
       renamedFileName,
       validationIssues: [],
+      isManuallyLocked: true,
     })
     .where(eq(documents.id, documentId));
 
@@ -983,6 +989,7 @@ export async function updateDocumentCustomLabelAction(
       validationIssues: (doc.validationIssues ?? []).filter(
         (i) => !/tipo non riconosciuto|sconosciuto/i.test(i),
       ),
+      isManuallyLocked: true,
     })
     .where(eq(documents.id, documentId));
 

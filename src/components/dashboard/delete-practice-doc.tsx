@@ -10,9 +10,11 @@ import { toast } from "sonner";
 export function DeletePracticeDoc({
   documentId,
   fileName,
+  onDeleted,
 }: {
   documentId: string;
   fileName: string;
+  onDeleted?: () => void;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -39,6 +41,9 @@ export function DeletePracticeDoc({
         destructive
         pending={pending}
         onConfirm={() => {
+          if (onDeleted) {
+            onDeleted();
+          }
           startTransition(async () => {
             const res = await deleteDocumentFileAction(documentId);
             if (res && "error" in res && res.error) {
@@ -47,7 +52,9 @@ export function DeletePracticeDoc({
             }
             setOpen(false);
             toast.success("File eliminato");
-            router.refresh();
+            if (!onDeleted) {
+              router.refresh();
+            }
           });
         }}
       />

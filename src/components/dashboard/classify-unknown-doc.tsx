@@ -12,12 +12,18 @@ export function ClassifyUnknownDoc({
   documentId,
   options,
   currentType,
+  onClassified,
 }: {
   documentId: string;
   /** Tipi checklist tra cui scegliere */
   options: DocumentType[];
   /** Se già tipizzato → bottone "Cambia tipo" */
   currentType?: DocumentType | null;
+  onClassified?: (
+    newType: DocumentType,
+    newFileName?: string,
+    customLabel?: string,
+  ) => void;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -82,14 +88,27 @@ export function ClassifyUnknownDoc({
             className="h-8 bg-primary-600 text-xs hover:bg-primary-700"
             disabled={pending || !canConfirm}
             onClick={() => {
+              const typeToSubmit = isCustomMode ? customText.trim() : value;
+              const targetDocType = isCustomMode
+                ? ("SCONOSCIUTO" as DocumentType)
+                : (value as DocumentType);
+              if (onClassified) {
+                onClassified(
+                  targetDocType,
+                  undefined,
+                  isCustomMode ? customText.trim() : undefined,
+                );
+              }
               startTransition(async () => {
-                const typeToSubmit = isCustomMode ? customText.trim() : value;
                 const res = await classifyUnknownDocumentAction(
                   documentId,
                   typeToSubmit,
                   isCustomMode,
                 );
                 if ("error" in res) {
+                  if (onClassified && currentType) {
+                    onClassified(currentType);
+                  }
                   toast.error(res.error);
                   return;
                 }
@@ -98,8 +117,17 @@ export function ClassifyUnknownDoc({
                     ? `Aggiornato · ${res.renamedFileName}`
                     : "Tipo aggiornato",
                 );
+                if (onClassified && (res.renamedFileName || res.customLabel)) {
+                  onClassified(
+                    targetDocType,
+                    res.renamedFileName,
+                    res.customLabel,
+                  );
+                }
                 setOpen(false);
-                router.refresh();
+                if (!onClassified) {
+                  router.refresh();
+                }
               });
             }}
           >

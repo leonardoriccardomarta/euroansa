@@ -7,7 +7,13 @@ import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 
 /** Filippo/broker: spunta il doc anche se l'AI lo ha bocciato. */
-export function AcceptDocumentAnyway({ documentId }: { documentId: string }) {
+export function AcceptDocumentAnyway({
+  documentId,
+  onAccepted,
+}: {
+  documentId: string;
+  onAccepted?: () => void;
+}) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 
@@ -19,6 +25,9 @@ export function AcceptDocumentAnyway({ documentId }: { documentId: string }) {
       className="mt-2 h-8 border-amber-300 text-xs text-amber-900 hover:bg-amber-50"
       disabled={pending}
       onClick={() => {
+        if (onAccepted) {
+          onAccepted();
+        }
         startTransition(async () => {
           const res = await acceptDocumentAnywayAction(documentId);
           if (res && "error" in res && res.error) {
@@ -26,7 +35,9 @@ export function AcceptDocumentAnyway({ documentId }: { documentId: string }) {
             return;
           }
           toast.success("Documento accettato — conta per la checklist");
-          router.refresh();
+          if (!onAccepted) {
+            router.refresh();
+          }
         });
       }}
     >

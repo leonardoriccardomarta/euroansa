@@ -120,7 +120,8 @@ export async function updateApplicationStatusAction(
     status: ApplicationStatus;
     updatedAt: Date;
     rogitoAt?: Date;
-  } = { status, updatedAt: new Date() };
+    isManuallyLocked: boolean;
+  } = { status, updatedAt: new Date(), isManuallyLocked: true };
 
   if (status === "ROGITATA" && !current?.rogitoAt) {
     patch.rogitoAt = new Date();
@@ -133,7 +134,7 @@ export async function updateApplicationStatusAction(
   revalidatePath(`/dashboard/applications/${applicationId}`);
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/rogitate");
-  return { ok: true };
+  return { ok: true, status };
 }
 
 export async function sendToSecretaryAction(

@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   createClientFolderAction,
@@ -525,13 +525,20 @@ export function MoveDocumentSelect({
   documentId,
   currentFolder,
   availableFolders,
+  onMove,
 }: {
   documentId: string;
   currentFolder: string;
   availableFolders: string[];
+  onMove?: (target: string) => void;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const [selectedFolder, setSelectedFolder] = useState(currentFolder);
+
+  useEffect(() => {
+    setSelectedFolder(currentFolder);
+  }, [currentFolder]);
 
   if (!availableFolders || availableFolders.length <= 1) return null;
 
@@ -539,19 +546,28 @@ export function MoveDocumentSelect({
     <div className="relative inline-flex items-center">
       <FolderInput className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-400" />
       <select
-        value={currentFolder}
+        value={selectedFolder}
         disabled={pending}
         onChange={(e) => {
           const target = e.target.value;
-          if (!target || target === currentFolder) return;
+          if (!target || target === selectedFolder) return;
+          const prev = selectedFolder;
+          setSelectedFolder(target);
+          if (onMove) {
+            onMove(target);
+          }
           startTransition(async () => {
             const res = await moveDocumentFolderAction(documentId, target);
             if (res && "error" in res && res.error) {
+              setSelectedFolder(prev);
+              if (onMove) onMove(prev);
               toast.error(res.error);
               return;
             }
             toast.success(`Spostato in "${target}"`);
-            router.refresh();
+            if (!onMove) {
+              router.refresh();
+            }
           });
         }}
         className="h-9 cursor-pointer appearance-none rounded-lg border border-slate-200 bg-white pl-8 pr-7 text-xs font-medium text-slate-700 shadow-sm outline-none hover:bg-slate-50 focus:border-primary-400"
@@ -559,7 +575,7 @@ export function MoveDocumentSelect({
       >
         {availableFolders.map((f) => (
           <option key={f} value={f}>
-            {f === currentFolder ? `In: ${f}` : `Sposta in: ${f}`}
+            {f === selectedFolder ? `In: ${f}` : `Sposta in: ${f}`}
           </option>
         ))}
       </select>

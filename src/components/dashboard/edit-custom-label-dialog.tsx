@@ -21,10 +21,12 @@ export function EditCustomLabelDialog({
   documentId,
   currentLabel,
   buttonLabel = "Modifica etichetta",
+  onLabelUpdated,
 }: {
   documentId: string;
   currentLabel: string;
   buttonLabel?: string;
+  onLabelUpdated?: (newLabel: string, newFileName?: string) => void;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -84,12 +86,16 @@ export function EditCustomLabelDialog({
               onClick={() => {
                 const target = label.trim();
                 if (!target) return;
+                if (onLabelUpdated) {
+                  onLabelUpdated(target);
+                }
                 startTransition(async () => {
                   const res = await updateDocumentCustomLabelAction(
                     documentId,
                     target,
                   );
                   if (res && "error" in res && res.error) {
+                    if (onLabelUpdated) onLabelUpdated(currentLabel);
                     toast.error(res.error);
                     return;
                   }
@@ -98,8 +104,13 @@ export function EditCustomLabelDialog({
                       ? `Etichetta salvata · ${res.renamedFileName}`
                       : "Etichetta salvata",
                   );
+                  if (onLabelUpdated && res.renamedFileName) {
+                    onLabelUpdated(target, res.renamedFileName);
+                  }
                   setOpen(false);
-                  router.refresh();
+                  if (!onLabelUpdated) {
+                    router.refresh();
+                  }
                 });
               }}
             >

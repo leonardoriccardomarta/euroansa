@@ -14,6 +14,18 @@ function createDb(): Db {
     );
   }
   const sql = neon(databaseUrl);
+
+  // Self-healing non-blocking migration per colonne critiche di lock e cache
+  const g = globalThis as unknown as { __schemaLockInit?: boolean };
+  if (!g.__schemaLockInit) {
+    g.__schemaLockInit = true;
+    sql`
+      ALTER TABLE "applications" ADD COLUMN IF NOT EXISTS "is_manually_locked" boolean DEFAULT false NOT NULL;
+      ALTER TABLE "documents" ADD COLUMN IF NOT EXISTS "is_manually_locked" boolean DEFAULT false NOT NULL;
+      ALTER TABLE "applications" ADD COLUMN IF NOT EXISTS "master_dossier" jsonb;
+    `.catch(() => {});
+  }
+
   return drizzle(sql, { schema });
 }
 
