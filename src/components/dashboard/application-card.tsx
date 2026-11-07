@@ -9,6 +9,7 @@ import {
 } from "@/actions/applications";
 import type { ApplicationStatus } from "@/db/schema";
 import { APPLICATION_STATUS_LABELS } from "@/lib/config/documents";
+import { statusBadgeClass } from "@/lib/pipeline-priority";
 import { displayClientEmail } from "@/lib/client-email";
 import { isTutorialPractice } from "@/lib/tutorial";
 import { Compass, Pause } from "lucide-react";
@@ -50,6 +51,8 @@ export function ApplicationCard({
   brokerId,
   brokers,
   canAssignBroker,
+  onStatusChange,
+  onStatusRevert,
 }: {
   id: string;
   clientName: string;
@@ -61,8 +64,8 @@ export function ApplicationCard({
   applicantFiscalCodes?: string[];
   provenance?: string | null;
   status: ApplicationStatus;
-  statusLabel: string;
-  statusClass: string;
+  statusLabel?: string;
+  statusClass?: string;
   progressLabel: string;
   progressPct: number;
   coupleProgress?: {
@@ -79,6 +82,8 @@ export function ApplicationCard({
   brokerId: string | null;
   brokers: Array<{ id: string; name: string; email: string }>;
   canAssignBroker: boolean;
+  onStatusChange?: (id: string, newStatus: ApplicationStatus) => void;
+  onStatusRevert?: (id: string, prevStatus: ApplicationStatus) => void;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -90,7 +95,12 @@ export function ApplicationCard({
 
   const isGuida = isTutorialPractice({ clientName, clientEmail });
 
+  // Synchronous badge styling & state at t=0ms
   const isFrozen = currentStatus === "IN_ATTESA_RISCONTRO_CLIENTE";
+  const displayStatusLabel =
+    APPLICATION_STATUS_LABELS[currentStatus] ?? statusLabel ?? currentStatus;
+  const displayStatusClass =
+    statusBadgeClass(currentStatus) ?? statusClass;
   const displayTitle =
     isCouple && coApplicantName
       ? `${clientName} & ${coApplicantName}`
@@ -156,9 +166,9 @@ export function ApplicationCard({
                 <span>{provenance.trim()}</span>
               </Badge>
             ) : null}
-            <Badge variant="outline" className={statusClass}>
+            <Badge variant="outline" className={displayStatusClass}>
               {isFrozen ? <Pause className="mr-1 inline-block h-3 w-3" /> : null}
-              {statusLabel}
+              {displayStatusLabel}
             </Badge>
           </div>
           <p className="mt-1 truncate text-sm text-slate-500">
@@ -254,17 +264,20 @@ export function ApplicationCard({
                 if (next === currentStatus) return;
                 const prev = currentStatus;
                 setCurrentStatus(next);
+                onStatusChange?.(id, next);
                 startTransition(async () => {
                   try {
                     const res = await updateApplicationStatusAction(id, next);
                     if (res && "error" in res && res.error) {
                       setCurrentStatus(prev);
+                      onStatusRevert?.(id, prev);
                       toast.error(res.error);
                       return;
                     }
                     toast.success("Stato aggiornato");
                   } catch (err) {
                     setCurrentStatus(prev);
+                    onStatusRevert?.(id, prev);
                     toast.error(
                       err instanceof Error
                         ? err.message

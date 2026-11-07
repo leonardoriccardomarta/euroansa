@@ -1,0 +1,134 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { ApplicationCard } from "./application-card";
+import type { ApplicationStatus } from "@/db/schema";
+import { sortApplications } from "@/lib/pipeline-priority";
+
+export type ApplicationItem = {
+  id: string;
+  clientName: string;
+  clientEmail: string;
+  clientFiscalCode: string | null;
+  isCouple?: boolean;
+  coApplicantName?: string | null;
+  coApplicantFiscalCode?: string | null;
+  applicantFiscalCodes?: string[] | null;
+  provenance?: string | null;
+  status: ApplicationStatus;
+  updatedAt: string | Date;
+  rogitoAt?: string | Date | null;
+  progressLabel: string;
+  progressPct: number;
+  coupleProgress?: {
+    app1Label: string;
+    app1Pct: number;
+    app1Name: string;
+    app2Label: string;
+    app2Pct: number;
+    app2Name: string;
+  };
+  sentLabel: string;
+  isTest?: boolean;
+  brokerId: string | null;
+};
+
+export function ApplicationsListClient({
+  initialApplications,
+  statusFilter,
+  brokers,
+  isAdmin,
+}: {
+  initialApplications: ApplicationItem[];
+  statusFilter?: string;
+  brokers: Array<{ id: string; name: string; email: string }>;
+  isAdmin: boolean;
+}) {
+  const [applications, setApplications] =
+    useState<ApplicationItem[]>(initialApplications);
+
+  // Re-sync if initialApplications changes from server navigation
+  useEffect(() => {
+    setApplications(initialApplications);
+  }, [initialApplications]);
+
+  // Synchronously filter and sort applications at t=0ms whenever list or status changes
+  const visibleApplications = useMemo(
+    () => sortApplications(applications, statusFilter),
+    [applications, statusFilter],
+  );
+
+  const handleStatusChange = (id: string, newStatus: ApplicationStatus) => {
+    // 1. Immediately patch the item inside the local list state:
+    setApplications((prev) => {
+      return prev.map((app) =>
+        app.id === id
+          ? {
+              ...app,
+              status: newStatus,
+              updatedAt: new Date().toISOString(),
+              ...(newStatus === "ROGITATA"
+                ? { rogitoAt: new Date().toISOString() }
+                : {}),
+            }
+          : app,
+      );
+    });
+  };
+
+  const handleStatusRevert = (id: string, prevStatus: ApplicationStatus) => {
+    setApplications((prev) =>
+      prev.map((app) =>
+        app.id === id
+          ? {
+              ...app,
+              status: prevStatus,
+            }
+          : app,
+      ),
+    );
+  };
+
+  if (visibleApplications.length === 0) {
+    return (
+      <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center">
+        <p className="font-medium text-slate-900">Nessuna pratica ancora</p>
+        <p className="mt-2 text-sm text-slate-500">
+          {isAdmin
+            ? "Quando arrivano documenti sulla mail ufficio, assegna la pratica a un broker se serve."
+            : "Quando l'admin ti assegna una pratica, compare qui."}
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      {visibleApplications.map((app) => (
+        <ApplicationCard
+          key={app.id}
+          id={app.id}
+          clientName={app.clientName}
+          clientEmail={app.clientEmail}
+          clientFiscalCode={app.clientFiscalCode}
+          isCouple={app.isCouple}
+          coApplicantName={app.coApplicantName}
+          coApplicantFiscalCode={app.coApplicantFiscalCode}
+          applicantFiscalCodes={app.applicantFiscalCodes ?? undefined}
+          provenance={app.provenance}
+          status={app.status}
+          progressLabel={app.progressLabel}
+          progressPct={app.progressPct}
+          coupleProgress={app.coupleProgress}
+          sentLabel={app.sentLabel}
+          isTest={app.isTest}
+          brokerId={app.brokerId}
+          brokers={brokers}
+          canAssignBroker={isAdmin}
+          onStatusChange={handleStatusChange}
+          onStatusRevert={handleStatusRevert}
+        />
+      ))}
+    </div>
+  );
+}
