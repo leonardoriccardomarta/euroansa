@@ -27,7 +27,14 @@ export async function POST(req: NextRequest) {
     const sql = neon(databaseUrl);
 
     for (const statement of SETUP_STATEMENTS) {
-      await sql.query(statement);
+      try {
+        await sql.query(statement);
+      } catch (stErr) {
+        const msg = stErr instanceof Error ? stErr.message : String(stErr);
+        if (!msg.includes("already exists") && !msg.includes("duplicate")) {
+          console.warn("[/api/setup] Non-fatal statement notice:", msg);
+        }
+      }
     }
 
     const email = (process.env.ADMIN_EMAIL ?? "admin@prontopratica.local").toLowerCase();

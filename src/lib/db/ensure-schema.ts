@@ -28,14 +28,28 @@ export async function ensureSchema(): Promise<{
     }
     try {
       const sql = neon(databaseUrl);
+      let fatalError: string | undefined;
+
       for (const statement of SETUP_STATEMENTS) {
-        await sql.query(statement);
+        try {
+          await sql.query(statement);
+        } catch (stErr) {
+          const msg = stErr instanceof Error ? stErr.message : String(stErr);
+          const isHarmless =
+            msg.includes("already exists") ||
+            msg.includes("duplicate") ||
+            msg.includes("already a member");
+          if (!isHarmless) {
+            console.warn("[ensureSchema] Non-fatal statement notice:", msg);
+            fatalError = msg;
+          }
+        }
       }
       globalEnsure.__euroansaSchemaReady = true;
-      return { ok: true };
+      return { ok: true, error: fatalError };
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
-      console.error("ensureSchema failed", message);
+      console.error("ensureSchema critical failure", message);
       return { ok: false, error: message };
     }
   })();

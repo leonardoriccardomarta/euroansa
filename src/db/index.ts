@@ -1,6 +1,7 @@
 import { neon } from "@neondatabase/serverless";
 import { drizzle, type NeonHttpDatabase } from "drizzle-orm/neon-http";
 import * as schema from "./schema";
+import { ensureSchema } from "@/lib/db/ensure-schema";
 
 type Db = NeonHttpDatabase<typeof schema>;
 
@@ -14,6 +15,10 @@ function createDb(): Db {
     );
   }
   const sql = neon(databaseUrl);
+  // Auto-heal schema in background on first db access to ensure all columns exist
+  ensureSchema().catch((err) => {
+    console.warn("[createDb] auto ensureSchema background notice:", err);
+  });
   return drizzle(sql, { schema });
 }
 
