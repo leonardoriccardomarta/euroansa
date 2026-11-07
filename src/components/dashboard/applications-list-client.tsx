@@ -47,9 +47,31 @@ export function ApplicationsListClient({
   const [applications, setApplications] =
     useState<ApplicationItem[]>(initialApplications);
 
-  // Re-sync if initialApplications changes from server navigation
+  // Re-sync if initialApplications changes from server navigation,
+  // but protect any locally updated application status from being overwritten by stale server payloads
   useEffect(() => {
-    setApplications(initialApplications);
+    setApplications((currentLocal) => {
+      const localMap = new Map(currentLocal.map((a) => [a.id, a]));
+      return initialApplications.map((incoming) => {
+        const local = localMap.get(incoming.id);
+        if (!local) return incoming;
+        const localTime = new Date(local.updatedAt).getTime();
+        const incomingTime = new Date(incoming.updatedAt).getTime();
+        // If local item was updated at or after incoming time, preserve local status
+        if (localTime >= incomingTime) {
+          return {
+            ...incoming,
+            status: local.status,
+            updatedAt: local.updatedAt,
+            rogitoAt:
+              local.status === "ROGITATA"
+                ? (local.rogitoAt ?? incoming.rogitoAt)
+                : incoming.rogitoAt,
+          };
+        }
+        return incoming;
+      });
+    });
   }, [initialApplications]);
 
   // Synchronously filter and sort applications at t=0ms whenever list or status changes
@@ -58,18 +80,31 @@ export function ApplicationsListClient({
     [applications, statusFilter],
   );
 
-  const handleStatusChange = (id: string, newStatus: ApplicationStatus) => {
-    // 1. Immediately patch the item inside the local list state:
+  const handleStatusChange = (
+    id: string,
+    newStatus: ApplicationStatus,
+    serverApplication?: {
+      status: ApplicationStatus;
+      updatedAt?: Date | string | null;
+      rogitoAt?: Date | string | null;
+    },
+  ) => {
+    // Immediately patch the item inside the local list state:
     setApplications((prev) => {
       return prev.map((app) =>
         app.id === id
           ? {
               ...app,
-              status: newStatus,
-              updatedAt: new Date().toISOString(),
-              ...(newStatus === "ROGITATA"
-                ? { rogitoAt: new Date().toISOString() }
-                : {}),
+              status: serverApplication?.status ?? newStatus,
+              updatedAt: serverApplication?.updatedAt
+                ? new Date(serverApplication.updatedAt).toISOString()
+                : new Date().toISOString(),
+              rogitoAt:
+                (serverApplication?.status ?? newStatus) === "ROGITATA"
+                  ? serverApplication?.rogitoAt
+                    ? new Date(serverApplication.rogitoAt).toISOString()
+                    : new Date().toISOString()
+                  : null,
             }
           : app,
       );

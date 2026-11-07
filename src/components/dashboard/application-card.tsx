@@ -82,7 +82,15 @@ export function ApplicationCard({
   brokerId: string | null;
   brokers: Array<{ id: string; name: string; email: string }>;
   canAssignBroker: boolean;
-  onStatusChange?: (id: string, newStatus: ApplicationStatus) => void;
+  onStatusChange?: (
+    id: string,
+    newStatus: ApplicationStatus,
+    serverApplication?: {
+      status: ApplicationStatus;
+      updatedAt?: Date | string | null;
+      rogitoAt?: Date | string | null;
+    },
+  ) => void;
   onStatusRevert?: (id: string, prevStatus: ApplicationStatus) => void;
 }) {
   const router = useRouter();
@@ -273,6 +281,11 @@ export function ApplicationCard({
                       onStatusRevert?.(id, prev);
                       toast.error(res.error);
                       return;
+                    }
+                    if (res && "application" in res && res.application) {
+                      const confirmed = res.application.status as ApplicationStatus;
+                      setCurrentStatus(confirmed);
+                      onStatusChange?.(id, confirmed, res.application as any);
                     }
                     toast.success("Stato aggiornato");
                   } catch (err) {

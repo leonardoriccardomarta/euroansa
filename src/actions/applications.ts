@@ -148,14 +148,25 @@ export async function updateApplicationStatusAction(
   }
 
   try {
-    await db
+    const [updated] = await db
       .update(applications)
       .set(patch)
-      .where(eq(applications.id, applicationId));
+      .where(eq(applications.id, applicationId))
+      .returning();
+
+    if (!updated) {
+      return { error: "Pratica non trovata o aggiornamento non riuscito" };
+    }
+
     revalidatePath(`/dashboard/applications/${applicationId}`);
-    revalidatePath("/dashboard");
     revalidatePath("/dashboard/rogitate");
-    return { ok: true, status };
+
+    return {
+      success: true,
+      ok: true,
+      status: updated.status,
+      application: updated,
+    };
   } catch (err) {
     console.error("Failed to update application status:", err);
     return {
