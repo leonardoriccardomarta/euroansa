@@ -42,6 +42,7 @@ import {
   oauthClientFromRefreshToken,
 } from "@/lib/google/auth";
 import { sendGmailHtml } from "@/lib/google/gmail";
+import { normalizeStatus } from "@/lib/pipeline-priority";
 
 export async function assignBrokerAction(
   applicationId: string,
@@ -87,9 +88,10 @@ export async function assignBrokerAction(
 
 export async function updateApplicationStatusAction(
   applicationId: string,
-  status: ApplicationStatus,
+  rawStatus: ApplicationStatus,
 ) {
   await requireSession();
+  const status = normalizeStatus(rawStatus);
   const allowed: ApplicationStatus[] = [
     "IN_ATTESA_RISCONTRO_CLIENTE",
     "DOCUMENTI_INCOMPLETI",

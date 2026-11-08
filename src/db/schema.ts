@@ -32,6 +32,7 @@ export const applicationStatusEnum = pgEnum("application_status", [
   "ROGITATA",
   "IN_ATTESA_RISCONTRO_CLIENTE",
   "ANOMALIA",
+  "ANNULLATA",
   // Legacy values kept for database backward compatibility
   "INVIATA_A_SEGRETERIA",
   "DELIBERA_REDDITUALE",

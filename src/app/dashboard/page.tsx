@@ -18,7 +18,7 @@ import {
   type EstimatedPayinItem,
 } from "@/components/dashboard/estimated-payin-panel";
 import { fullPracticeRevenue } from "@/lib/economics";
-import { PIPELINE_PRIORITY, statusBadgeClass } from "@/lib/pipeline-priority";
+import { PIPELINE_PRIORITY, normalizeStatus, statusBadgeClass } from "@/lib/pipeline-priority";
 
 export const dynamic = "force-dynamic";
 
@@ -277,7 +277,7 @@ export default async function DashboardPage({
       coApplicantFiscalCode: app.coApplicantFiscalCode,
       applicantFiscalCodes: app.applicantFiscalCodes,
       provenance: app.provenance,
-      status: app.status,
+      status: normalizeStatus(app.status),
       updatedAt: app.updatedAt.toISOString(),
       rogitoAt: app.rogitoAt ? app.rogitoAt.toISOString() : null,
       progressLabel,

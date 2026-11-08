@@ -1,5 +1,39 @@
 import type { ApplicationStatus } from "@/db/schema";
 
+/**
+ * Normalizza lo stato preservando esplicitamente la distinzione tra DELIBERATA e DELIBERA_FINALE.
+ * Converte solo vecchi alias legacy deprati.
+ */
+export function normalizeStatus(
+  status: ApplicationStatus | string | null | undefined,
+): ApplicationStatus {
+  if (!status) return "DOCUMENTI_INCOMPLETI";
+  const s = String(status).trim();
+
+  // Stati canonici attivi (nessuna alterazione)
+  if (s === "DELIBERATA") return "DELIBERATA";
+  if (s === "DELIBERA_FINALE") return "DELIBERA_FINALE";
+  if (s === "INVIATA_IN_BANCA") return "INVIATA_IN_BANCA";
+  if (s === "DOCUMENTI_INCOMPLETI") return "DOCUMENTI_INCOMPLETI";
+  if (s === "COMPLETA_DA_INOLTRARE") return "COMPLETA_DA_INOLTRARE";
+  if (s === "PERIZIA_INCARICATA") return "PERIZIA_INCARICATA";
+  if (s === "PERIZIA_EFFETTUATA") return "PERIZIA_EFFETTUATA";
+  if (s === "PREPARAZIONE_ATTO") return "PREPARAZIONE_ATTO";
+  if (s === "ROGITATA") return "ROGITATA";
+  if (s === "IN_ATTESA_RISCONTRO_CLIENTE") return "IN_ATTESA_RISCONTRO_CLIENTE";
+  if (s === "ANNULLATA") return "ANNULLATA";
+  if (s === "ANOMALIA") return "ANOMALIA";
+  if (s === "IN_ATTESA_DOCUMENTI") return "DOCUMENTI_INCOMPLETI";
+
+  // Alias legacy storici del DB
+  if (s === "INVIATA_A_SEGRETERIA") return "INVIATA_IN_BANCA";
+  if (s === "DELIBERA_REDDITUALE") return "DELIBERATA";
+  if (s === "PERIZIA_PRESA" || s === "PERITO_NOMINATO") return "PERIZIA_INCARICATA";
+  if (s === "IN_ATTESA_RISCONTRO") return "IN_ATTESA_RISCONTRO_CLIENTE";
+
+  return s as ApplicationStatus;
+}
+
 export const PIPELINE_PRIORITY: Record<string, number> = {
   IN_ATTESA_RISCONTRO_CLIENTE: 1,
   DOCUMENTI_INCOMPLETI: 2,
@@ -16,30 +50,137 @@ export const PIPELINE_PRIORITY: Record<string, number> = {
   ROGITATA: 10,
 };
 
-export function statusBadgeClass(status: string) {
-  if (
-    status === "DELIBERATA" ||
-    status === "DELIBERA_REDDITUALE" ||
-    status === "ROGITATA"
-  )
-    return "bg-emerald-100 text-emerald-800 border-emerald-200";
-  if (status === "DOCUMENTI_INCOMPLETI")
-    return "bg-red-100 text-red-800 border-red-200";
-  if (status === "COMPLETA_DA_INOLTRARE")
-    return "bg-primary-50 text-primary-700 border-primary-200";
-  if (
-    status === "INVIATA_IN_BANCA" ||
-    status === "INVIATA_A_SEGRETERIA" ||
-    status === "PERIZIA_INCARICATA" ||
-    status === "PERIZIA_PRESA" ||
-    status === "PREPARAZIONE_ATTO" ||
-    status === "PERIZIA_EFFETTUATA" ||
-    status === "DELIBERA_FINALE"
-  )
-    return "bg-amber-100 text-amber-800 border-amber-200";
-  if (status === "IN_ATTESA_RISCONTRO_CLIENTE")
-    return "bg-slate-100 text-slate-500 border-slate-300 dark:bg-slate-800 dark:text-slate-400 opacity-80";
-  return "bg-slate-100 text-slate-700 border-slate-200";
+export const STATUS_CONFIG: Record<
+  string,
+  { label: string; bg: string; text: string; border: string }
+> = {
+  DOCUMENTI_INCOMPLETI: {
+    label: "Documenti Incompleti",
+    bg: "bg-amber-50",
+    text: "text-amber-700",
+    border: "border-amber-200",
+  },
+  IN_ATTESA_DOCUMENTI: {
+    label: "In attesa documenti",
+    bg: "bg-amber-50",
+    text: "text-amber-700",
+    border: "border-amber-200",
+  },
+  COMPLETA_DA_INOLTRARE: {
+    label: "Completa da Inoltrare",
+    bg: "bg-sky-50",
+    text: "text-sky-700",
+    border: "border-sky-200",
+  },
+  IN_ATTESA_RISCONTRO: {
+    label: "In attesa di riscontro cliente",
+    bg: "bg-orange-50",
+    text: "text-orange-700",
+    border: "border-orange-200",
+  },
+  IN_ATTESA_RISCONTRO_CLIENTE: {
+    label: "In attesa di riscontro cliente",
+    bg: "bg-orange-50",
+    text: "text-orange-700",
+    border: "border-orange-200",
+  },
+  INVIATA_IN_BANCA: {
+    label: "Inviata in Banca",
+    bg: "bg-indigo-50",
+    text: "text-indigo-700",
+    border: "border-indigo-200",
+  },
+  INVIATA_A_SEGRETERIA: {
+    label: "Inviata in Banca",
+    bg: "bg-indigo-50",
+    text: "text-indigo-700",
+    border: "border-indigo-200",
+  },
+  PERIZIA_INCARICATA: {
+    label: "Perizia Incaricata",
+    bg: "bg-purple-50",
+    text: "text-purple-700",
+    border: "border-purple-200",
+  },
+  PERIZIA_PRESA: {
+    label: "Perizia Incaricata",
+    bg: "bg-purple-50",
+    text: "text-purple-700",
+    border: "border-purple-200",
+  },
+  PERITO_NOMINATO: {
+    label: "Perizia Incaricata",
+    bg: "bg-purple-50",
+    text: "text-purple-700",
+    border: "border-purple-200",
+  },
+  PERIZIA_EFFETTUATA: {
+    label: "Perizia Effettuata",
+    bg: "bg-purple-50",
+    text: "text-purple-700",
+    border: "border-purple-200",
+  },
+  DELIBERATA: {
+    label: "Deliberata",
+    bg: "bg-emerald-50",
+    text: "text-emerald-700",
+    border: "border-emerald-200",
+  },
+  DELIBERA_REDDITUALE: {
+    label: "Deliberata",
+    bg: "bg-emerald-50",
+    text: "text-emerald-700",
+    border: "border-emerald-200",
+  },
+  DELIBERA_FINALE: {
+    label: "Delibera Finale",
+    bg: "bg-emerald-50",
+    text: "text-emerald-800",
+    border: "border-emerald-300",
+  },
+  PREPARAZIONE_ATTO: {
+    label: "Preparazione Atto",
+    bg: "bg-blue-50",
+    text: "text-blue-700",
+    border: "border-blue-200",
+  },
+  ANNULLATA: {
+    label: "Annullata / Respinta",
+    bg: "bg-rose-50",
+    text: "text-rose-700",
+    border: "border-rose-200",
+  },
+  ANOMALIA: {
+    label: "Anomalia / Bloccata",
+    bg: "bg-rose-50",
+    text: "text-rose-700",
+    border: "border-rose-200",
+  },
+  ROGITATA: {
+    label: "Rogitata",
+    bg: "bg-teal-50",
+    text: "text-teal-800",
+    border: "border-teal-300",
+  },
+};
+
+const DEFAULT_STATUS_CONFIG = {
+  label: "Non definito",
+  bg: "bg-slate-50",
+  text: "text-slate-700",
+  border: "border-slate-200",
+};
+
+export function getStatusConfig(status: string) {
+  const cfg = STATUS_CONFIG[status] ?? DEFAULT_STATUS_CONFIG;
+  return {
+    ...cfg,
+    className: `${cfg.bg} ${cfg.text} ${cfg.border}`,
+  };
+}
+
+export function statusBadgeClass(status: string): string {
+  return getStatusConfig(status).className;
 }
 
 export function sortApplications<

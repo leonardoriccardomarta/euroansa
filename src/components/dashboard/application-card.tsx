@@ -8,8 +8,7 @@ import {
   updateApplicationStatusAction,
 } from "@/actions/applications";
 import type { ApplicationStatus } from "@/db/schema";
-import { APPLICATION_STATUS_LABELS } from "@/lib/config/documents";
-import { statusBadgeClass } from "@/lib/pipeline-priority";
+import { getStatusConfig } from "@/lib/pipeline-priority";
 import { displayClientEmail } from "@/lib/client-email";
 import { isTutorialPractice } from "@/lib/tutorial";
 import { Compass, Pause } from "lucide-react";
@@ -41,8 +40,6 @@ export function ApplicationCard({
   applicantFiscalCodes,
   provenance,
   status,
-  statusLabel,
-  statusClass,
   progressLabel,
   progressPct,
   coupleProgress,
@@ -64,8 +61,6 @@ export function ApplicationCard({
   applicantFiscalCodes?: string[];
   provenance?: string | null;
   status: ApplicationStatus;
-  statusLabel?: string;
-  statusClass?: string;
   progressLabel: string;
   progressPct: number;
   coupleProgress?: {
@@ -103,12 +98,9 @@ export function ApplicationCard({
 
   const isGuida = isTutorialPractice({ clientName, clientEmail });
 
-  // Synchronous badge styling & state at t=0ms
+  // Single source of truth for status badge: reads directly from currentStatus
   const isFrozen = currentStatus === "IN_ATTESA_RISCONTRO_CLIENTE";
-  const displayStatusLabel =
-    APPLICATION_STATUS_LABELS[currentStatus] ?? statusLabel ?? currentStatus;
-  const displayStatusClass =
-    statusBadgeClass(currentStatus) ?? statusClass;
+  const statusConfig = getStatusConfig(currentStatus);
   const displayTitle =
     isCouple && coApplicantName
       ? `${clientName} & ${coApplicantName}`
@@ -174,9 +166,17 @@ export function ApplicationCard({
                 <span>{provenance.trim()}</span>
               </Badge>
             ) : null}
-            <Badge variant="outline" className={displayStatusClass}>
+            <Badge
+              variant="outline"
+              className={cn(
+                statusConfig.bg,
+                statusConfig.text,
+                statusConfig.border,
+                "font-medium text-xs shadow-none",
+              )}
+            >
               {isFrozen ? <Pause className="mr-1 inline-block h-3 w-3" /> : null}
-              {displayStatusLabel}
+              {statusConfig.label}
             </Badge>
           </div>
           <p className="mt-1 truncate text-sm text-slate-500">
@@ -302,7 +302,7 @@ export function ApplicationCard({
             >
               {STATUS_OPTIONS.map((s) => (
                 <option key={s} value={s}>
-                  {APPLICATION_STATUS_LABELS[s] ?? s}
+                  {getStatusConfig(s).label}
                 </option>
               ))}
             </select>

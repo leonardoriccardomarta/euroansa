@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ApplicationCard } from "./application-card";
 import type { ApplicationStatus } from "@/db/schema";
-import { sortApplications } from "@/lib/pipeline-priority";
+import { normalizeStatus, sortApplications } from "@/lib/pipeline-priority";
 
 export type ApplicationItem = {
   id: string;
@@ -44,8 +44,12 @@ export function ApplicationsListClient({
   brokers: Array<{ id: string; name: string; email: string }>;
   isAdmin: boolean;
 }) {
-  const [applications, setApplications] =
-    useState<ApplicationItem[]>(initialApplications);
+  const [applications, setApplications] = useState<ApplicationItem[]>(() =>
+    initialApplications.map((a) => ({
+      ...a,
+      status: normalizeStatus(a.status),
+    })),
+  );
 
   // Re-sync if initialApplications changes from server navigation,
   // but protect any locally updated application status from being overwritten by stale server payloads
@@ -54,14 +58,16 @@ export function ApplicationsListClient({
       const localMap = new Map(currentLocal.map((a) => [a.id, a]));
       return initialApplications.map((incoming) => {
         const local = localMap.get(incoming.id);
-        if (!local) return incoming;
+        if (!local) {
+          return { ...incoming, status: normalizeStatus(incoming.status) };
+        }
         const localTime = new Date(local.updatedAt).getTime();
         const incomingTime = new Date(incoming.updatedAt).getTime();
         // If local item was updated at or after incoming time, preserve local status
         if (localTime >= incomingTime) {
           return {
             ...incoming,
-            status: local.status,
+            status: normalizeStatus(local.status),
             updatedAt: local.updatedAt,
             rogitoAt:
               local.status === "ROGITATA"
@@ -69,7 +75,7 @@ export function ApplicationsListClient({
                 : incoming.rogitoAt,
           };
         }
-        return incoming;
+        return { ...incoming, status: normalizeStatus(incoming.status) };
       });
     });
   }, [initialApplications]);
@@ -89,18 +95,19 @@ export function ApplicationsListClient({
       rogitoAt?: Date | string | null;
     },
   ) => {
+    const canonical = normalizeStatus(serverApplication?.status ?? newStatus);
     // Immediately patch the item inside the local list state:
     setApplications((prev) => {
       return prev.map((app) =>
         app.id === id
           ? {
               ...app,
-              status: serverApplication?.status ?? newStatus,
+              status: canonical,
               updatedAt: serverApplication?.updatedAt
                 ? new Date(serverApplication.updatedAt).toISOString()
                 : new Date().toISOString(),
               rogitoAt:
-                (serverApplication?.status ?? newStatus) === "ROGITATA"
+                canonical === "ROGITATA"
                   ? serverApplication?.rogitoAt
                     ? new Date(serverApplication.rogitoAt).toISOString()
                     : new Date().toISOString()
@@ -112,12 +119,13 @@ export function ApplicationsListClient({
   };
 
   const handleStatusRevert = (id: string, prevStatus: ApplicationStatus) => {
+    const canonical = normalizeStatus(prevStatus);
     setApplications((prev) =>
       prev.map((app) =>
         app.id === id
           ? {
               ...app,
-              status: prevStatus,
+              status: canonical,
             }
           : app,
       ),

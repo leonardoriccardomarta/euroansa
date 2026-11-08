@@ -33,6 +33,7 @@ import { isSecretaryPackageDoc } from "@/lib/google/secretary-sender-draft";
 import { isLegacyDriveKey, isSiteStorageKey } from "@/lib/storage/paths";
 import { PACKAGE_LINK_TTL_DAYS } from "@/lib/db/setup-statements";
 import { isTutorialPractice } from "@/lib/tutorial";
+import { getStatusConfig } from "@/lib/pipeline-priority";
 import { Badge } from "@/components/ui/badge";
 import { ApplicationActions } from "@/components/dashboard/application-actions";
 import { ClosedPracticeCleanup } from "@/components/dashboard/closed-practice-cleanup";
@@ -276,6 +277,17 @@ export default async function ApplicationDetailPage({
             >
               {EMPLOYMENT_TYPE_LABELS[employmentType]}
             </Badge>
+            {(() => {
+              const cfg = getStatusConfig(current.status);
+              return (
+                <Badge
+                  variant="outline"
+                  className={`${cfg.className} font-medium text-xs shadow-none`}
+                >
+                  {cfg.label}
+                </Badge>
+              );
+            })()}
           </div>
         </div>
         <div className="flex w-full flex-col gap-3 sm:w-auto sm:items-end">

@@ -1,3 +1,22 @@
+-- Auto-heal schema: ensure application_status enum values exist in PostgreSQL
+ALTER TYPE "application_status" ADD VALUE IF NOT EXISTS 'IN_ATTESA_DOCUMENTI';
+ALTER TYPE "application_status" ADD VALUE IF NOT EXISTS 'DOCUMENTI_INCOMPLETI';
+ALTER TYPE "application_status" ADD VALUE IF NOT EXISTS 'COMPLETA_DA_INOLTRARE';
+ALTER TYPE "application_status" ADD VALUE IF NOT EXISTS 'INVIATA_IN_BANCA';
+ALTER TYPE "application_status" ADD VALUE IF NOT EXISTS 'DELIBERATA';
+ALTER TYPE "application_status" ADD VALUE IF NOT EXISTS 'PERIZIA_INCARICATA';
+ALTER TYPE "application_status" ADD VALUE IF NOT EXISTS 'PREPARAZIONE_ATTO';
+ALTER TYPE "application_status" ADD VALUE IF NOT EXISTS 'DELIBERA_FINALE';
+ALTER TYPE "application_status" ADD VALUE IF NOT EXISTS 'ROGITATA';
+ALTER TYPE "application_status" ADD VALUE IF NOT EXISTS 'IN_ATTESA_RISCONTRO_CLIENTE';
+ALTER TYPE "application_status" ADD VALUE IF NOT EXISTS 'ANNULLATA';
+ALTER TYPE "application_status" ADD VALUE IF NOT EXISTS 'ANOMALIA';
+ALTER TYPE "application_status" ADD VALUE IF NOT EXISTS 'INVIATA_A_SEGRETERIA';
+ALTER TYPE "application_status" ADD VALUE IF NOT EXISTS 'DELIBERA_REDDITUALE';
+ALTER TYPE "application_status" ADD VALUE IF NOT EXISTS 'PERIZIA_PRESA';
+ALTER TYPE "application_status" ADD VALUE IF NOT EXISTS 'PERIZIA_EFFETTUATA';
+ALTER TYPE "application_status" ADD VALUE IF NOT EXISTS 'PERITO_NOMINATO';
+
 -- Auto-heal schema: ensure couple practice and audit columns exist
 ALTER TABLE "applications"
   ADD COLUMN IF NOT EXISTS "is_couple" boolean DEFAULT false NOT NULL,
