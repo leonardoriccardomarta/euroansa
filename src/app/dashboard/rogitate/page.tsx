@@ -194,7 +194,7 @@ export default async function RogitatePage() {
   const overridePayout = overrideRows.reduce((s, r) => s + r.payout, 0);
 
   return (
-    <div className="space-y-8">
+    <div className="w-full max-w-[1650px] mx-auto px-6 space-y-8">
       <div>
         <h1 className="text-3xl font-bold text-slate-900">Rogitate</h1>
         <p className="mt-2 text-slate-600">
@@ -213,53 +213,53 @@ export default async function RogitatePage() {
         </p>
       </div>
 
-      {/* Audit Totali Complessivi */}
-      <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-4 lg:grid-cols-6">
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+      {/* Audit Totali Complessivi: Top 6 KPI Summary Cards */}
+      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm flex flex-col justify-between">
+          <p className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase whitespace-nowrap truncate">
             Totale Rogiti
           </p>
-          <p className="mt-1 text-2xl font-bold text-slate-900">
+          <p className="mt-1 text-xl xl:text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
             {grandRogiti}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm flex flex-col justify-between">
+          <p className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase whitespace-nowrap truncate">
             Totale Erogato
           </p>
-          <p className="mt-1 text-2xl font-bold text-slate-900">
+          <p className="mt-1 text-xl xl:text-2xl font-bold tracking-tight text-slate-900 tabular-nums truncate" title={formatEuro(grandErogato)}>
             {formatEuro(grandErogato)}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm flex flex-col justify-between">
+          <p className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase whitespace-nowrap truncate">
             Totale Casa
           </p>
-          <p className="mt-1 text-2xl font-bold text-slate-900">
+          <p className="mt-1 text-xl xl:text-2xl font-bold tracking-tight text-slate-900 tabular-nums truncate" title={formatEuro(grandCasa)}>
             {formatEuro(grandCasa)}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            LTC Medio Ponderato
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm flex flex-col justify-between">
+          <p className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase whitespace-nowrap truncate">
+            LTC Ponderato
           </p>
-          <p className="mt-1 text-2xl font-bold text-sky-700">
+          <p className="mt-1 text-xl xl:text-2xl font-bold tracking-tight text-sky-700 tabular-nums">
             {grandLtv == null ? "n.d." : `${grandLtv.toFixed(1)}%`}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            % Redditività Cliente
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm flex flex-col justify-between">
+          <p className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase whitespace-nowrap truncate">
+            % Redd. Cliente
           </p>
-          <p className="mt-1 text-2xl font-bold text-indigo-700">
+          <p className="mt-1 text-xl xl:text-2xl font-bold tracking-tight text-indigo-700 tabular-nums">
             {grandProfitability == null ? "n.d." : `${grandProfitability.toFixed(2)}%`}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm flex flex-col justify-between">
+          <p className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase whitespace-nowrap truncate">
             Fatturato Totale
           </p>
-          <p className="mt-1 text-2xl font-bold text-emerald-800">
+          <p className="mt-1 text-xl xl:text-2xl font-bold tracking-tight text-emerald-800 tabular-nums truncate" title={formatEuro(grandRevenue)}>
             {formatEuro(grandRevenue)}
           </p>
         </div>
@@ -415,23 +415,23 @@ export default async function RogitatePage() {
               </div>
 
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[1100px] text-left text-xs">
+                <table className="min-w-full text-left text-xs tabular-nums">
                   <thead className="border-b border-slate-200 bg-slate-100/70 text-[11px] font-semibold uppercase tracking-wider text-slate-600">
                     <tr>
-                      <th className="px-3 py-2.5">Cliente</th>
-                      <th className="px-2 py-2.5">Rogito</th>
-                      <th className="px-2 py-2.5 text-right">Erogato</th>
-                      <th className="px-2 py-2.5 text-right">Casa</th>
-                      <th className="px-2 py-2.5 text-right">LTC</th>
-                      <th className="px-2 py-2.5 text-right">Polizza €</th>
-                      <th className="px-2 py-2.5 text-right">Banca €</th>
-                      <th className="px-2 py-2.5 text-right">Cliente €</th>
-                      <th className="px-2 py-2.5 text-right">CQS €</th>
-                      <th className="px-2 py-2.5 text-right">Notaio €</th>
-                      <th className="px-2 py-2.5 text-right">Prestiti €</th>
-                      <th className="px-2 py-2.5 text-right">% Cliente</th>
-                      <th className="px-2.5 py-2.5 text-right font-bold text-emerald-900">Fatturato</th>
-                      <th className="px-2.5 py-2.5 text-right font-bold text-primary-900">Quota Broker</th>
+                      <th className="px-3 py-2.5 whitespace-nowrap">Cliente</th>
+                      <th className="px-3 py-2.5 whitespace-nowrap">Rogito</th>
+                      <th className="px-3 py-2.5 text-right whitespace-nowrap">Erogato</th>
+                      <th className="px-3 py-2.5 text-right whitespace-nowrap">Casa</th>
+                      <th className="px-3 py-2.5 text-right whitespace-nowrap">LTC</th>
+                      <th className="px-3 py-2.5 text-right whitespace-nowrap">Polizza €</th>
+                      <th className="px-3 py-2.5 text-right whitespace-nowrap">Banca €</th>
+                      <th className="px-3 py-2.5 text-right whitespace-nowrap">Cliente €</th>
+                      <th className="px-3 py-2.5 text-right whitespace-nowrap">CQS €</th>
+                      <th className="px-3 py-2.5 text-right whitespace-nowrap">Notaio €</th>
+                      <th className="px-3 py-2.5 text-right whitespace-nowrap">Prestiti €</th>
+                      <th className="px-3 py-2.5 text-right whitespace-nowrap">% Cliente</th>
+                      <th className="px-3 py-2.5 text-right font-bold text-emerald-900 whitespace-nowrap">Fatturato</th>
+                      <th className="px-3 py-2.5 text-right font-bold text-primary-900 whitespace-nowrap">Quota Broker</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -440,7 +440,7 @@ export default async function RogitatePage() {
                         key={r.id}
                         className="hover:bg-slate-50/80 transition-colors"
                       >
-                        <td className="px-3 py-2.5">
+                        <td className="px-3 py-2.5 whitespace-nowrap">
                           <Link
                             href={`/dashboard/applications/${r.id}`}
                             className="font-semibold text-primary-700 hover:underline"
@@ -448,52 +448,52 @@ export default async function RogitatePage() {
                             {r.clientName}
                           </Link>
                           {r.provenance || r.bankName ? (
-                            <p className="text-[10px] text-slate-500">
+                            <p className="text-[10px] text-slate-500 truncate max-w-[200px]">
                               {[r.provenance, r.bankName, r.brokerName !== "n.d." ? `Broker: ${r.brokerName}` : null]
                                 .filter(Boolean)
                                 .join(" · ")}
                             </p>
                           ) : null}
                         </td>
-                        <td className="px-2 py-2.5 whitespace-nowrap text-slate-600">
+                        <td className="px-3 py-2.5 whitespace-nowrap text-slate-600">
                           {r.rogitoAt
                             ? new Date(r.rogitoAt).toLocaleDateString("it-IT")
                             : "n.d."}
                         </td>
-                        <td className="px-2 py-2.5 text-right font-medium text-slate-800">
+                        <td className="px-3 py-2.5 text-right font-medium text-slate-800 whitespace-nowrap">
                           {r.loanAmount != null ? formatEuro(r.loanAmount) : "n.d."}
                         </td>
-                        <td className="px-2 py-2.5 text-right text-slate-700">
+                        <td className="px-3 py-2.5 text-right text-slate-700 whitespace-nowrap">
                           {r.propertyAmount != null ? formatEuro(r.propertyAmount) : "n.d."}
                         </td>
-                        <td className="px-2 py-2.5 text-right font-semibold text-sky-700">
+                        <td className="px-3 py-2.5 text-right font-semibold text-sky-700 whitespace-nowrap">
                           {r.ltv == null ? "-" : `${r.ltv.toFixed(1)}%`}
                         </td>
-                        <td className="px-2 py-2.5 text-right text-slate-600">
+                        <td className="px-3 py-2.5 text-right text-slate-600 whitespace-nowrap">
                           {formatEuro(r.commissionPolicy ?? 0)}
                         </td>
-                        <td className="px-2 py-2.5 text-right text-slate-600">
+                        <td className="px-3 py-2.5 text-right text-slate-600 whitespace-nowrap">
                           {formatEuro(r.commissionBank ?? 0)}
                         </td>
-                        <td className="px-2 py-2.5 text-right text-slate-600">
+                        <td className="px-3 py-2.5 text-right text-slate-600 whitespace-nowrap">
                           {formatEuro(r.commissionClient ?? 0)}
                         </td>
-                        <td className="px-2 py-2.5 text-right text-slate-600">
+                        <td className="px-3 py-2.5 text-right text-slate-600 whitespace-nowrap">
                           {formatEuro(r.commissionCqs ?? 0)}
                         </td>
-                        <td className="px-2 py-2.5 text-right text-slate-600">
+                        <td className="px-3 py-2.5 text-right text-slate-600 whitespace-nowrap">
                           {formatEuro(r.commissionNotary ?? 0)}
                         </td>
-                        <td className="px-2 py-2.5 text-right text-slate-600">
+                        <td className="px-3 py-2.5 text-right text-slate-600 whitespace-nowrap">
                           {formatEuro(r.commissionLoans ?? 0)}
                         </td>
-                        <td className="px-2 py-2.5 text-right font-medium text-indigo-700">
+                        <td className="px-3 py-2.5 text-right font-medium text-indigo-700 whitespace-nowrap">
                           {r.clientProfitability == null ? "-" : `${r.clientProfitability.toFixed(2)}%`}
                         </td>
-                        <td className="px-2.5 py-2.5 text-right font-bold text-emerald-800">
+                        <td className="px-3 py-2.5 text-right font-bold text-emerald-800 whitespace-nowrap">
                           {formatEuro(r.revenue)}
                         </td>
-                        <td className="px-2.5 py-2.5 text-right font-semibold text-primary-700">
+                        <td className="px-3 py-2.5 text-right font-semibold text-primary-700 whitespace-nowrap">
                           {formatEuro(r.payout)}
                         </td>
                       </tr>
@@ -501,44 +501,44 @@ export default async function RogitatePage() {
                   </tbody>
                   <tfoot className="border-t-2 border-slate-200 bg-slate-50 font-semibold text-slate-800">
                     <tr>
-                      <td className="px-3 py-2.5">
+                      <td className="px-3 py-2.5 whitespace-nowrap">
                         Totale {monthLabelIt(key)} ({monthRogiti})
                       </td>
-                      <td className="px-2 py-2.5 text-slate-400">—</td>
-                      <td className="px-2 py-2.5 text-right text-slate-900">
+                      <td className="px-3 py-2.5 text-slate-400 whitespace-nowrap">—</td>
+                      <td className="px-3 py-2.5 text-right text-slate-900 whitespace-nowrap">
                         {formatEuro(monthErogato)}
                       </td>
-                      <td className="px-2 py-2.5 text-right text-slate-900">
+                      <td className="px-3 py-2.5 text-right text-slate-900 whitespace-nowrap">
                         {formatEuro(monthCasa)}
                       </td>
-                      <td className="px-2 py-2.5 text-right text-sky-800">
+                      <td className="px-3 py-2.5 text-right text-sky-800 whitespace-nowrap">
                         {monthLtv == null ? "-" : `${monthLtv.toFixed(1)}%`}
                       </td>
-                      <td className="px-2 py-2.5 text-right">
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap">
                         {formatEuro(monthPolizza)}
                       </td>
-                      <td className="px-2 py-2.5 text-right">
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap">
                         {formatEuro(monthBanca)}
                       </td>
-                      <td className="px-2 py-2.5 text-right">
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap">
                         {formatEuro(monthCliente)}
                       </td>
-                      <td className="px-2 py-2.5 text-right">
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap">
                         {formatEuro(monthCqs)}
                       </td>
-                      <td className="px-2 py-2.5 text-right">
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap">
                         {formatEuro(monthNotaio)}
                       </td>
-                      <td className="px-2 py-2.5 text-right">
+                      <td className="px-3 py-2.5 text-right whitespace-nowrap">
                         {formatEuro(monthPrestiti)}
                       </td>
-                      <td className="px-2 py-2.5 text-right text-indigo-800">
+                      <td className="px-3 py-2.5 text-right text-indigo-800 whitespace-nowrap">
                         {monthProfitability == null ? "-" : `${monthProfitability.toFixed(2)}%`}
                       </td>
-                      <td className="px-2.5 py-2.5 text-right font-bold text-emerald-800">
+                      <td className="px-3 py-2.5 text-right font-bold text-emerald-800 whitespace-nowrap">
                         {formatEuro(monthRevenue)}
                       </td>
-                      <td className="px-2.5 py-2.5 text-right font-bold text-primary-700">
+                      <td className="px-3 py-2.5 text-right font-bold text-primary-700 whitespace-nowrap">
                         {formatEuro(monthPayout)}
                       </td>
                     </tr>

@@ -6,6 +6,74 @@ import { applications, documents, users, type PreScoringData } from "@/db/schema
 import { calculateDeterministicIncome, type PayslipItem } from "@/lib/financial-calculations";
 import { downloadBlob } from "@/lib/storage/blob";
 
+export interface MasterDossier {
+  applicant: {
+    fullName: string;
+    fiscalCode: string;
+    birthDate: string;
+    birthPlace: string;
+    residenceAddress: string;
+    phone: string;
+    email: string;
+  };
+  loan: {
+    loanAmount: number;
+    propertyPrice: number;
+    ltv: number;
+    durationYears: number;
+    monthlyInstallment: number;
+    bankName: string;
+  };
+  property: {
+    address: string;
+    foglio: string;
+    particella: string;
+    subalterno: string;
+    categoria: string;
+  };
+  broker: {
+    name: string;
+    agency: string;
+    city: string;
+  };
+}
+
+export function toMasterDossier(p: PracticeMasterDossier): MasterDossier {
+  return {
+    applicant: {
+      fullName: p.applicant.fullName,
+      fiscalCode: p.applicant.fiscalCode,
+      birthDate: p.applicant.birthDate,
+      birthPlace: p.applicant.birthPlace,
+      residenceAddress: p.applicant.residence.fullAddress,
+      phone: p.applicant.phone,
+      email: p.applicant.email,
+    },
+    loan: {
+      loanAmount: p.loan.requestedAmount,
+      propertyPrice: p.property.purchasePrice,
+      ltv: p.loan.ltvPercentage,
+      durationYears: p.loan.durationYears,
+      monthlyInstallment: p.loan.maxInstallment ?? 0,
+      bankName: p.loan.targetBank,
+    },
+    property: {
+      address: p.property.address
+        ? `${p.property.address}${p.property.civicNumber ? ` ${p.property.civicNumber}` : ""}${p.property.city ? `, ${p.property.city}` : ""}`
+        : "",
+      foglio: p.property.cadastralData.foglio ?? "",
+      particella: p.property.cadastralData.particella ?? "",
+      subalterno: p.property.cadastralData.subalterno ?? "",
+      categoria: p.property.cadastralData.category ?? "",
+    },
+    broker: {
+      name: p.operation.brokerName,
+      agency: "Euroansa Inzago",
+      city: p.operation.signLocation || "Inzago",
+    },
+  };
+}
+
 export interface PracticeMasterDossier {
   applicant: {
     firstName: string;
@@ -347,15 +415,41 @@ export async function buildPracticeMasterDossier(
     return { ok: false, error: "Pratica non trovata in archivio" };
   }
 
-  // 2. CHECK CACHE: Se il master_dossier è già salvato nel DB, restituiscilo a ZERO chiamate LLM
-  const cachedDossier = (app.preScoringData as any)?.master_dossier as PracticeMasterDossier | undefined;
-  if (
-    cachedDossier &&
-    cachedDossier.applicant &&
-    cachedDossier.applicant.fiscalCode &&
-    cachedDossier.applicant.residence
-  ) {
-    return { ok: true, dossier: cachedDossier };
+  // 2. CHECK CACHE: Se il master_dossier è già salvato nel DB, arricchiscilo con i dati live di PostgreSQL
+  let cachedDossier = (app.preScoringData as any)?.master_dossier as PracticeMasterDossier | undefined;
+  if (cachedDossier && cachedDossier.applicant && cachedDossier.applicant.fiscalCode) {
+    // Sincronizza SEMPRE con i dati live aggiornati della tabella applications
+    if (!cachedDossier.applicant.phone && app.phone) {
+      cachedDossier.applicant.phone = app.phone.trim();
+    }
+    if (
+      (!cachedDossier.applicant.email || cachedDossier.applicant.email.includes("prontopratica.local")) &&
+      app.clientEmail &&
+      !app.clientEmail.toLowerCase().includes("prontopratica.local")
+    ) {
+      cachedDossier.applicant.email = app.clientEmail.trim();
+    }
+    if ((!cachedDossier.loan.requestedAmount || cachedDossier.loan.requestedAmount === 0) && app.loanAmount) {
+      cachedDossier.loan.requestedAmount = app.loanAmount;
+    }
+    if ((!cachedDossier.property.purchasePrice || cachedDossier.property.purchasePrice === 0) && app.propertyAmount) {
+      cachedDossier.property.purchasePrice = app.propertyAmount;
+    }
+    if (cachedDossier.loan.requestedAmount && cachedDossier.property.purchasePrice > 0) {
+      cachedDossier.loan.propertyValue = cachedDossier.property.purchasePrice;
+      cachedDossier.loan.ltvPercentage = Math.round((cachedDossier.loan.requestedAmount / cachedDossier.property.purchasePrice) * 100);
+    }
+    if ((!cachedDossier.loan.targetBank || cachedDossier.loan.targetBank === "Euroansa Partner") && app.bankName) {
+      cachedDossier.loan.targetBank = app.bankName;
+    }
+
+    // Se ha contatti verificati e importi validi (> 0), possiamo restituirlo subito
+    const hasValidContacts = !!cachedDossier.applicant.phone && !!cachedDossier.applicant.email;
+    const hasValidAmounts = (cachedDossier.loan.requestedAmount > 0) && (cachedDossier.property.purchasePrice > 0);
+    if (hasValidContacts && hasValidAmounts) {
+      return { ok: true, dossier: cachedDossier };
+    }
+    // Altrimenti procedi con l'aggregazione a contesto pieno (Full Context) di tutti i documenti
   }
 
   // 3. Broker assegnato
@@ -413,8 +507,24 @@ export async function buildPracticeMasterDossier(
   if (app.bankName) textSnippets.push(`Banca deliberante: ${app.bankName}`);
   if (app.operationType) textSnippets.push(`Finalità: ${app.operationType}`);
   if (app.employmentType) textSnippets.push(`Inquadramento: ${app.employmentType}`);
-  if (app.relazioneDraftText) textSnippets.push(`Testo Relazione Broker:\n${app.relazioneDraftText}`);
+  if (app.relazioneDraftText) textSnippets.push(`Testo Relazione Broker (Bozza):\n${app.relazioneDraftText}`);
   if (app.economicNotes) textSnippets.push(`Note Economiche/Broker: ${app.economicNotes}`);
+  if (app.preventivoData) {
+    textSnippets.push(`Dati Preventivo: ${JSON.stringify(app.preventivoData)}`);
+  }
+
+  // Se è presente il file caricato della relazione broker in R2, scarica ed estrai il testo grezzo
+  if (app.relazioneStorageKey) {
+    try {
+      const { buffer: relBuf } = await downloadBlob(app.relazioneStorageKey);
+      const relPdfText = extractRawTextFromPdfBuffer(relBuf, 4000);
+      if (relPdfText) {
+        textSnippets.push(`Testo Integrale Relazione Broker (PDF):\n${relPdfText}`);
+      }
+    } catch (e) {
+      console.warn("Could not download relazioneStorageKey:", e);
+    }
+  }
 
   // Analisi documenti categorizzati
   textSnippets.push(`\n=== DOCUMENTI ALLEGATI ALLA PRATICA ===`);
@@ -679,9 +789,39 @@ Restituisci ESCLUSIVAMENTE un oggetto JSON valido conforme allo schema.`;
     };
   }
 
+  // Regex Fallback deterministico da tutti i testi raccolti (per cellulare, email, importi)
+  const allContextCombined = `${compactContext} ${app.relazioneDraftText || ""} ${app.economicNotes || ""}`;
+  
+  // 1. Fallback cellulare italiano (prefisso 3xx)
+  const phoneRegex = /(?:cellulare|telefono|tel|mobile|recapito)?[:\s]*((?:\+39\s*)?3\d{2}[-.\s]?\d{6,7})\b/i;
+  const phoneMatch = allContextCombined.match(phoneRegex);
+  const regexFoundPhone = phoneMatch ? phoneMatch[1].replace(/\s+/g, "").trim() : "";
+
+  // 2. Fallback email reale (non prontopratica)
+  const emailRegex = /([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g;
+  const emailMatches = allContextCombined.match(emailRegex) || [];
+  const regexFoundEmail = emailMatches.find((e) => !e.toLowerCase().includes("prontopratica.local")) || "";
+
+  // 3. Fallback importo mutuo e prezzo da testo relazione / note
+  let regexLoanAmount = 0;
+  let regexPropertyAmount = 0;
+  const loanMatch = allContextCombined.match(/(?:mutuo|importo(?:\s+richiesto|\s+mutuo)?)[^\d€]{0,25}€?\s*([0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{2})?|[0-9]{4,7})/i);
+  if (loanMatch) {
+    const rawVal = loanMatch[1].replace(/\./g, "").replace(",", ".");
+    const parsedVal = parseFloat(rawVal);
+    if (!isNaN(parsedVal) && parsedVal > 10000) regexLoanAmount = parsedVal;
+  }
+
+  const propMatch = allContextCombined.match(/(?:prezzo(?:\s+acquisto|\s+immobile)?|valore(?:\s+immobile)?|compravendita)[^\d€]{0,25}€?\s*([0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{2})?|[0-9]{4,7})/i);
+  if (propMatch) {
+    const rawVal = propMatch[1].replace(/\./g, "").replace(",", ".");
+    const parsedVal = parseFloat(rawVal);
+    if (!isNaN(parsedVal) && parsedVal > 10000) regexPropertyAmount = parsedVal;
+  }
+
   // 8. Costruzione finale del PracticeMasterDossier (NESSUN DATO FAKE/MOCK)
-  const reqAmount = facts?.loan.amount || app.loanAmount || 0;
-  const propVal = facts?.property.price || facts?.loan.propertyValue || app.propertyAmount || 0;
+  const reqAmount = facts?.loan.amount || app.loanAmount || app.preventivoData?.loanAmount || regexLoanAmount || 0;
+  const propVal = facts?.property.price || facts?.loan.propertyValue || app.propertyAmount || app.preventivoData?.propertyAmount || regexPropertyAmount || 0;
   const ltvCalculated =
     propVal > 0
       ? Math.round((reqAmount / propVal) * 100)
@@ -694,9 +834,9 @@ Restituisci ESCLUSIVAMENTE un oggetto JSON valido conforme allo schema.`;
       ? facts.applicant.email.trim()
       : app.clientEmail && !app.clientEmail.toLowerCase().includes("prontopratica.local")
         ? app.clientEmail.trim()
-        : "";
+        : regexFoundEmail;
 
-  const realApplicantPhone = facts?.applicant.phone?.trim() || app.phone?.trim() || "";
+  const realApplicantPhone = facts?.applicant.phone?.trim() || app.phone?.trim() || regexFoundPhone || "";
 
   const resStreet = facts?.applicant.residenceAddress?.trim() || "";
   const resCity = facts?.applicant.residenceCity?.trim() || "";

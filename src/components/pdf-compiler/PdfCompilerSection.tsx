@@ -168,6 +168,22 @@ export function PdfCompilerSection({
     );
   }, [clients, clientSearch]);
 
+  // Drag & drop sul viewer di destra
+  const [isDraggingOverViewer, setIsDraggingOverViewer] = useState(false);
+
+  const processSelectedPdf = (file: File | Blob, name: string) => {
+    setSelectedPdfBlob(file);
+    setPdfFileName(name);
+    setCompiledPdfUrl(null);
+    setCompiledFields({});
+    setCompileMethod(null);
+    setCompileCount(0);
+
+    const blobUrl = URL.createObjectURL(file);
+    setPdfPreviewUrl(blobUrl);
+    toast.success(`Modulo PDF caricato: ${name}`);
+  };
+
   // Upload file PDF dall'utente (memorizza il File direttamente senza overhead base64)
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -176,17 +192,33 @@ export function PdfCompilerSection({
       toast.error("Seleziona un file PDF valido");
       return;
     }
+    processSelectedPdf(file, file.name);
+  };
 
-    setSelectedPdfBlob(file);
-    setPdfFileName(file.name);
-    setCompiledPdfUrl(null);
-    setCompiledFields({});
-    setCompileMethod(null);
-    setCompileCount(0);
+  const handleViewerDrop = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDraggingOverViewer(false);
 
-    const blobUrl = URL.createObjectURL(file);
-    setPdfPreviewUrl(blobUrl);
-    toast.success(`Caricato modulo: ${file.name}`);
+    const file = e.dataTransfer.files?.[0];
+    if (!file) return;
+    if (!file.name.toLowerCase().endsWith(".pdf") && file.type !== "application/pdf") {
+      toast.error("Trascina un file PDF valido (AcroForm o modulo compilabile)");
+      return;
+    }
+    processSelectedPdf(file, file.name);
+  };
+
+  const handleViewerDragOver = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    if (!isDraggingOverViewer) setIsDraggingOverViewer(true);
+  };
+
+  const handleViewerDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
+    e.preventDefault();
+    e.stopPropagation();
+    setIsDraggingOverViewer(false);
   };
 
   // Creazione di un PDF di esempio al volo se l'utente sceglie un preset
@@ -524,12 +556,18 @@ export function PdfCompilerSection({
                   <div className="grid grid-cols-2 gap-2 text-slate-600 text-[11px]">
                     <div>
                       <span className="text-[10px] text-slate-400 block">Cellulare:</span>
-                      <p className="font-mono font-bold text-slate-800">{dossier.applicant.phone || "Non presente"}</p>
+                      <p className="font-mono font-bold text-slate-800">
+                        {dossier.applicant.phone || (selectedClient?.phone && selectedClient.phone.trim() ? selectedClient.phone : "Non presente")}
+                      </p>
                     </div>
                     <div>
                       <span className="text-[10px] text-slate-400 block">Email reale:</span>
-                      <p className="font-medium text-slate-800 truncate" title={dossier.applicant.email}>
-                        {dossier.applicant.email || "Non presente"}
+                      <p className="font-medium text-slate-800 truncate" title={dossier.applicant.email || selectedClient?.clientEmail}>
+                        {dossier.applicant.email && !dossier.applicant.email.toLowerCase().includes("prontopratica.local")
+                          ? dossier.applicant.email
+                          : selectedClient?.clientEmail && !selectedClient.clientEmail.toLowerCase().includes("prontopratica.local")
+                            ? selectedClient.clientEmail
+                            : "Non presente"}
                       </p>
                     </div>
                   </div>
@@ -544,23 +582,26 @@ export function PdfCompilerSection({
                   <div className="grid grid-cols-2 gap-2 text-slate-600">
                     <div>
                       <span className="text-[10px] text-slate-400 block">CF / Nascita:</span>
-                      <p className="font-mono font-bold text-slate-800">{dossier.applicant.fiscalCode}</p>
+                      <p className="font-mono font-bold text-slate-800">{dossier.applicant.fiscalCode || selectedClient?.clientFiscalCode || "-"}</p>
                       <p className="text-[10px] text-slate-500">
-                        {dossier.applicant.birthDate} ({dossier.applicant.birthPlace})
+                        {dossier.applicant.birthDate} {dossier.applicant.birthPlace ? `(${dossier.applicant.birthPlace})` : ""}
                       </p>
                     </div>
                     <div>
                       <span className="text-[10px] text-slate-400 block">Documento Identità:</span>
                       <p className="font-medium text-slate-800">
-                        {dossier.applicant.identityDocument.type} {dossier.applicant.identityDocument.number}
+                        {dossier.applicant.identityDocument.number
+                          ? `${dossier.applicant.identityDocument.type} ${dossier.applicant.identityDocument.number}`
+                          : "Non allegato"}
                       </p>
                       <p className="text-[10px] text-slate-500">
-                        Ril: {dossier.applicant.identityDocument.issuedBy} · Scad: {dossier.applicant.identityDocument.expiryDate}
+                        {dossier.applicant.identityDocument.issuedBy ? `Ril: ${dossier.applicant.identityDocument.issuedBy}` : ""}
+                        {dossier.applicant.identityDocument.expiryDate ? ` · Scad: ${dossier.applicant.identityDocument.expiryDate}` : ""}
                       </p>
                     </div>
                     <div className="col-span-2">
                       <span className="text-[10px] text-slate-400 block">Residenza Anagrafica:</span>
-                      <p className="font-medium text-slate-800">{dossier.applicant.residence.fullAddress}</p>
+                      <p className="font-medium text-slate-800">{dossier.applicant.residence.fullAddress || "Da documento/dichiarazione"}</p>
                     </div>
                   </div>
                 </div>
@@ -575,17 +616,25 @@ export function PdfCompilerSection({
                     <div className="col-span-2">
                       <span className="text-[10px] text-slate-400 block">Indirizzo Acquisto:</span>
                       <p className="font-medium text-slate-800">
-                        {dossier.property.address} {dossier.property.civicNumber}, {dossier.property.city} ({dossier.property.province})
+                        {dossier.property.address
+                          ? `${dossier.property.address} ${dossier.property.civicNumber}, ${dossier.property.city} (${dossier.property.province})`.trim()
+                          : "In attesa proposta/rogito"}
                       </p>
                     </div>
                     <div>
                       <span className="text-[10px] text-slate-400 block">Prezzo / Valore Immobile:</span>
-                      <p className="font-bold text-slate-900">€ {dossier.property.purchasePrice.toLocaleString("it-IT")}</p>
+                      <p className="font-bold text-slate-900">
+                        {dossier.property.purchasePrice > 0
+                          ? `€ ${dossier.property.purchasePrice.toLocaleString("it-IT")}`
+                          : "In valutazione"}
+                      </p>
                     </div>
                     <div>
                       <span className="text-[10px] text-slate-400 block">Catasto:</span>
                       <p className="text-[10px] text-slate-700">
-                        Fg. {dossier.property.cadastralData.foglio || "-"} · Part. {dossier.property.cadastralData.particella || "-"} · Sub. {dossier.property.cadastralData.subalterno || "-"} ({dossier.property.cadastralData.category})
+                        {dossier.property.cadastralData.foglio
+                          ? `Fg. ${dossier.property.cadastralData.foglio} · Part. ${dossier.property.cadastralData.particella || "-"} · Sub. ${dossier.property.cadastralData.subalterno || "-"} (${dossier.property.cadastralData.category})`
+                          : "Visura in corso"}
                       </p>
                     </div>
                   </div>
@@ -601,14 +650,20 @@ export function PdfCompilerSection({
                     <div>
                       <span className="text-[10px] text-slate-400 block">Importo Mutuo / LTV:</span>
                       <p className="font-bold text-emerald-800">
-                        € {dossier.loan.requestedAmount.toLocaleString("it-IT")} ({dossier.loan.ltvPercentage}%)
+                        {dossier.loan.requestedAmount > 0
+                          ? `€ ${dossier.loan.requestedAmount.toLocaleString("it-IT")}${dossier.loan.ltvPercentage > 0 ? ` (${dossier.loan.ltvPercentage}%)` : ""}`
+                          : "Richiesta da definire"}
                       </p>
                       <p className="text-[10px] text-slate-500">Banca: {dossier.loan.targetBank}</p>
                     </div>
                     <div>
                       <span className="text-[10px] text-slate-400 block">Netto Mensile / Rata Max:</span>
-                      <p className="font-medium text-slate-800">€ {(dossier.loan.netMonthlyIncome ?? 0).toFixed(2)}/m</p>
-                      <p className="font-bold text-primary-700">Rata: € {(dossier.loan.maxInstallment ?? 0).toFixed(2)}</p>
+                      <p className="font-medium text-slate-800">
+                        {dossier.loan.netMonthlyIncome ? `€ ${dossier.loan.netMonthlyIncome.toFixed(2)}/m` : "Calcolo buste"}
+                      </p>
+                      <p className="font-bold text-primary-700">
+                        {dossier.loan.maxInstallment ? `Rata: € ${dossier.loan.maxInstallment.toFixed(2)}` : "-"}
+                      </p>
                     </div>
                     <div className="col-span-2 border-t border-slate-100 pt-1 text-[10px] text-slate-500 flex justify-between">
                       <span>Firma: {dossier.operation.signLocation} - {dossier.operation.signDate}</span>
@@ -779,8 +834,28 @@ export function PdfCompilerSection({
             )}
           </div>
 
-          {/* Viewer PDF */}
-          <div className="relative min-h-[650px] w-full rounded-2xl border border-slate-200 bg-slate-900 shadow-sm overflow-hidden flex items-center justify-center">
+          {/* Viewer PDF con Drag & Drop Universale */}
+          <div
+            onDragOver={handleViewerDragOver}
+            onDragLeave={handleViewerDragLeave}
+            onDrop={handleViewerDrop}
+            className={cn(
+              "relative min-h-[650px] w-full rounded-2xl border bg-slate-900 shadow-sm overflow-hidden flex items-center justify-center transition-all duration-200",
+              isDraggingOverViewer
+                ? "border-2 border-dashed border-primary-400 bg-primary-950/40 ring-4 ring-primary-500/20"
+                : "border-slate-200",
+            )}
+          >
+            {isDraggingOverViewer && (
+              <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-slate-900/80 backdrop-blur-xs text-white p-6 pointer-events-none">
+                <Upload className="h-16 w-16 text-primary-400 animate-bounce mb-3" />
+                <p className="text-base font-bold text-white">Rilascia qui qualsiasi PDF</p>
+                <p className="text-xs text-slate-300 mt-1 text-center max-w-sm">
+                  Verranno analizzati i campi AcroForm o coordinate 72pt per la compilazione automatica con il Dossier Master
+                </p>
+              </div>
+            )}
+
             {currentIframeSrc ? (
               <iframe
                 key={currentIframeSrc}
@@ -789,12 +864,21 @@ export function PdfCompilerSection({
                 className="h-[750px] w-full bg-white"
               />
             ) : (
-              <div className="flex flex-col items-center justify-center p-8 text-center text-slate-400">
-                <FileText className="h-16 w-16 mb-3 text-slate-600" />
-                <p className="text-sm font-semibold text-slate-300">Nessun file PDF caricato</p>
-                <p className="text-xs text-slate-500 max-w-sm mt-1">
-                  Seleziona un template rapido a sinistra (es. IDD Euroansa o CONSAP Prima Casa) o carica un file PDF dal tuo computer per visualizzarlo e autocompilarlo.
+              <div
+                onClick={() => fileInputRef.current?.click()}
+                className="flex flex-col items-center justify-center p-8 text-center text-slate-400 cursor-pointer group"
+              >
+                <div className="h-16 w-16 rounded-2xl bg-slate-800 flex items-center justify-center mb-4 group-hover:bg-slate-700 transition">
+                  <FileText className="h-8 w-8 text-slate-400 group-hover:text-primary-400 transition" />
+                </div>
+                <p className="text-sm font-semibold text-slate-200">Trascina qui qualsiasi modulo PDF</p>
+                <p className="text-xs text-slate-400 max-w-sm mt-1.5 leading-relaxed">
+                  Trascina qualsiasi documento arbitrario in quest&apos;area (o clicca per sfogliare). Il motore estrarrà tutti i campi AcroForm o cartacei e li compilerà istantaneamente dal Dossier Master.
                 </p>
+                <div className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-[11px] font-medium text-slate-300 group-hover:border-slate-600 transition">
+                  <Upload className="h-3.5 w-3.5 text-primary-400" />
+                  Sfoglia PDF dal computer
+                </div>
               </div>
             )}
           </div>
