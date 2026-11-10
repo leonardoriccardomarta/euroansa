@@ -142,20 +142,9 @@ async function runEmailCronWork(force: boolean) {
     for (const email of emails) {
       if (!withinBudget()) break;
 
-      await mergeDuplicateOpenApplicationsByEmail(email.fromEmail);
-
-      if (email.attachments.length === 0) {
-        const staff = await isStaffMailboxEmail(email.fromEmail);
-        let appId: string | null = null;
-        if (!staff) {
-          const app = await ensureWaitingApplication({
-            email: email.fromEmail,
-            clientNameHint: email.fromEmail.split("@")[0],
-            isTest: false,
-            brokerId: owner.id,
-          });
-          appId = app.id;
-        }
+      // Se non ci sono allegati diretti o non ci sono file PDF/immagini supportati
+      if (!email.attachments || email.attachments.length === 0) {
+        // Skip totale: non chiamare Gemini, non fare query al DB, non toccare cartelle o pratiche esistenti
         try {
           await markMessageProcessed(email.messageId, googleAuth);
         } catch (labelError) {
@@ -169,12 +158,13 @@ async function runEmailCronWork(force: boolean) {
           messageId: email.messageId,
           noAttachments: true,
           stored: 0,
-          applicationIds: appId ? [appId] : [],
+          applicationIds: [],
           errors: [] as string[],
-          skippedStaffNoAttachments: staff || undefined,
         });
         continue;
       }
+
+      await mergeDuplicateOpenApplicationsByEmail(email.fromEmail);
 
       const done = await alreadyProcessedFileNames(
         email.fromEmail,

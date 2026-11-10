@@ -7,6 +7,8 @@ type Db = NeonHttpDatabase<typeof schema>;
 
 const globalForDb = globalThis as unknown as { __euroansaDb?: Db };
 
+let isSchemaInitialized = false;
+
 function createDb(): Db {
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) {
@@ -15,10 +17,14 @@ function createDb(): Db {
     );
   }
   const sql = neon(databaseUrl);
-  // Auto-heal schema in background on first db access to ensure all columns exist
-  ensureSchema().catch((err) => {
-    console.warn("[createDb] auto ensureSchema background notice:", err);
-  });
+  // Auto-heal schema in background una sola volta per ciclo di vita dell'istanza
+  if (!isSchemaInitialized) {
+    isSchemaInitialized = true;
+    ensureSchema().catch((err) => {
+      isSchemaInitialized = false; // Permette di riprovare solo in caso di errore reale
+      console.warn("[createDb] auto ensure-schema notice:", err?.message || err);
+    });
+  }
   return drizzle(sql, { schema });
 }
 
