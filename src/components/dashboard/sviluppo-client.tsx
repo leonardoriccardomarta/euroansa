@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { deleteAgencyDevAction, upsertAgencyDevAction } from "@/actions/crm";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -27,9 +27,16 @@ type Row = {
   notes: string | null;
 };
 
-export function SviluppoClient({ rows }: { rows: Row[] }) {
+export function SviluppoClient({ rows: initialRows }: { rows: Row[] }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const [items, setItems] = useState<Row[]>(initialRows || []);
+
+  const [prevInitialRows, setPrevInitialRows] = useState(initialRows);
+  if (initialRows !== prevInitialRows) {
+    setPrevInitialRows(initialRows);
+    setItems(initialRows || []);
+  }
 
   return (
     <div className="space-y-6">
@@ -37,7 +44,8 @@ export function SviluppoClient({ rows }: { rows: Row[] }) {
         className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-4"
         onSubmit={(e) => {
           e.preventDefault();
-          const fd = new FormData(e.currentTarget);
+          const form = e.currentTarget;
+          const fd = new FormData(form);
           startTransition(async () => {
             const res = await upsertAgencyDevAction(fd);
             if (res && "error" in res && res.error) {
@@ -45,7 +53,11 @@ export function SviluppoClient({ rows }: { rows: Row[] }) {
               return;
             }
             toast.success("Agenzia salvata");
-            e.currentTarget.reset();
+            form.reset();
+            if (res && "item" in res && res.item) {
+              const newItem = res.item as Row;
+              setItems((prev) => [newItem, ...prev.filter((x) => x.id !== newItem.id)]);
+            }
             router.refresh();
           });
         }}
@@ -132,35 +144,36 @@ export function SviluppoClient({ rows }: { rows: Row[] }) {
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 ? (
+            {items.length === 0 ? (
               <tr>
                 <td colSpan={5} className="px-3 py-8 text-center text-slate-500">
                   Nessuna agenzia in sviluppo.
                 </td>
               </tr>
             ) : (
-              rows.map((r) => (
+              items.map((r) => (
                 <tr key={r.id} className="border-b border-slate-50">
                   <td className="px-3 py-2">
-                    <p className="font-medium">{r.name}</p>
+                    <p className="font-medium">{r.name || "-"}</p>
                     <p className="text-xs text-slate-500">
-                      {[r.typology, r.ownerName].filter(Boolean).join(" · ")}
+                      {[r.typology, r.ownerName].filter(Boolean).join(" · ") || "-"}
                     </p>
                   </td>
-                  <td className="px-3 py-2">{r.phase}</td>
+                  <td className="px-3 py-2">{r.phase || "-"}</td>
                   <td className="px-3 py-2 text-slate-600">
-                    {r.week1}/{r.week2}/{r.week3}/{r.week4}
+                    {r.week1 ?? 0}/{r.week2 ?? 0}/{r.week3 ?? 0}/{r.week4 ?? 0}
                   </td>
                   <td className="px-3 py-2 text-slate-600">
-                    {r.visitCount} / {r.appointmentCount}
+                    {r.visitCount ?? 0} / {r.appointmentCount ?? 0}
                   </td>
                   <td className="px-3 py-2 text-right">
                     <button
                       type="button"
-                      className="text-xs font-medium text-red-600"
+                      className="text-xs font-medium text-red-600 hover:underline"
                       disabled={pending}
                       onClick={() => {
                         startTransition(async () => {
+                          setItems((prev) => prev.filter((x) => x.id !== r.id));
                           await deleteAgencyDevAction(r.id);
                           router.refresh();
                         });

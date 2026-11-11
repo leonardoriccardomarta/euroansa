@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { deleteLeadAction, upsertLeadAction } from "@/actions/crm";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,13 +20,26 @@ type LeadRow = {
   activityMonth: Date | string;
 };
 
-function monthValue(d: Date | string): string {
-  const x = typeof d === "string" ? new Date(d) : d;
-  return `${x.getUTCFullYear()}-${String(x.getUTCMonth() + 1).padStart(2, "0")}`;
+function monthValue(d: Date | string | null | undefined): string {
+  if (!d) {
+    const now = new Date();
+    return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+  }
+  try {
+    const x = typeof d === "string" ? new Date(d) : d;
+    if (isNaN(x.getTime())) {
+      const now = new Date();
+      return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+    }
+    return `${x.getUTCFullYear()}-${String(x.getUTCMonth() + 1).padStart(2, "0")}`;
+  } catch {
+    const now = new Date();
+    return `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+  }
 }
 
 export function LeadsClient({
-  rows,
+  rows: initialRows,
   provenanceOptions,
 }: {
   rows: LeadRow[];
@@ -34,6 +47,13 @@ export function LeadsClient({
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const [items, setItems] = useState<LeadRow[]>(initialRows || []);
+
+  const [prevInitialRows, setPrevInitialRows] = useState(initialRows);
+  if (initialRows !== prevInitialRows) {
+    setPrevInitialRows(initialRows);
+    setItems(initialRows || []);
+  }
 
   return (
     <div className="space-y-6">
@@ -41,7 +61,8 @@ export function LeadsClient({
         className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-3"
         onSubmit={(e) => {
           e.preventDefault();
-          const fd = new FormData(e.currentTarget);
+          const form = e.currentTarget;
+          const fd = new FormData(form);
           startTransition(async () => {
             const res = await upsertLeadAction(fd);
             if (res && "error" in res && res.error) {
@@ -49,7 +70,11 @@ export function LeadsClient({
               return;
             }
             toast.success("Lead salvato");
-            e.currentTarget.reset();
+            form.reset();
+            if (res && "item" in res && res.item) {
+              const newItem = res.item as LeadRow;
+              setItems((prev) => [newItem, ...prev.filter((x) => x.id !== newItem.id)]);
+            }
             router.refresh();
           });
         }}
@@ -133,32 +158,33 @@ export function LeadsClient({
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 ? (
+            {items.length === 0 ? (
               <tr>
                 <td colSpan={6} className="px-3 py-8 text-center text-slate-500">
                   Nessun lead. Aggiungine uno sopra.
                 </td>
               </tr>
             ) : (
-              rows.map((r) => (
+              items.map((r) => (
                 <tr key={r.id} className="border-b border-slate-50">
-                  <td className="px-3 py-2 font-medium">{r.clientName}</td>
-                  <td className="px-3 py-2">{r.phone ?? "n.d."}</td>
-                  <td className="px-3 py-2">{r.provenance ?? "n.d."}</td>
+                  <td className="px-3 py-2 font-medium">{r.clientName || "-"}</td>
+                  <td className="px-3 py-2">{r.phone || "-"}</td>
+                  <td className="px-3 py-2">{r.provenance || "-"}</td>
                   <td className="px-3 py-2">
                     {LEAD_OUTCOMES.find((o) => o.key === r.outcome)?.label ??
-                      "n.d."}
+                      "-"}
                   </td>
                   <td className="max-w-[200px] truncate px-3 py-2 text-slate-600">
-                    {r.notes ?? "n.d."}
+                    {r.notes || "-"}
                   </td>
                   <td className="px-3 py-2 text-right">
                     <button
                       type="button"
-                      className="text-xs font-medium text-red-600"
+                      className="text-xs font-medium text-red-600 hover:underline"
                       disabled={pending}
                       onClick={() => {
                         startTransition(async () => {
+                          setItems((prev) => prev.filter((x) => x.id !== r.id));
                           await deleteLeadAction(r.id);
                           router.refresh();
                         });

@@ -38,13 +38,30 @@ type Row = {
   applicationId: string | null;
 };
 
-function dateInput(d: Date | string): string {
-  const x = typeof d === "string" ? new Date(d) : d;
-  return x.toISOString().slice(0, 10);
+function formatAppointmentDate(d: Date | string | null | undefined): string {
+  if (!d) return "-";
+  try {
+    const x = typeof d === "string" ? new Date(d) : d;
+    if (isNaN(x.getTime())) return "-";
+    return x.toLocaleDateString("it-IT");
+  } catch {
+    return "-";
+  }
+}
+
+function dateInput(d: Date | string | null | undefined): string {
+  if (!d) return new Date().toISOString().slice(0, 10);
+  try {
+    const x = typeof d === "string" ? new Date(d) : d;
+    if (isNaN(x.getTime())) return new Date().toISOString().slice(0, 10);
+    return x.toISOString().slice(0, 10);
+  } catch {
+    return new Date().toISOString().slice(0, 10);
+  }
 }
 
 export function AppointmentsClient({
-  rows,
+  rows: initialRows,
   provenanceOptions,
 }: {
   rows: Row[];
@@ -52,6 +69,14 @@ export function AppointmentsClient({
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
+  const [items, setItems] = useState<Row[]>(initialRows || []);
+
+  // Sincronizza se le rows cambiano dal server (es. router.refresh)
+  const [prevInitialRows, setPrevInitialRows] = useState(initialRows);
+  if (initialRows !== prevInitialRows) {
+    setPrevInitialRows(initialRows);
+    setItems(initialRows || []);
+  }
 
   const [createPracticeRow, setCreatePracticeRow] = useState<Row | null>(null);
   const [isCouple, setIsCouple] = useState(false);
@@ -62,7 +87,7 @@ export function AppointmentsClient({
 
   const openCreateModal = (r: Row) => {
     setCreatePracticeRow(r);
-    setClientName(r.clientName);
+    setClientName(r.clientName || "");
     setClientFiscalCode("");
     setIsCouple(false);
     setCoApplicantName("");
@@ -75,7 +100,8 @@ export function AppointmentsClient({
         className="grid gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:grid-cols-2 lg:grid-cols-3"
         onSubmit={(e) => {
           e.preventDefault();
-          const fd = new FormData(e.currentTarget);
+          const form = e.currentTarget;
+          const fd = new FormData(form);
           startTransition(async () => {
             const res = await upsertAppointmentAction(fd);
             if (res && "error" in res && res.error) {
@@ -83,7 +109,11 @@ export function AppointmentsClient({
               return;
             }
             toast.success("Appuntamento salvato");
-            e.currentTarget.reset();
+            form.reset();
+            if (res && "item" in res && res.item) {
+              const newItem = res.item as Row;
+              setItems((prev) => [newItem, ...prev.filter((x) => x.id !== newItem.id)]);
+            }
             router.refresh();
           });
         }}
@@ -178,36 +208,36 @@ export function AppointmentsClient({
             </tr>
           </thead>
           <tbody>
-            {rows.length === 0 ? (
+            {items.length === 0 ? (
               <tr>
                 <td colSpan={7} className="px-3 py-8 text-center text-slate-500">
                   Nessun appuntamento.
                 </td>
               </tr>
             ) : (
-              rows.map((r) => (
+              items.map((r) => (
                 <tr key={r.id} className="border-b border-slate-50">
                   <td className="px-3 py-2 font-medium">
-                    {r.clientName}
-                    <div className="text-xs text-slate-500">{r.phone}</div>
+                    {r.clientName || "-"}
+                    <div className="text-xs text-slate-500">{r.phone || "-"}</div>
                     {r.email ? (
                       <div className="text-xs text-slate-400">{r.email}</div>
                     ) : null}
                   </td>
                   <td className="px-3 py-2">
-                    {new Date(r.appointmentAt).toLocaleDateString("it-IT")}
+                    {formatAppointmentDate(r.appointmentAt)}
                   </td>
-                  <td className="px-3 py-2">{r.provenance ?? "n.d."}</td>
-                  <td className="px-3 py-2">{r.operationType ?? "n.d."}</td>
+                  <td className="px-3 py-2">{r.provenance || "-"}</td>
+                  <td className="px-3 py-2">{r.operationType || "-"}</td>
                   <td className="max-w-[180px] truncate px-3 py-2 text-slate-600">
-                    {r.notes ?? "n.d."}
+                    {r.notes || "-"}
                   </td>
                   <td className="px-3 py-2">{r.hasMandate ? "Sì" : "No"}</td>
                   <td className="space-x-2 px-3 py-2 text-right whitespace-nowrap">
                     {r.applicationId ? (
                       <Link
                         href={`/dashboard/applications/${r.applicationId}`}
-                        className="text-xs font-semibold text-primary-700"
+                        className="text-xs font-semibold text-primary-700 hover:underline"
                       >
                         Pratica
                       </Link>
@@ -227,6 +257,7 @@ export function AppointmentsClient({
                       disabled={pending}
                       onClick={() => {
                         startTransition(async () => {
+                          setItems((prev) => prev.filter((x) => x.id !== r.id));
                           await deleteAppointmentAction(r.id);
                           router.refresh();
                         });

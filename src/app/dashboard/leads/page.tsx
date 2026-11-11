@@ -13,7 +13,7 @@ export default async function LeadsPage() {
   if (!session) redirect("/login");
   if (session.role === "ADMIN") redirect("/dashboard");
 
-  const [rows, settings] = await Promise.all([
+  const [rawRows, settings] = await Promise.all([
     db
       .select()
       .from(leads)
@@ -25,6 +25,11 @@ export default async function LeadsPage() {
       .where(eq(systemSettings.id, "global"))
       .limit(1),
   ]);
+
+  const rows = rawRows.map((r) => ({
+    ...r,
+    activityMonth: r.activityMonth instanceof Date ? r.activityMonth.toISOString() : String(r.activityMonth),
+  }));
 
   const provenance =
     settings[0]?.provenanceOptions?.length

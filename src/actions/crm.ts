@@ -70,13 +70,18 @@ export async function upsertLeadAction(formData: FormData) {
     if (!(await assertOwnBroker(session, row.brokerId))) {
       return { error: "Forbidden" };
     }
-    await db.update(leads).set(values).where(eq(leads.id, id));
+    const [updated] = await db
+      .update(leads)
+      .set(values)
+      .where(eq(leads.id, id))
+      .returning();
+    revalidatePath("/dashboard/leads");
+    return { ok: true as const, item: updated };
   } else {
-    await db.insert(leads).values(values);
+    const [inserted] = await db.insert(leads).values(values).returning();
+    revalidatePath("/dashboard/leads");
+    return { ok: true as const, item: inserted };
   }
-
-  revalidatePath("/dashboard/leads");
-  return { ok: true };
 }
 
 export async function deleteLeadAction(id: string) {
@@ -131,14 +136,20 @@ export async function upsertAppointmentAction(formData: FormData) {
     if (!(await assertOwnBroker(session, row.brokerId))) {
       return { error: "Forbidden" };
     }
-    await db.update(appointments).set(values).where(eq(appointments.id, id));
+    const [updated] = await db
+      .update(appointments)
+      .set(values)
+      .where(eq(appointments.id, id))
+      .returning();
+    revalidatePath("/dashboard/appointments");
+    revalidatePath("/dashboard/leads");
+    return { ok: true as const, item: updated };
   } else {
-    await db.insert(appointments).values(values);
+    const [inserted] = await db.insert(appointments).values(values).returning();
+    revalidatePath("/dashboard/appointments");
+    revalidatePath("/dashboard/leads");
+    return { ok: true as const, item: inserted };
   }
-
-  revalidatePath("/dashboard/appointments");
-  revalidatePath("/dashboard/leads");
-  return { ok: true };
 }
 
 export async function deleteAppointmentAction(id: string) {
@@ -267,16 +278,18 @@ export async function upsertAgencyDevAction(formData: FormData) {
     if (!(await assertOwnBroker(session, row.brokerId))) {
       return { error: "Forbidden" };
     }
-    await db
+    const [updated] = await db
       .update(agencyDevelopment)
       .set(values)
-      .where(eq(agencyDevelopment.id, id));
+      .where(eq(agencyDevelopment.id, id))
+      .returning();
+    revalidatePath("/dashboard/sviluppo");
+    return { ok: true as const, item: updated };
   } else {
-    await db.insert(agencyDevelopment).values(values);
+    const [inserted] = await db.insert(agencyDevelopment).values(values).returning();
+    revalidatePath("/dashboard/sviluppo");
+    return { ok: true as const, item: inserted };
   }
-
-  revalidatePath("/dashboard/sviluppo");
-  return { ok: true };
 }
 
 export async function deleteAgencyDevAction(id: string) {

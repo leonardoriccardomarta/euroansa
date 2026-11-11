@@ -13,7 +13,7 @@ export default async function AppointmentsPage() {
   if (!session) redirect("/login");
   if (session.role === "ADMIN") redirect("/dashboard");
 
-  const [rows, settings] = await Promise.all([
+  const [rawRows, settings] = await Promise.all([
     db
       .select()
       .from(appointments)
@@ -25,6 +25,11 @@ export default async function AppointmentsPage() {
       .where(eq(systemSettings.id, "global"))
       .limit(1),
   ]);
+
+  const rows = rawRows.map((r) => ({
+    ...r,
+    appointmentAt: r.appointmentAt instanceof Date ? r.appointmentAt.toISOString() : String(r.appointmentAt),
+  }));
 
   const provenance =
     settings[0]?.provenanceOptions?.length
