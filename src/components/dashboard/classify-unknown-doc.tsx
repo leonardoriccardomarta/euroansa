@@ -4,19 +4,29 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { classifyUnknownDocumentAction } from "@/actions/files";
 import type { DocumentType } from "@/db/schema";
-import { DOCUMENT_TYPE_LABELS } from "@/lib/config/documents";
+import {
+  BANCA_DOCUMENT_LABELS,
+  BANCA_DOCUMENT_OPTIONS,
+  DOCUMENT_TYPE_LABELS,
+  EUROANSA_DOCUMENT_LABELS,
+  EUROANSA_DOCUMENT_OPTIONS,
+  isBancaFolder,
+  isEuroansaFolder,
+} from "@/lib/config/documents";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 
 export function ClassifyUnknownDoc({
   documentId,
   options,
+  currentFolder,
   currentType,
   onClassified,
 }: {
   documentId: string;
   /** Tipi checklist tra cui scegliere */
   options: DocumentType[];
+  currentFolder?: string;
   /** Se già tipizzato → bottone "Cambia tipo" */
   currentType?: DocumentType | null;
   onClassified?: (
@@ -30,7 +40,10 @@ export function ClassifyUnknownDoc({
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
 
-  if (!options.length) return null;
+  const isBanca = isBancaFolder(currentFolder);
+  const isEuro = isEuroansaFolder(currentFolder);
+
+  if (!options.length && !isBanca && !isEuro) return null;
 
   const isUnknown = !currentType || currentType === "SCONOSCIUTO";
   const label = isUnknown ? "Classifica…" : "Cambia tipo…";
@@ -63,18 +76,42 @@ export function ClassifyUnknownDoc({
             className="h-8 max-w-[220px] rounded-md border border-slate-200 bg-white px-2 text-xs"
             disabled={pending}
           >
-            <option value="">Tipo checklist…</option>
-            {options.map((t) => (
-              <option key={t} value={t}>
-                {DOCUMENT_TYPE_LABELS[t] ?? t}
-              </option>
-            ))}
-            <option value="__CUSTOM__">+ Altra etichetta (es. DELEGA)…</option>
+            {isBanca ? (
+              <>
+                <option value="">Tipo banca…</option>
+                {BANCA_DOCUMENT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+                <option value="__CUSTOM__">+ Altra etichetta banca…</option>
+              </>
+            ) : isEuro ? (
+              <>
+                <option value="">Tipo Euroansa…</option>
+                {EUROANSA_DOCUMENT_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {opt.label}
+                  </option>
+                ))}
+                <option value="__CUSTOM__">+ Altra etichetta Euroansa…</option>
+              </>
+            ) : (
+              <>
+                <option value="">Tipo checklist…</option>
+                {options.map((t) => (
+                  <option key={t} value={t}>
+                    {DOCUMENT_TYPE_LABELS[t] ?? t}
+                  </option>
+                ))}
+                <option value="__CUSTOM__">+ Altra etichetta (es. DELEGA)…</option>
+              </>
+            )}
           </select>
           {isCustomMode ? (
             <input
               type="text"
-              placeholder="Es. DELEGA"
+              placeholder={isBanca ? "Es. DELIBERA BPER" : isEuro ? "Es. MODULO AVC" : "Es. DELEGA"}
               value={customText}
               onChange={(e) => setCustomText(e.target.value)}
               className="h-8 w-36 rounded-md border border-slate-200 bg-white px-2 text-xs uppercase"
@@ -89,14 +126,22 @@ export function ClassifyUnknownDoc({
             disabled={pending || !canConfirm}
             onClick={() => {
               const typeToSubmit = isCustomMode ? customText.trim() : value;
-              const targetDocType = isCustomMode
+              const targetDocType = (isCustomMode || isBanca || isEuro)
                 ? ("SCONOSCIUTO" as DocumentType)
                 : (value as DocumentType);
+              const labelToDisplay = isCustomMode
+                ? customText.trim()
+                : isBanca
+                  ? (BANCA_DOCUMENT_LABELS[value] ?? value)
+                  : isEuro
+                    ? (EUROANSA_DOCUMENT_LABELS[value] ?? value)
+                    : undefined;
+
               if (onClassified) {
                 onClassified(
                   targetDocType,
                   undefined,
-                  isCustomMode ? customText.trim() : undefined,
+                  labelToDisplay,
                 );
               }
               startTransition(async () => {

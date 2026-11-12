@@ -114,6 +114,7 @@ export function buildStandardizedFileName(
   extracted: Partial<ExtractedDocumentData>,
   originalFileName: string,
   clientSurnameHint?: string,
+  targetFolder?: string,
 ): string {
   const ext = originalFileName.includes(".")
     ? originalFileName.slice(originalFileName.lastIndexOf("."))
@@ -131,6 +132,7 @@ export function buildStandardizedFileName(
   ).toUpperCase();
   const surname = lockedSurname || extractedSurname || "DOC";
   const origLower = originalFileName.toLowerCase();
+  const folderUpper = (targetFolder ?? "").trim().toUpperCase();
 
   // 1. EUROANSA Folder (Signed Compliance Forms - OUTSIDE Requirements Checklist)
   if (extracted.euroansaDocType) {
@@ -142,7 +144,7 @@ export function buildStandardizedFileName(
   if (/relazione.*mutuo|dati.*pratica.*mutuo|relazione.*tipo/i.test(origLower)) {
     return `${surname}_Euroansa_Relazione_Mutuo${safeExt}`;
   }
-  if (/priv.*rev|allegato.*1.*privacy|informativa.*privacy/i.test(origLower)) {
+  if (/priv.*rev|allegato.*1.*privacy|informativa.*privacy.*euroansa/i.test(origLower)) {
     return `${surname}_Euroansa_Allegato_1_Privacy${safeExt}`;
   }
   if (/cmcc.*rev|contratto.*mediazione|consulenza.*mediazione/i.test(origLower)) {
@@ -157,13 +159,17 @@ export function buildStandardizedFileName(
   if (/valutazione.*rischio.*riciclaggio|scheda.*rischio.*antiriciclaggio/i.test(origLower)) {
     return `${surname}_Euroansa_Scheda_Rischio_Antiriciclaggio${safeExt}`;
   }
+  if (folderUpper === "EUROANSA" || folderUpper === "UFFICIO") {
+    const cleanPart = sanitizeNamePart(originalFileName.replace(/\.[^/.]+$/, "")).toUpperCase();
+    return `${surname}_Euroansa_${cleanPart || "Modulo"}${safeExt}`;
+  }
 
   // 2. BANCA Folder (Signed Bank Forms - OUTSIDE Checklist)
   if (extracted.bancaDocType) {
     const bank = sanitizeNamePart(extracted.bankName || "BANCA").toUpperCase();
     return `${surname}_${bank}_${extracted.bancaDocType}${safeExt}`;
   }
-  if (/ddm|delega.*di.*pagamento/i.test(origLower) && (origLower.includes("banca") || extracted.bankName)) {
+  if (/ddm|delega.*di.*pagamento|disposizione.*pagamento/i.test(origLower)) {
     const bank = sanitizeNamePart(extracted.bankName || "BANCA").toUpperCase();
     return `${surname}_${bank}_DDM${safeExt}`;
   }
@@ -171,9 +177,42 @@ export function buildStandardizedFileName(
     const bank = sanitizeNamePart(extracted.bankName || "BANCA").toUpperCase();
     return `${surname}_${bank}_PIES${safeExt}`;
   }
-  if (/richiesta.*mutuo.*firmata|modulo.*richiesta.*mutuo/i.test(origLower)) {
+  if (/richiesta.*mutuo.*firmata|modulo.*richiesta.*mutuo|domanda.*mutuo/i.test(origLower)) {
     const bank = sanitizeNamePart(extracted.bankName || "BANCA").toUpperCase();
     return `${surname}_${bank}_Richiesta_Mutuo_Firmata${safeExt}`;
+  }
+  if (/delibera/i.test(origLower)) {
+    const bank = sanitizeNamePart(extracted.bankName || "BANCA").toUpperCase();
+    return `${surname}_${bank}_Delibera_Mutuo${safeExt}`;
+  }
+  if (/voucher|fattibilit/i.test(origLower)) {
+    const bank = sanitizeNamePart(extracted.bankName || "BANCA").toUpperCase();
+    return `${surname}_${bank}_Voucher_Mutuo${safeExt}`;
+  }
+  if (/privacy.*banc|consenso.*banc/i.test(origLower)) {
+    const bank = sanitizeNamePart(extracted.bankName || "BANCA").toUpperCase();
+    return `${surname}_${bank}_Privacy_Banca${safeExt}`;
+  }
+  if (/polizza.*banc|cpi.*banc|assicurazione.*banc|incendio.*scoppio/i.test(origLower)) {
+    const bank = sanitizeNamePart(extracted.bankName || "BANCA").toUpperCase();
+    return `${surname}_${bank}_Polizza_Banca${safeExt}`;
+  }
+  if (/relazione.*notarile.*preliminare|\brnp\b/i.test(origLower)) {
+    const bank = sanitizeNamePart(extracted.bankName || "BANCA").toUpperCase();
+    return `${surname}_${bank}_Relazione_Notarile_RNP${safeExt}`;
+  }
+  if (/bozza.*contratto|minuta.*notar/i.test(origLower)) {
+    const bank = sanitizeNamePart(extracted.bankName || "BANCA").toUpperCase();
+    return `${surname}_${bank}_Bozza_Contratto_Mutuo${safeExt}`;
+  }
+  if (/conteggio.*estinzione/i.test(origLower)) {
+    const bank = sanitizeNamePart(extracted.bankName || "BANCA").toUpperCase();
+    return `${surname}_${bank}_Conteggio_Estinzione${safeExt}`;
+  }
+  if (folderUpper === "BANCA" || folderUpper.includes("BANCA")) {
+    const bank = sanitizeNamePart(extracted.bankName || "BANCA").toUpperCase();
+    const cleanPart = sanitizeNamePart(originalFileName.replace(/\.[^/.]+$/, "")).toUpperCase();
+    return `${surname}_${bank}_${cleanPart || "Documento"}${safeExt}`;
   }
 
   // 3. IMMOBILE Folder

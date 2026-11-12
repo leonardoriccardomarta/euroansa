@@ -3,6 +3,8 @@ import {
   CHECKLIST_PRESETS,
   expandMultiSlotTypes,
   getCoupleApplicantNames,
+  isBancaFolder,
+  isEuroansaFolder,
   resolveApplicantFolders,
   storageFolderKindForDocument,
 } from "@/lib/config/documents";
@@ -136,7 +138,13 @@ export function evaluateChecklist(
   );
   const isUnset = required.length === 0;
 
-  const { valid: validTypes, present: presentTypes } = coveredTypes(docs);
+  // I documenti in BANCA e EUROANSA/UFFICIO sono firmati/operativi: MAI contati in checklist
+  const checklistDocs = docs.filter((d) => {
+    const sub = (d.storageSubfolder ?? "").trim().toUpperCase();
+    return !isBancaFolder(sub) && !isEuroansaFolder(sub);
+  });
+
+  const { valid: validTypes, present: presentTypes } = coveredTypes(checklistDocs);
 
   const presentValid = required.filter((t) => validTypes.has(t));
   const present = required.filter((t) => presentTypes.has(t));
@@ -240,8 +248,13 @@ export function evaluateCoupleChecklist(params: {
   const immobileDocs: ChecklistDoc[] = [];
 
   for (const doc of docs) {
-    const kind = storageFolderKindForDocument(doc.documentType);
     const subfolder = (doc.storageSubfolder ?? "").trim().toUpperCase();
+    // I documenti in BANCA e EUROANSA/UFFICIO sono firmati/operativi: MAI contati in checklist
+    if (isBancaFolder(subfolder) || isEuroansaFolder(subfolder)) {
+      continue;
+    }
+
+    const kind = storageFolderKindForDocument(doc.documentType);
     const docCf = doc.extractedData?.fiscalCode?.trim().toUpperCase();
 
     if (

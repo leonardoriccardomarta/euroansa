@@ -37,13 +37,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-/** AI/checklist solo su DOC e IMMOBILE; BANCA/EUROANSA = firmati, no AI */
-function folderUsesAi(folderName: string): boolean {
-  const t = folderName.trim().toUpperCase();
-  if (t === "BANCA" || t === "EUROANSA" || t === "UFFICIO") return false;
-  if (t === "IMMOBILE") return true;
-  if (/\sDOC$/i.test(t) || t.endsWith(" DOC")) return true;
-  return false;
+/** Tutte le cartelle (inclusi BANCA e EUROANSA) usano AI per classificare e rinominare automaticamente i file */
+function folderUsesAi(_folderName: string): boolean {
+  return true;
 }
 
 export function FolderUploadButton({

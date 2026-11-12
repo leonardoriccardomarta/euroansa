@@ -7,6 +7,7 @@ import { isPlaceholderClientEmail } from "@/lib/client-email";
 import {
   analyzeDocument,
   buildStandardizedFileName,
+  sanitizeNamePart,
 } from "@/lib/ai/analyze-document";
 import {
   checkAnagraphicCoherence,
@@ -18,11 +19,15 @@ import {
   inferEmploymentType,
 } from "@/lib/checklist";
 import {
+  BANCA_DOCUMENT_LABELS,
   CHECKLIST_PRESETS,
   clientSurnameShort,
   defaultStorageFolders,
+  EUROANSA_DOCUMENT_LABELS,
   expandMultiSlotTypes,
   FILE_NAME_PREFIX,
+  isBancaFolder,
+  isEuroansaFolder,
   resolveApplicantFolders,
   SHEET_SECTIONS,
   splitCoupleNames,
@@ -894,6 +899,8 @@ export function resolveFolderForDocument(params: {
   extractedFullName?: string | null;
   extractedFirstName?: string | null;
   extractedLastName?: string | null;
+  bancaDocType?: string | null;
+  euroansaDocType?: string | null;
 }): string {
   const {
     documentType,
@@ -908,7 +915,16 @@ export function resolveFolderForDocument(params: {
     extractedFullName,
     extractedFirstName,
     extractedLastName,
+    bancaDocType,
+    euroansaDocType,
   } = params;
+
+  if (bancaDocType) {
+    return "BANCA";
+  }
+  if (euroansaDocType) {
+    return "EUROANSA";
+  }
 
   const folderKind = storageFolderKindForDocument(documentType);
 
@@ -982,6 +998,8 @@ export async function processIncomingFiles(
     isTest?: boolean;
     /** Titolare pratica (casella da cui è arrivata la mail). */
     brokerId?: string | null;
+    /** Cartella di destinazione forzata (es. BANCA o EUROANSA da upload diretto) */
+    subfolder?: string;
   },
 ) {
   if (files.length === 0) {
@@ -1216,24 +1234,31 @@ export async function processIncomingFiles(
       } as typeof app;
     }
 
-    const subfolder = resolveFolderForDocument({
-      documentType: analysis.documentType,
-      clientName: app.clientName,
-      isCouple: app.isCouple,
-      clientFiscalCode: app.clientFiscalCode,
-      coApplicantName: (app as { coApplicantName?: string | null }).coApplicantName,
-      coApplicantFiscalCode: (app as { coApplicantFiscalCode?: string | null })
-        .coApplicantFiscalCode,
-      applicantFiscalCodes: app.applicantFiscalCodes,
-      storageFolders: app.storageFolders,
-      extractedFiscalCode: analysis.extractedData?.fiscalCode,
-      extractedFullName:
-        [analysis.extractedData?.firstName, analysis.extractedData?.lastName]
-          .filter(Boolean)
-          .join(" ") || undefined,
-      extractedFirstName: analysis.extractedData?.firstName,
-      extractedLastName: analysis.extractedData?.lastName,
-    });
+    const subfolder =
+      options?.subfolder?.trim() ||
+      resolveFolderForDocument({
+        documentType: analysis.documentType,
+        clientName: app.clientName,
+        isCouple: app.isCouple,
+        clientFiscalCode: app.clientFiscalCode,
+        coApplicantName: (app as { coApplicantName?: string | null }).coApplicantName,
+        coApplicantFiscalCode: (app as { coApplicantFiscalCode?: string | null })
+          .coApplicantFiscalCode,
+        applicantFiscalCodes: app.applicantFiscalCodes,
+        storageFolders: app.storageFolders,
+        extractedFiscalCode: analysis.extractedData?.fiscalCode,
+        extractedFullName:
+          [analysis.extractedData?.firstName, analysis.extractedData?.lastName]
+            .filter(Boolean)
+            .join(" ") || undefined,
+        extractedFirstName: analysis.extractedData?.firstName,
+        extractedLastName: analysis.extractedData?.lastName,
+        bancaDocType: analysis.extractedData?.bancaDocType,
+        euroansaDocType: analysis.extractedData?.euroansaDocType,
+      });
+
+    const isBanca = isBancaFolder(subfolder);
+    const isEuro = isEuroansaFolder(subfolder);
 
     const lockedSurname = getTargetApplicantSurname(app, subfolder);
     if (analysis.extractedData) {
@@ -1242,6 +1267,7 @@ export async function processIncomingFiles(
         analysis.extractedData,
         file.originalFileName,
         lockedSurname,
+        subfolder,
       );
     }
 
@@ -1280,22 +1306,49 @@ export async function processIncomingFiles(
       );
     }
 
+    let docType = analysis.documentType;
+    let docCustomLabel: string | null = null;
+    let docIsValid = analysis.isValid;
+
+    if (isBanca) {
+      docType = "SCONOSCIUTO";
+      docIsValid = true;
+      const bType = analysis.extractedData?.bancaDocType;
+      if (bType) {
+        docCustomLabel = BANCA_DOCUMENT_LABELS[bType] ?? bType.replace(/_/g, " ");
+      } else {
+        const cleanName = sanitizeNamePart(file.originalFileName.replace(/\.[^/.]+$/, ""));
+        docCustomLabel = cleanName && cleanName !== "NA" ? cleanName : "Documento Banca";
+      }
+    } else if (isEuro) {
+      docType = "SCONOSCIUTO";
+      docIsValid = true;
+      const eType = analysis.extractedData?.euroansaDocType;
+      if (eType) {
+        docCustomLabel = EUROANSA_DOCUMENT_LABELS[eType] ?? eType.replace(/_/g, " ");
+      } else {
+        const cleanName = sanitizeNamePart(file.originalFileName.replace(/\.[^/.]+$/, ""));
+        docCustomLabel = cleanName && cleanName !== "NA" ? cleanName : "Modulo Euroansa";
+      }
+    }
+
     const [inserted] = await db
       .insert(documents)
       .values({
         applicationId: app.id,
         rawFileName: file.originalFileName,
         renamedFileName: analysis.standardizedFileName,
-        documentType: analysis.documentType,
+        documentType: docType,
+        customLabel: docCustomLabel,
         driveFileId: storageKey,
         driveFileUrl: null,
         storageSubfolder: subfolder,
-        isValid: analysis.isValid,
+        isValid: docIsValid,
         analysisStatus: "done",
         fileHash: hash,
         fileSize: size,
         extractedData: analysis.extractedData,
-        validationIssues: analysis.validationIssues,
+        validationIssues: isBanca || isEuro ? [] : analysis.validationIssues,
       })
       .returning({ id: documents.id });
 
@@ -1307,7 +1360,9 @@ export async function processIncomingFiles(
     }
 
     knownRaw.add(rawKey);
-    trackType(analysis.documentType);
+    if (!isBanca && !isEuro) {
+      trackType(analysis.documentType);
+    }
     processed += 1;
     applicationIds.add(app.id);
   }
@@ -1371,6 +1426,7 @@ export async function processDirectUploads(
   const result = await processIncomingFiles(incoming, {
     applicationId: options.applicationId,
     brokerId: options.brokerId,
+    subfolder: options.subfolder,
   });
 
   if (options.subfolder) {

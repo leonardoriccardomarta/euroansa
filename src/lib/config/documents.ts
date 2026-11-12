@@ -334,6 +334,64 @@ export function isEuroansaFolder(name: string | null | undefined): boolean {
   return t === "EUROANSA" || t === "UFFICIO";
 }
 
+/** Cartella documenti banca */
+export function isBancaFolder(name: string | null | undefined): boolean {
+  const t = (name ?? "").trim().toUpperCase();
+  return t === "BANCA" || t.includes("BANCA");
+}
+
+export const BANCA_DOCUMENT_OPTIONS = [
+  { value: "DDM", label: "DDM (Delega di Pagamento)" },
+  { value: "PIES", label: "PIES (Prospetto Informativo)" },
+  { value: "Richiesta_Mutuo_Firmata", label: "Richiesta Mutuo Firmata" },
+  { value: "Delibera_Mutuo", label: "Delibera Mutuo" },
+  { value: "Voucher_Mutuo", label: "Voucher Mutuo / Fattibilità" },
+  { value: "Privacy_Banca", label: "Consenso Privacy Banca" },
+  { value: "Polizza_Banca", label: "Polizza Assicurativa Banca" },
+  { value: "RNP_Relazione_Notarile", label: "Relazione Notarile Preliminare (RNP)" },
+  { value: "Bozza_Contratto_Mutuo", label: "Bozza Contratto Mutuo" },
+  { value: "Conteggio_Estinzione", label: "Conteggio Estinzione Mutuo" },
+  { value: "Documento_Banca", label: "Documento Generico Banca" },
+] as const;
+
+export const BANCA_DOCUMENT_LABELS: Record<string, string> = {
+  DDM: "DDM (Delega di Pagamento)",
+  PIES: "PIES (Prospetto Informativo)",
+  Richiesta_Mutuo_Firmata: "Richiesta Mutuo Firmata",
+  Delibera_Mutuo: "Delibera Mutuo",
+  Voucher_Mutuo: "Voucher Mutuo / Fattibilità",
+  Privacy_Banca: "Consenso Privacy Banca",
+  Polizza_Banca: "Polizza Assicurativa Banca",
+  RNP_Relazione_Notarile: "Relazione Notarile Preliminare (RNP)",
+  Bozza_Contratto_Mutuo: "Bozza Contratto Mutuo",
+  Conteggio_Estinzione: "Conteggio Estinzione Mutuo",
+  Documento_Banca: "Documento Generico Banca",
+};
+
+export const EUROANSA_DOCUMENT_OPTIONS = [
+  { value: "Allegato_1_Privacy", label: "Allegato 1 Privacy" },
+  { value: "Contratto_Mediazione_CMCC", label: "Contratto Mediazione CMCC" },
+  { value: "Adeguata_Verifica_AVC", label: "Adeguata Verifica AVC" },
+  { value: "Youdomus_Adeguata_Verifica", label: "Youdomus Adeguata Verifica" },
+  { value: "Attestazione_Trasparenza_AFI-TR", label: "Attestazione Trasparenza AFI-TR" },
+  { value: "Scheda_Rischio_Antiriciclaggio", label: "Scheda Rischio Antiriciclaggio" },
+  { value: "Relazione_Mutuo", label: "Relazione Broker Mutuo" },
+  { value: "Informativa_IDD", label: "Informativa Intermediario IDD" },
+  { value: "Modulo_Euroansa", label: "Modulo Generico Euroansa" },
+] as const;
+
+export const EUROANSA_DOCUMENT_LABELS: Record<string, string> = {
+  Allegato_1_Privacy: "Allegato 1 Privacy",
+  Contratto_Mediazione_CMCC: "Contratto Mediazione CMCC",
+  Adeguata_Verifica_AVC: "Adeguata Verifica AVC",
+  Youdomus_Adeguata_Verifica: "Youdomus Adeguata Verifica",
+  "Attestazione_Trasparenza_AFI-TR": "Attestazione Trasparenza AFI-TR",
+  Scheda_Rischio_Antiriciclaggio: "Scheda Rischio Antiriciclaggio",
+  Relazione_Mutuo: "Relazione Broker Mutuo",
+  Informativa_IDD: "Informativa Intermediario IDD",
+  Modulo_Euroansa: "Modulo Generico Euroansa",
+};
+
 /** Normalizza etichette legacy Drive/sito. */
 export function normalizeStorageFolderName(name: string): string {
   const t = name.trim();

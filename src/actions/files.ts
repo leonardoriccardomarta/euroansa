@@ -9,8 +9,12 @@ import { requireSession, type SessionUser } from "@/lib/auth";
 import { getAppBaseUrl } from "@/lib/app-url";
 import { sanitizeNamePart } from "@/lib/ai/analyze-document";
 import {
+  BANCA_DOCUMENT_LABELS,
   CHECKLIST_DOCUMENT_TYPES,
+  EUROANSA_DOCUMENT_LABELS,
   FILE_NAME_PREFIX,
+  isBancaFolder,
+  isEuroansaFolder,
   STORAGE_FOLDER_KINDS,
   clientSurnameShort,
   defaultStorageFolders,
@@ -387,6 +391,7 @@ export async function moveDocumentFolderAction(
     }
   }
 
+  await refreshApplicationState(doc.applicationId);
   revalidateFiles(doc.applicationId);
   return { ok: true, targetFolder: sanitizedTarget };
 }
@@ -883,6 +888,55 @@ export async function classifyUnknownDocumentAction(
 
   // Strict Applicant Prefix Locking:
   const surname = getTargetApplicantSurname(app, doc.storageSubfolder);
+  const isBanca = isBancaFolder(doc.storageSubfolder);
+  const isEuro = isEuroansaFolder(doc.storageSubfolder);
+
+  if (isBanca) {
+    const bank = sanitizeNamePart(
+      doc.extractedData?.bankName || app.bankName || "BANCA",
+    ).toUpperCase();
+    const cleanLabel = BANCA_DOCUMENT_LABELS[trimmed] ?? trimmed.replace(/[\\/:*?"<>|]+/g, " ");
+    const cleanNamePart = sanitizeNamePart(trimmed);
+    const candidateName = `${surname}_${bank}_${cleanNamePart}${ext}`;
+    const renamedFileName = await resolveUniqueFileName(app.id, candidateName, doc.id);
+
+    await db
+      .update(documents)
+      .set({
+        documentType: "SCONOSCIUTO",
+        customLabel: cleanLabel,
+        isValid: true,
+        renamedFileName,
+        validationIssues: [],
+      })
+      .where(eq(documents.id, documentId));
+
+    await refreshApplicationState(app.id);
+    revalidateFiles(app.id);
+    return { ok: true as const, renamedFileName, customLabel: cleanLabel };
+  }
+
+  if (isEuro) {
+    const cleanLabel = EUROANSA_DOCUMENT_LABELS[trimmed] ?? trimmed.replace(/[\\/:*?"<>|]+/g, " ");
+    const cleanNamePart = sanitizeNamePart(trimmed);
+    const candidateName = `${surname}_Euroansa_${cleanNamePart}${ext}`;
+    const renamedFileName = await resolveUniqueFileName(app.id, candidateName, doc.id);
+
+    await db
+      .update(documents)
+      .set({
+        documentType: "SCONOSCIUTO",
+        customLabel: cleanLabel,
+        isValid: true,
+        renamedFileName,
+        validationIssues: [],
+      })
+      .where(eq(documents.id, documentId));
+
+    await refreshApplicationState(app.id);
+    revalidateFiles(app.id);
+    return { ok: true as const, renamedFileName, customLabel: cleanLabel };
+  }
 
   const isChecklistType =
     !isCustom && CHECKLIST_DOCUMENT_TYPES.includes(trimmed as DocumentType);
@@ -973,7 +1027,19 @@ export async function updateDocumentCustomLabelAction(
   const surname = getTargetApplicantSurname(app, doc.storageSubfolder);
   const cleanLabel = trimmed.replace(/[\\/:*?"<>|]+/g, " ");
   const cleanNamePart = sanitizeNamePart(cleanLabel);
-  const renamedFileName = `${surname}_${cleanNamePart}${ext}`;
+
+  const isBanca = isBancaFolder(doc.storageSubfolder);
+  const isEuro = isEuroansaFolder(doc.storageSubfolder);
+  let candidateName = `${surname}_${cleanNamePart}${ext}`;
+  if (isBanca) {
+    const bank = sanitizeNamePart(
+      doc.extractedData?.bankName || app.bankName || "BANCA",
+    ).toUpperCase();
+    candidateName = `${surname}_${bank}_${cleanNamePart}${ext}`;
+  } else if (isEuro) {
+    candidateName = `${surname}_Euroansa_${cleanNamePart}${ext}`;
+  }
+  const renamedFileName = await resolveUniqueFileName(app.id, candidateName, doc.id);
 
   await db
     .update(documents)

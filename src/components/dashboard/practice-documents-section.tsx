@@ -12,6 +12,7 @@ import {
   CHECKLIST_DOCUMENT_TYPES,
   DOCUMENT_TYPE_LABELS,
   defaultStorageFolders,
+  isBancaFolder,
   isEuroansaFolder,
   multiSlotGroupFor,
   PAYSLIP_SLOTS,
@@ -87,7 +88,11 @@ function DocRow({
   const also =
     doc.extractedData?.alsoCovers?.filter((t) => t && t !== "SCONOSCIUTO") ??
     [];
-  const showClassify = allowClassify && classifyOptions.length > 0;
+  const showClassify =
+    allowClassify &&
+    (classifyOptions.length > 0 ||
+      isBancaFolder(currentFolder) ||
+      isEuroansaFolder(currentFolder));
   const showAccept =
     allowClassify &&
     !doc.isValid &&
@@ -261,6 +266,7 @@ function DocRow({
                 <ClassifyUnknownDoc
                   documentId={doc.id}
                   options={classifyOptions}
+                  currentFolder={currentFolder}
                   currentType={doc.documentType}
                   onClassified={(newType, newFileName, customLabel) =>
                     onClassify?.(doc.id, newType, newFileName, customLabel)
@@ -729,12 +735,7 @@ export function PracticeDocumentsSection({
                       key={doc.id}
                       doc={doc}
                       classifyOptions={classifyOptions}
-                      allowClassify={
-                        /DOC/i.test(label) ||
-                        label === "IMMOBILE" ||
-                        label.startsWith("Richiedente") ||
-                        label.startsWith("Immobile")
-                      }
+                      allowClassify={true}
                       dupRank={dupRanks.get(doc.id)}
                       presentTypes={folderPresentTypes}
                       allFolders={combinedFolders}
