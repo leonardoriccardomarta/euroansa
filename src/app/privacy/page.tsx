@@ -17,7 +17,7 @@ export default function PrivacyPage() {
           Informativa sulla privacy
         </h1>
         <p className="mt-1 text-sm text-slate-500">
-          Ultimo aggiornamento: 25 ottobre 2026
+          Ultimo aggiornamento: 28 ottobre 2026
         </p>
         <p className="mt-2 font-medium text-slate-700">
           Gestione pratiche mutuo
@@ -29,11 +29,11 @@ export default function PrivacyPage() {
               1. Ruoli del Trattamento
             </h2>
             <p>
-              La presente piattaforma è uno strumento gestionale tecnico a uso interno e riservato, destinato agli operatori autorizzati della filiale per l&apos;istruttoria delle pratiche di credito.
+              La presente piattaforma è uno strumento gestionale tecnico a uso interno e riservato, destinato ai singoli professionisti e agli operatori autorizzati per l&apos;istruttoria delle pratiche di credito.
             </p>
             <ul className="list-disc space-y-1 pl-5">
               <li>
-                <strong>Titolari del Trattamento:</strong> I titolari del trattamento dei dati dei clienti finali sono i professionisti / mediatori creditizi della filiale che raccolgono la documentazione e gestiscono il rapporto contrattuale.
+                <strong>Titolari del Trattamento:</strong> I titolari del trattamento dei dati dei clienti finali sono i singoli professionisti / mediatori creditizi che raccolgono la documentazione e gestiscono il rapporto contrattuale.
               </li>
               <li>
                 <strong>Responsabile del Trattamento (Fornitore Tecnico):</strong> Lo sviluppatore/gestore tecnico dell&apos;infrastruttura software agisce esclusivamente quale Responsabile del Trattamento (ex art. 28 GDPR) su istruzione documentata dei Titolari.
@@ -147,7 +147,7 @@ export default function PrivacyPage() {
               7. Diritti dell&apos;Interessato
             </h2>
             <p>
-              Gli interessati possono esercitare i diritti previsti dal Regolamento UE 2016/679 (accesso, rettifica, cancellazione, limitazione) rivolgendosi ai Titolari del Trattamento (la filiale) o al supporto tecnico all&apos;indirizzo{" "}
+              Gli interessati possono esercitare i diritti previsti dal Regolamento UE 2016/679 (accesso, rettifica, cancellazione, limitazione) rivolgendosi ai Titolari del Trattamento (i singoli professionisti incaricati) o al supporto tecnico all&apos;indirizzo{" "}
               <a className="text-primary-700 underline" href="mailto:aiorchestratoor@gmail.com">
                 aiorchestratoor@gmail.com
               </a>

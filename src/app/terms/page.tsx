@@ -17,7 +17,7 @@ export default function TermsPage() {
           Termini di servizio
         </h1>
         <p className="mt-1 text-sm text-slate-500">
-          Ultimo aggiornamento: 25 ottobre 2026
+          Ultimo aggiornamento: 28 ottobre 2026
         </p>
         <p className="mt-2 font-medium text-slate-700">
           Gestione pratiche mutuo
@@ -29,7 +29,7 @@ export default function TermsPage() {
               1. Accettazione e Accesso
             </h2>
             <p>
-              L&apos;accesso e l&apos;uso di Prontopratica sono riservati esclusivamente agli operatori autorizzati della filiale e implicano la totale accettazione dei presenti termini.
+              L&apos;accesso e l&apos;uso di Prontopratica sono riservati esclusivamente ai singoli professionisti e agli operatori da essi espressamente autorizzati e implicano la totale accettazione dei presenti termini.
             </p>
           </section>
 
@@ -76,7 +76,7 @@ export default function TermsPage() {
               5. Sospensione e Modifiche
             </h2>
             <p>
-              L&apos;accesso può essere revocato in caso di violazione dei presenti termini o su istruzione dei titolari dell&apos;ufficio. I termini possono essere aggiornati; la data in alto attesta l&apos;ultima revisione.
+              L&apos;accesso può essere revocato in caso di violazione dei presenti termini o su istruzione dei Committenti / Titolari del trattamento autorizzati. I termini possono essere aggiornati; la data in alto attesta l&apos;ultima revisione.
             </p>
           </section>
 
