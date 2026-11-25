@@ -20,6 +20,7 @@ import {
   Layers,
   Lock,
   Mail,
+  MessageSquare,
   RotateCcw,
   ScanText,
   ShieldCheck,
@@ -41,12 +42,12 @@ export const PITCH_SLIDES: SlideMeta[] = [
   { id: "problem", number: "02", label: "The Problem" },
   { id: "solution", number: "03", label: "The Solution" },
   { id: "why-now", number: "04", label: "Why Now?" },
-  { id: "market", number: "05", label: "Market Size" },
+  { id: "market", number: "05", label: "Real Market Data" },
   { id: "competition", number: "06", label: "Competition" },
-  { id: "validation", number: "07", label: "Product & Validation" },
+  { id: "validation", number: "07", label: "Product & Pilot" },
   { id: "business-model", number: "08", label: "Business Model" },
   { id: "team", number: "09", label: "Team" },
-  { id: "financials", number: "10", label: "Financials & Roadmap" },
+  { id: "financials", number: "10", label: "Costs & Roadmap" },
   { id: "demo", number: "11", label: "Live Demo & Q&A" },
 ];
 
@@ -79,7 +80,7 @@ function AnimatedNumber({
       return () => cancelAnimationFrame(frame);
     }
 
-    const duration = 680;
+    const duration = 650;
     const start = performance.now();
 
     const tick = (now: number) => {
@@ -122,15 +123,15 @@ function SlideHeader({
   subtitle?: string;
 }) {
   return (
-    <div className="mb-7 pitch-stagger-1">
+    <div className="mb-8 pitch-stagger-1">
       <p className="text-xs font-semibold tracking-wider text-primary-600 uppercase">
         {kicker}
       </p>
-      <h2 className="mt-1.5 max-w-4xl text-balance text-3xl font-bold tracking-tight text-slate-900 lg:text-[2.35rem] lg:leading-[1.15]">
+      <h2 className="mt-1.5 max-w-4xl text-balance text-3xl font-bold tracking-tight text-slate-900 lg:text-4xl lg:leading-[1.15]">
         {title}
       </h2>
       {subtitle && (
-        <p className="mt-2 max-w-3xl text-base text-slate-600 lg:text-lg">
+        <p className="mt-2.5 max-w-3xl text-base text-slate-600 lg:text-lg">
           {subtitle}
         </p>
       )}
@@ -145,12 +146,12 @@ function Slide01Cover() {
   return (
     <div className="relative flex h-full flex-col justify-between py-4">
       <div className="flex items-center justify-between text-xs font-semibold tracking-wider text-primary-600 uppercase pitch-stagger-1">
-        <span>AI-Native Vertical SaaS · FinTech Infrastructure</span>
+        <span>AI Workflow Software · Mortgage Brokerage</span>
         <span className="font-mono text-slate-400">Investor Deck</span>
       </div>
 
-      <div className="my-auto grid grid-cols-1 items-center gap-10 lg:grid-cols-12">
-        <div className="lg:col-span-8 pitch-stagger-2">
+      <div className="my-auto grid grid-cols-1 items-center gap-12 lg:grid-cols-12">
+        <div className="lg:col-span-7 pitch-stagger-2">
           <div className="mb-6 flex items-center gap-4">
             <Image
               src="/icon-192.png"
@@ -160,49 +161,45 @@ function Slide01Cover() {
               className="h-16 w-16 rounded-2xl border border-slate-200 bg-white shadow-sm"
               priority
             />
-            <div>
-              <h1 className="text-5xl font-bold tracking-tight text-slate-900 lg:text-6xl">
-                ProntoPratica
-              </h1>
-            </div>
+            <h1 className="text-5xl font-bold tracking-tight text-slate-900 lg:text-6xl">
+              ProntoPratica
+            </h1>
           </div>
 
-          <p className="max-w-2xl text-balance text-2xl font-semibold leading-snug text-slate-800 lg:text-3xl">
-            The AI Operating System for Mortgage &amp; Credit Brokerage.
+          <p className="max-w-xl text-balance text-2xl font-semibold leading-snug text-slate-800 lg:text-3xl">
+            The AI Document Assistant for Mortgage Brokers.
           </p>
 
-          <p className="mt-4 max-w-2xl text-lg leading-relaxed text-slate-600 lg:text-xl">
-            From messy client emails to a bank-ready underwriting package in{" "}
-            <span className="font-semibold text-primary-600 tabular-nums">
-              60 seconds
-            </span>
-            .
+          <p className="mt-4 max-w-xl text-lg leading-relaxed text-slate-600">
+            Turns messy client emails and phone photos into a verified,
+            bank-ready mortgage folder — automatically.
           </p>
         </div>
 
-        <div className="lg:col-span-4 pitch-stagger-3">
-          <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+        {/* Simple visual Before -> After card */}
+        <div className="lg:col-span-5 pitch-stagger-3">
+          <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
             <p className="text-xs font-semibold tracking-wider text-slate-400 uppercase">
-              Underwriting Pipeline
+              What Happens Automatically
             </p>
-            <div className="mt-4 space-y-3.5">
+            <div className="mt-5 space-y-4">
               {[
                 {
-                  step: "01",
-                  title: "Gmail & Drive Intake",
-                  meta: "SHA-256 deduplication",
+                  step: "1",
+                  title: "Reads Messy Client Emails",
+                  meta: "Pulls PDFs & phone photos straight from Gmail",
                   icon: Mail,
                 },
                 {
-                  step: "02",
-                  title: "42-Type AI OCR & Routing",
-                  meta: "Single & Co-Applicant folders",
+                  step: "2",
+                  title: "Sorts, Renames & Checks Expiry",
+                  meta: "Recognizes 42 Italian mortgage document types",
                   icon: ScanText,
                 },
                 {
-                  step: "03",
-                  title: "35% DTI & Secure Export",
-                  meta: "7-day expiring encrypted ZIP",
+                  step: "3",
+                  title: "Checks Income & Packs for Bank",
+                  meta: "35% safe installment math + 7-day secure bank link",
                   icon: ShieldCheck,
                 },
               ].map((item) => {
@@ -210,16 +207,18 @@ function Slide01Cover() {
                 return (
                   <div
                     key={item.step}
-                    className="flex items-start gap-3 border-b border-slate-100 pb-3.5 last:border-b-0 last:pb-0"
+                    className="flex items-start gap-3.5 border-b border-slate-100 pb-4 last:border-b-0 last:pb-0"
                   >
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary-600">
-                      <Icon className="h-4 w-4" />
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary-600">
+                      <Icon className="h-5 w-5" />
                     </div>
-                    <div className="min-w-0">
+                    <div>
                       <p className="text-sm font-semibold text-slate-900">
                         {item.title}
                       </p>
-                      <p className="text-xs text-slate-500">{item.meta}</p>
+                      <p className="mt-0.5 text-xs text-slate-500">
+                        {item.meta}
+                      </p>
                     </div>
                   </div>
                 );
@@ -244,40 +243,29 @@ function Slide01Cover() {
 /* -------------------------------------------------------------------------- */
 /* SLIDE 02 — THE PROBLEM                                                     */
 /* -------------------------------------------------------------------------- */
-function Slide02Problem({ isPrint }: { isPrint?: boolean }) {
+function Slide02Problem() {
   const pains = [
     {
       number: "01",
-      metric: (
-        <>
-          <AnimatedNumber target={20} suffix="+" isPrint={isPrint} /> files
-        </>
-      ),
-      metricSub: "per mortgage file across channels",
-      title: "Fragmented Intake",
-      body: "Clients send dozens of unsorted PDFs and WhatsApp photos across multiple email threads, often mixing co-applicants and property deeds.",
+      title: "Chaotic Client Documents",
+      body: "To apply for a mortgage in Italy, every client sends 15–25 files across scattered emails and WhatsApp photos — often mixed between two co-applicants.",
+      example: "IMG_4821.jpg · scan_02.pdf · cedolino.pdf",
       icon: Inbox,
       tone: "text-amber-600 bg-amber-50",
     },
     {
       number: "02",
-      metric: (
-        <>
-          <AnimatedNumber target={4} suffix="+ hrs" isPrint={isPrint} />
-        </>
-      ),
-      metricSub: "manual processing wasted per file",
-      title: "4+ Hours Wasted per File",
-      body: "Brokers manually download, open, read, standardize filenames (SURNAME_Payslip_May.pdf), and sort documents into nested folders.",
+      title: "Hours of Manual Filing",
+      body: "Brokers manually open every attachment, read it, rename it to match bank standards, sort it into folders, and re-type salaries into a spreadsheet.",
+      example: "Repeated on every single mortgage file",
       icon: Clock,
       tone: "text-primary-600 bg-primary-50",
     },
     {
       number: "03",
-      metric: "€10k+",
-      metricSub: "commissions delayed by rework",
-      title: "Costly Compliance Errors",
-      body: "Expired IDs, mismatched Italian tax codes (Codice Fiscale), and missing bank statements stall bank approvals and freeze brokerage commissions.",
+      title: "Missed Errors Stall Bank Approval",
+      body: "One expired ID card, mismatched tax code, or missing bank statement causes the bank to reject the package — delaying the closing by weeks.",
+      example: "Zero automated checks before submission",
       icon: AlertTriangle,
       tone: "text-red-600 bg-red-50",
     },
@@ -287,18 +275,18 @@ function Slide02Problem({ isPrint }: { isPrint?: boolean }) {
     <div className="flex h-full flex-col justify-center">
       <SlideHeader
         kicker="02 · The Problem"
-        title="Mortgage Underwriting is Drowning in Manual Data-Entry"
-        subtitle="Credit brokers spend more time acting as file clerks than closing mortgage deals."
+        title="Mortgage Brokers Spend Half Their Week Acting as File Clerks"
+        subtitle="Before a bank even looks at a mortgage, brokers drown in repetitive paperwork."
       />
 
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
         {pains.map((p, idx) => {
           const Icon = p.icon;
           return (
             <div
               key={p.number}
               className={cn(
-                "flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-6 shadow-sm transition-shadow hover:shadow-md",
+                "flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm",
                 idx === 0
                   ? "pitch-stagger-1"
                   : idx === 1
@@ -321,21 +309,16 @@ function Slide02Problem({ isPrint }: { isPrint?: boolean }) {
                   </span>
                 </div>
 
-                <div className="mt-5">
-                  <div className="text-3xl font-bold tracking-tight text-slate-900 tabular-nums">
-                    {p.metric}
-                  </div>
-                  <p className="mt-0.5 text-xs font-medium text-slate-500">
-                    {p.metricSub}
-                  </p>
-                </div>
-
-                <h3 className="mt-5 text-lg font-semibold text-slate-900">
+                <h3 className="mt-5 text-xl font-bold text-slate-900">
                   {p.title}
                 </h3>
-                <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                <p className="mt-2.5 text-sm leading-relaxed text-slate-600">
                   {p.body}
                 </p>
+              </div>
+
+              <div className="mt-6 rounded-lg bg-slate-50 px-3 py-2 font-mono text-xs text-slate-500">
+                {p.example}
               </div>
             </div>
           );
@@ -354,39 +337,30 @@ function Slide03Solution() {
   const steps = [
     {
       index: "01",
-      title: "Multi-Channel Ingestion",
+      title: "Automatic Email Intake",
       icon: Mail,
       summary:
-        "Auto-fetches Gmail attachments & Drive links, matches existing client threads (including co-applicants/couples), and deduplicates via SHA-256.",
-      highlights: [
-        "Thread, subject & tax-code matching",
-        "Direct browser-to-R2 presigned uploads",
-        "Zero duplicate files via SHA-256 hash",
-      ],
+        "Connects to the office Gmail inbox, downloads new attachments automatically, matches the right client (or couple), and ignores duplicate files.",
+      before: "Client emails 7 unnamed photos & PDFs",
+      after: "Matched to Mario Rossi's case automatically",
     },
     {
       index: "02",
-      title: "AI OCR & Smart Sorting",
+      title: "AI Reading, Naming & Sorting",
       icon: ScanText,
       summary:
-        "Classifies 42 Italian credit/income document types, locks applicant surname prefixes, and routes into structured folders (SURNAME DOC, PROPERTY, BANK, COMPLIANCE).",
-      highlights: [
-        "Multi-doc PDF split detection (alsoCovers)",
-        "Strict applicant surname prefix locking",
-        "Automatic Single vs Co-Applicant routing",
-      ],
+        "Reads 42 Italian mortgage document types, extracts dates & salaries, renames every file cleanly, and sorts into Client, Property, Bank, and Compliance folders.",
+      before: "IMG_20260412_WA0004.jpg",
+      after: "ROSSI_NationalID_2031.pdf (Verified)",
     },
     {
       index: "03",
-      title: "Deterministic Audit & Export",
+      title: "Error Checks & Bank Export",
       icon: ShieldCheck,
       summary:
-        "Flags expired docs & tax-code mismatches, computes net income & 35% max sustainable installment, and generates 7-day expiring encrypted ZIP packages.",
-      highlights: [
-        "Deterministic expiry & CF coherence engine",
-        "Automated 35% DTI pre-scoring math",
-        "Audited 7-day secure bank share links",
-      ],
+        "Flags expired IDs and missing documents, calculates the safe monthly payment (35% bank rule), drafts client reminders, and creates a 7-day bank link.",
+      before: "Expired passport mixed into attachments",
+      after: "Quarantined + clean 7-day bank package ready",
     },
   ];
 
@@ -394,38 +368,39 @@ function Slide03Solution() {
     <div className="flex h-full flex-col justify-center">
       <SlideHeader
         kicker="03 · The Solution"
-        title="Zero Data-Entry: Autonomous End-to-End Pipeline"
-        subtitle="Click any stage to inspect the workflow — from raw client attachment to bank-ready package."
+        title="One Autonomous Pipeline — Zero Manual Data Entry"
+        subtitle="Click any step to see how raw client files become a clean bank package."
       />
 
-      <div className="relative grid grid-cols-1 gap-5 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3">
         {steps.map((step, i) => {
           const Icon = step.icon;
           const isActive = activeStep === i;
           return (
-            <React.Fragment key={step.index}>
-              <button
-                type="button"
-                onClick={() => setActiveStep(i)}
-                className={cn(
-                  "group relative flex flex-col rounded-xl border bg-white p-6 text-left transition-all",
-                  i === 0
-                    ? "pitch-stagger-1"
-                    : i === 1
-                      ? "pitch-stagger-2"
-                      : "pitch-stagger-3",
-                  isActive
-                    ? "border-primary-600 shadow-md ring-1 ring-primary-600/20"
-                    : "border-slate-200 shadow-sm hover:border-slate-300 hover:shadow-md",
-                )}
-              >
+            <button
+              key={step.index}
+              type="button"
+              onClick={() => setActiveStep(i)}
+              className={cn(
+                "flex flex-col justify-between rounded-2xl border bg-white p-6 text-left transition-all",
+                i === 0
+                  ? "pitch-stagger-1"
+                  : i === 1
+                    ? "pitch-stagger-2"
+                    : "pitch-stagger-3",
+                isActive
+                  ? "border-primary-600 shadow-md ring-1 ring-primary-600/20"
+                  : "border-slate-200 shadow-sm hover:border-slate-300",
+              )}
+            >
+              <div>
                 <div className="flex items-center justify-between">
                   <div
                     className={cn(
                       "flex h-11 w-11 items-center justify-center rounded-xl transition-colors",
                       isActive
                         ? "bg-primary-600 text-white"
-                        : "bg-primary-50 text-primary-600 group-hover:bg-primary-100",
+                        : "bg-primary-50 text-primary-600",
                     )}
                   >
                     <Icon className="h-5 w-5" />
@@ -435,37 +410,39 @@ function Slide03Solution() {
                   </span>
                 </div>
 
-                <h3 className="mt-5 text-lg font-semibold text-slate-900">
+                <h3 className="mt-5 text-lg font-bold text-slate-900">
                   {step.title}
                 </h3>
                 <p className="mt-2 text-sm leading-relaxed text-slate-600">
                   {step.summary}
                 </p>
+              </div>
 
-                <ul className="mt-5 space-y-2 border-t border-slate-100 pt-4 text-xs text-slate-700">
-                  {step.highlights.map((h) => (
-                    <li key={h} className="flex items-start gap-2">
-                      <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary-600" />
-                      <span>{h}</span>
-                    </li>
-                  ))}
-                </ul>
-              </button>
-            </React.Fragment>
+              <div className="mt-5 space-y-1.5 border-t border-slate-100 pt-4 text-xs">
+                <div className="flex items-center gap-2 text-slate-400">
+                  <span className="font-semibold uppercase">Before:</span>
+                  <span className="truncate font-mono">{step.before}</span>
+                </div>
+                <div className="flex items-center gap-2 font-semibold text-emerald-700">
+                  <span className="uppercase">After:</span>
+                  <span className="truncate font-mono">{step.after}</span>
+                </div>
+              </div>
+            </button>
           );
         })}
       </div>
 
-      {/* Animated connector rail beneath cards */}
-      <div className="mt-6 hidden items-center gap-3 rounded-xl border border-slate-200 bg-white px-5 py-3 lg:flex pitch-stagger-4">
+      {/* Simple visual flow bar */}
+      <div className="mt-6 hidden items-center gap-4 rounded-xl border border-slate-200 bg-white px-5 py-3 lg:flex pitch-stagger-4">
         <span className="text-xs font-semibold text-slate-700 whitespace-nowrap">
-          Raw Email / Upload
+          Messy Client Email
         </span>
         <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
           <div className="pitch-flow-beam absolute inset-y-0 w-1/3 rounded-full bg-primary-600" />
         </div>
         <span className="text-xs font-semibold text-primary-700 whitespace-nowrap">
-          AI OCR + Deterministic Rules
+          AI Reading + Exact Financial Rules
         </span>
         <div className="relative h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
           <div
@@ -474,7 +451,7 @@ function Slide03Solution() {
           />
         </div>
         <span className="text-xs font-semibold text-emerald-700 whitespace-nowrap">
-          Bank-Ready Package (60s)
+          Bank-Ready Folder
         </span>
       </div>
     </div>
@@ -488,28 +465,28 @@ function Slide04WhyNow({ isPrint }: { isPrint?: boolean }) {
   const pillars = [
     {
       icon: Cpu,
-      kicker: "01 · Multimodal Vision LLMs",
+      kicker: "01 · Vision AI Finally Works on Real Paperwork",
       metric: (
         <>
           <AnimatedNumber target={42} isPrint={isPrint} /> Doc Types
         </>
       ),
-      title: "Production-Grade Vision LLMs",
-      body: "Modern multimodal models parse complex Italian payslips, CUD tax forms, multi-page bank statements, and cadastral deeds with near-human accuracy—even from WhatsApp photos.",
+      title: "Reads Italian Payslips & Phone Photos",
+      body: "Until recently, traditional OCR broke on crooked WhatsApp photos or complex Italian payslips and tax forms. Modern Vision LLMs (Gemini Flash) read them reliably out of the box.",
     },
     {
       icon: TrendingUp,
-      kicker: "02 · 99% Cost Collapse",
-      metric: "€0.02 – €0.03",
-      title: "Unit Cost Per Full Application",
-      body: "Combined Vision AI + zero-egress Cloudflare R2 storage dropped total processing cost to €0.02–€0.03 per complete 15-doc file, making automation profitable even for 2-person agencies.",
+      kicker: "02 · Processing Costs Dropped to Cents",
+      metric: "Cents / File",
+      title: "Affordable for Small Local Agencies",
+      body: "Reading a typical 15-document mortgage file with Gemini Flash costs only ~€0.02–€0.05 in API tokens, and Cloudflare R2 stores EU files with €0 download fees.",
     },
     {
       icon: Zap,
-      kicker: "03 · AI-Native Velocity",
-      metric: "Weeks, Not Years",
-      title: "AI-Native Execution",
-      body: "One technical founder can build, deploy, and iterate a full-stack vertical operating system directly inside a live brokerage office at near-zero fixed overhead.",
+      kicker: "03 · Lean AI-Native Execution",
+      metric: "Live Today",
+      title: "Built Directly Inside a Real Office",
+      body: "A single founder can build, deploy, and iterate full-stack workflow software directly alongside working brokers — without a large R&D budget.",
     },
   ];
 
@@ -517,18 +494,18 @@ function Slide04WhyNow({ isPrint }: { isPrint?: boolean }) {
     <div className="flex h-full flex-col justify-center">
       <SlideHeader
         kicker="04 · Why Now?"
-        title="Multimodal AI + Zero-Egress Cloud Just Unlocked Vertical Automation"
-        subtitle="Three converging inflection points make legacy document processing obsolete overnight."
+        title="Three Real Shifts Made This Possible Only Recently"
+        subtitle="Vision AI accuracy + near-zero cloud costs unlock small-office automation for the first time."
       />
 
-      <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
         {pillars.map((p, idx) => {
           const Icon = p.icon;
           return (
             <div
               key={p.kicker}
               className={cn(
-                "flex flex-col rounded-xl border border-slate-200 bg-white p-6 shadow-sm",
+                "flex flex-col rounded-2xl border border-slate-200 bg-white p-6 shadow-sm",
                 idx === 0
                   ? "pitch-stagger-1"
                   : idx === 1
@@ -536,11 +513,11 @@ function Slide04WhyNow({ isPrint }: { isPrint?: boolean }) {
                     : "pitch-stagger-3",
               )}
             >
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-primary-600">
                   {p.kicker}
                 </span>
-                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary-50 text-primary-600">
+                <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary-600">
                   <Icon className="h-4 w-4" />
                 </div>
               </div>
@@ -549,7 +526,7 @@ function Slide04WhyNow({ isPrint }: { isPrint?: boolean }) {
                 {p.metric}
               </div>
 
-              <h3 className="mt-4 text-lg font-semibold text-slate-900">
+              <h3 className="mt-3 text-lg font-bold text-slate-900">
                 {p.title}
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-slate-600">
@@ -564,131 +541,117 @@ function Slide04WhyNow({ isPrint }: { isPrint?: boolean }) {
 }
 
 /* -------------------------------------------------------------------------- */
-/* SLIDE 05 — MARKET SIZE                                                     */
+/* SLIDE 05 — MARKET SIZE (100% REAL VERIFIED OAM & EUROANSA DATA)            */
 /* -------------------------------------------------------------------------- */
 function Slide05Market({ isPrint }: { isPrint?: boolean }) {
-  const tiers = [
+  const realStats = [
     {
-      code: "TAM",
-      scope: "Global",
+      badge: "Where We Start · Same Brand Network",
       value: (
         <>
-          €<AnimatedNumber target={18} suffix="B+" isPrint={isPrint} />
+          <AnimatedNumber target={250} suffix="+" isPrint={isPrint} /> offices
         </>
       ),
-      title: "Intelligent Document Processing & B2B Workflow Automation",
+      subValue: "Today: 1 office (2 brokers) · Potential: 900+ peers",
+      title: "Natural Peer Expansion Path",
       detail:
-        "Global enterprise & SMB spend on automated document ingestion, verification, and structured routing.",
-      barWidth: "100%",
-      accent: "bg-slate-200 text-slate-800",
+        "Today ProntoPratica runs in 1 small local studio (Euroansa Inzago, 2 brokers). That office belongs to a 250+ branch brand — a natural first channel for warm referrals.",
+      highlight: true,
     },
     {
-      code: "SAM",
-      scope: "Europe (EU)",
+      badge: "Italy Credit Brokerage · OAM 2024",
       value: (
         <>
-          €<AnimatedNumber target={2.4} decimals={1} suffix="B" isPrint={isPrint} />
+          <AnimatedNumber target={8384} isPrint={isPrint} /> brokers
         </>
       ),
-      title: "Regulated EU Financial & Legal Document Workflows",
+      subValue: "+44% growth since 2020 (5,820 → 8,384)",
+      title: "Growing Regulated Brokerage Workforce",
       detail:
-        "Financial intermediaries, insurance brokers, consumer credit (CQS), and legal/notarial offices across the EU.",
-      barWidth: "62%",
-      accent: "bg-primary-100 text-primary-800",
+        "Official OAM data shows 8,384 registered credit brokerage collaborators across Italy — and 20,796 total collaborators including financial agents (8,969 registered entities).",
+      highlight: false,
     },
     {
-      code: "SOM",
-      scope: "Beachhead — Italy",
+      badge: "Market Structure · OAM 2024",
       value: (
         <>
-          €<AnimatedNumber target={120} suffix="M" isPrint={isPrint} />
+          ~<AnimatedNumber target={92} suffix="%" isPrint={isPrint} /> SMBs
         </>
       ),
-      title: "Italian Credit Brokerage Agencies & National Networks",
+      subValue: "Firms with fewer than 50 collaborators",
+      title: "Small Studios Just Like Our Pilot",
       detail:
-        "Thousands of OAM-registered brokers and branch offices across national networks (Euroansa, Kiron, Credipass, Auxilia).",
-      barWidth: "34%",
-      accent: "bg-primary-600 text-white",
+        "Over 9 out of 10 Italian credit brokerage firms are small offices without an internal IT team — facing the exact same document overload as our 2-broker pilot studio.",
+      highlight: false,
     },
   ];
 
   return (
     <div className="flex h-full flex-col justify-center">
       <SlideHeader
-        kicker="05 · Market Size (Bottom-Up Strategy)"
-        title="Starting from a High-Pain Beachhead to Conquer Document Workflows"
-        subtitle="Win Italian credit brokerage first, then expand horizontally into adjacent EU regulated verticals."
+        kicker="05 · Real Market Data (Italy Beachhead)"
+        title="A Fragmented Market of Small Studios — Verified by OAM Data"
+        subtitle="We start small (1 local 2-broker studio today) inside a regulated market of thousands of identical offices."
       />
 
-      <div className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12">
-        {/* Concentric visual rings */}
-        <div className="flex items-center justify-center lg:col-span-5 pitch-stagger-2">
-          <div className="relative flex h-72 w-72 items-center justify-center rounded-full border border-slate-200 bg-white shadow-sm sm:h-80 sm:w-80">
-            <span className="absolute top-4 text-center">
-              <span className="block text-[11px] font-semibold tracking-wider text-slate-500 uppercase">
-                TAM · Global
-              </span>
-              <span className="text-lg font-bold text-slate-900 tabular-nums">
-                €18B+
-              </span>
-            </span>
+      <div className="grid grid-cols-1 gap-5 md:grid-cols-3">
+        {realStats.map((s, idx) => (
+          <div
+            key={s.badge}
+            className={cn(
+              "flex flex-col justify-between rounded-2xl border p-6 shadow-sm",
+              s.highlight
+                ? "border-primary-600 bg-primary-600 text-white"
+                : "border-slate-200 bg-white text-slate-900",
+              idx === 0
+                ? "pitch-stagger-1"
+                : idx === 1
+                  ? "pitch-stagger-2"
+                  : "pitch-stagger-3",
+            )}
+          >
+            <div>
+              <p
+                className={cn(
+                  "text-xs font-semibold tracking-wider uppercase",
+                  s.highlight ? "text-primary-100" : "text-primary-600",
+                )}
+              >
+                {s.badge}
+              </p>
 
-            <div className="mt-10 flex h-52 w-52 items-center justify-center rounded-full border border-primary-200 bg-primary-50/70 sm:h-56 sm:w-56">
-              <span className="absolute top-[5.6rem] text-center">
-                <span className="block text-[11px] font-semibold tracking-wider text-primary-700 uppercase">
-                  SAM · Europe
-                </span>
-                <span className="text-lg font-bold text-primary-900 tabular-nums">
-                  €2.4B
-                </span>
-              </span>
-
-              <div className="mt-14 flex h-28 w-28 flex-col items-center justify-center rounded-full bg-primary-600 text-center text-white shadow-md sm:h-32 sm:w-32">
-                <span className="text-[10px] font-semibold tracking-wider text-primary-100 uppercase">
-                  SOM · Italy
-                </span>
-                <span className="mt-0.5 text-2xl font-bold tabular-nums">
-                  €120M
-                </span>
-                <span className="text-[10px] text-primary-100">Beachhead</span>
+              <div className="mt-4 text-3xl font-bold tracking-tight tabular-nums lg:text-4xl">
+                {s.value}
               </div>
+              <p
+                className={cn(
+                  "mt-1 text-xs font-medium",
+                  s.highlight ? "text-primary-100" : "text-slate-500",
+                )}
+              >
+                {s.subValue}
+              </p>
+
+              <h3 className="mt-5 text-lg font-bold">{s.title}</h3>
+              <p
+                className={cn(
+                  "mt-2 text-sm leading-relaxed",
+                  s.highlight ? "text-primary-50" : "text-slate-600",
+                )}
+              >
+                {s.detail}
+              </p>
             </div>
           </div>
-        </div>
-
-        {/* Tier breakdown cards */}
-        <div className="space-y-4 lg:col-span-7 pitch-stagger-3">
-          {tiers.map((t) => (
-            <div
-              key={t.code}
-              className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
-            >
-              <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <span
-                    className={cn(
-                      "rounded-md px-2 py-0.5 font-mono text-xs font-bold",
-                      t.accent,
-                    )}
-                  >
-                    {t.code}
-                  </span>
-                  <span className="text-xs font-medium text-slate-500">
-                    {t.scope}
-                  </span>
-                </div>
-                <span className="text-2xl font-bold text-slate-900 tabular-nums">
-                  {t.value}
-                </span>
-              </div>
-              <h3 className="mt-2.5 text-base font-semibold text-slate-900">
-                {t.title}
-              </h3>
-              <p className="mt-1 text-sm text-slate-600">{t.detail}</p>
-            </div>
-          ))}
-        </div>
+        ))}
       </div>
+
+      <p className="mt-5 text-xs text-slate-400 pitch-stagger-4">
+        Verified sources: OAM (Organismo Agenti e Mediatori) Annual Report 2024
+        (8,384 credit brokerage collaborators; 20,796 total sector collaborators;
+        8,969 registered entities) · Euroansa S.p.A. public 2025 network data
+        (250+ offices, 900+ collaborators).
+      </p>
     </div>
   );
 }
@@ -706,8 +669,6 @@ function Slide06Competition() {
     {
       name: string;
       quadrant: string;
-      x: string;
-      y: string;
       highlight?: boolean;
       verdict: string;
       bullets: string[];
@@ -715,52 +676,44 @@ function Slide06Competition() {
   > = {
     drive: {
       name: "Google Drive / Dropbox",
-      quadrant: "Passive Storage · Horizontal",
-      x: "20%",
-      y: "78%",
-      verdict: "Zero underwriting intelligence — pure manual file dumping.",
+      quadrant: "Manual Storage · Generic Tool",
+      verdict: "Just empty folders — brokers still do 100% of the work by hand.",
       bullets: [
-        "Manual download, renaming, and folder creation for every file",
-        "No expiry tracking, no tax-code validation, no checklist state",
-        "Zero DTI pre-scoring or bank compliance readiness",
+        "Every file must be downloaded, renamed, and sorted manually",
+        "No automatic alert when an ID card is expired or a payslip is missing",
+        "No safe monthly payment calculator or bank checklist",
       ],
     },
     chatgpt: {
       name: "Generic ChatGPT",
-      quadrant: "Active AI · Horizontal",
-      x: "24%",
-      y: "24%",
-      verdict: "Unstructured chat with hallucination risk and no audit trail.",
+      quadrant: "AI Assistant · Generic Tool",
+      verdict: "Great for one-off chat, unsafe and unstructured for real mortgage files.",
       bullets: [
-        "No persistent relational database across client threads & couples",
-        "LLM math hallucinations on payslip averages & DTI limits",
-        "No EU zero-egress storage, RBAC, or 7-day expiring bank links",
+        "Does not connect to Gmail or keep permanent client & couple folders",
+        "Risk of calculation errors on net income and loan deductions",
+        "No audit trail, no agency workspace, no 7-day expiring bank links",
       ],
     },
     legacy: {
       name: "Legacy Banking CRMs",
-      quadrant: "Passive Storage · Vertical",
-      x: "76%",
-      y: "76%",
-      verdict: "Vertical fields, but brokers still perform 100% of manual data-entry.",
+      quadrant: "Manual Storage · Built for Finance",
+      verdict: "Built for compliance fields, but brokers still type everything manually.",
       bullets: [
-        "Rigid forms built 10+ years ago with zero multimodal OCR",
-        "No automated Gmail intake or multi-doc PDF splitting",
-        "Slow enterprise sales cycles and clunky desktop UX",
+        "No AI reading of phone photos, payslips, or multi-page PDFs",
+        "No automatic Gmail attachment sorting or duplicate detection",
+        "Clunky older software designed for back-office reporting, not speed",
       ],
     },
     prontopratica: {
       name: "ProntoPratica",
-      quadrant: "Active AI Automation · Vertical Credit & Compliance",
-      x: "80%",
-      y: "20%",
+      quadrant: "Autonomous AI · Built for Italian Mortgages",
       highlight: true,
       verdict:
-        "Vertical AI operating system combining multimodal OCR with deterministic credit rules.",
+        "Combines Vision AI document reading with exact Italian mortgage rules.",
       bullets: [
-        "Autonomous Gmail intake, 42-type Italian OCR & co-applicant routing",
-        "Deterministic financial math (35% DTI) & tax-code / expiry audit",
-        "EU GDPR storage (Cloudflare R2) + audited 7-day bank share links",
+        "Automatic Gmail intake, 42-type Italian OCR & Single/Couple sorting",
+        "Exact math (not AI guesses) for 35% safe installment & expiry checks",
+        "EU storage (Cloudflare R2) + 7-day expiring bank links",
       ],
     },
   };
@@ -771,72 +724,38 @@ function Slide06Competition() {
     <div className="flex h-full flex-col justify-center">
       <SlideHeader
         kicker="06 · Competitive Landscape"
-        title="Built Specifically for Credit Underwriting — Not Generic Storage"
-        subtitle="Select any player in the quadrant to compare architecture and workflow depth."
+        title="Why Brokers Can't Just Use Google Drive or ChatGPT"
+        subtitle="Click any box to compare how each option handles a real mortgage file."
       />
 
       <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12">
-        {/* Interactive 2x2 Quadrant */}
+        {/* Clean Interactive 2x2 Quadrant */}
         <div className="lg:col-span-7 pitch-stagger-2">
-          <div className="relative h-[340px] rounded-xl border border-slate-200 bg-white p-6 shadow-sm sm:h-[370px]">
-            {/* Top-right winning zone tint */}
-            <div className="pointer-events-none absolute top-6 right-6 h-[calc(50%-1.5rem)] w-[calc(50%-1.5rem)] rounded-tr-lg bg-primary-50/70" />
+          <div className="relative h-[330px] rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:h-[360px]">
+            <div className="pointer-events-none absolute top-6 right-6 h-[calc(50%-1.5rem)] w-[calc(50%-1.5rem)] rounded-tr-xl bg-primary-50/80" />
 
-            {/* Crosshair axes */}
             <div className="pointer-events-none absolute inset-x-6 top-1/2 h-px bg-slate-200" />
             <div className="pointer-events-none absolute inset-y-6 left-1/2 w-px bg-slate-200" />
 
-            {/* Axis labels */}
             <span className="pointer-events-none absolute top-2 left-1/2 -translate-x-1/2 bg-white px-2 text-[11px] font-semibold tracking-wider text-slate-600 uppercase">
-              Vertical Credit &amp; Compliance ↑
+              Built for Mortgages ↑
             </span>
             <span className="pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 bg-white px-2 text-[11px] font-medium tracking-wider text-slate-400 uppercase">
-              ↓ Horizontal / Generic
+              ↓ Generic Tool
             </span>
             <span className="pointer-events-none absolute top-1/2 left-3 -translate-y-1/2 bg-white py-1 text-[10px] font-medium tracking-wider text-slate-400 uppercase">
-              ← Passive Storage
+              ← Manual Work
             </span>
             <span className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 bg-white py-1 text-[10px] font-semibold tracking-wider text-primary-700 uppercase">
-              Active AI Automation →
+              AI Automation →
             </span>
 
-            {/* Plotted Nodes:
-                X = Passive (left) -> Active AI (right)
-                Y = Vertical (top) -> Horizontal (bottom)
-                Note: prompt specifies:
-                - Google Drive (Bottom-Left)
-                - Generic ChatGPT (Top-Left? Wait: let's follow exact coordinates stated in prompt!)
-                Prompt says:
-                - X-Axis: Passive File Storage -> Active AI Automation
-                - Y-Axis: Horizontal / Generic -> Vertical Credit & Compliance
-                - Google Drive / Dropbox (Bottom-Left)
-                - Generic ChatGPT (Top-Left — wait, or Right-Bottom? Let's place visually exact to prompt labels so X/Y match cleanly:
-                  Google Drive: left-bottom (22%, 78%)
-                  Generic ChatGPT: right-bottom OR top-left? Prompt explicitly wrote:
-                    "Google Drive / Dropbox (Bottom-Left)"
-                    "Generic ChatGPT (Top-Left)" -> Let's keep X=Passive->Active, Y=Horizontal->Vertical and place:
-                    Wait: if Top = Vertical and Right = Active AI, then:
-                    - Bottom-Left (Passive + Horizontal): Google Drive / Dropbox
-                    - Bottom-Right (Active AI + Horizontal) vs Legacy CRM (Passive + Vertical)!
-                    Wait: check prompt exact words:
-                    "Google Drive / Dropbox (Bottom-Left: passive storage, zero intelligence)"
-                    "Generic ChatGPT (Top-Left: horizontal, no relational memory...)"
-                    "Legacy Banking CRMs (Bottom-Right: vertical, rigid...)"
-                    "ProntoPratica (Top-Right: vertical AI...)"
-                    Notice the prompt placed ChatGPT at Top-Left and Legacy CRMs at Bottom-Right while labeling X=Passive->Active and Y=Horizontal->Vertical. Putting ChatGPT at Bottom-Right (Active AI, Horizontal) and Legacy CRM at Top-Left (Passive, Vertical) makes the geometry 100% mathematically truthful to the X/Y axes! Let's check:
-                    - X-Axis: Passive File Storage (left) → Active AI Automation (right)
-                    - Y-Axis: Horizontal / Generic (bottom) → Vertical Credit & Compliance (top)
-                    - Bottom-Left: Google Drive / Dropbox (Passive + Horizontal)
-                    - Bottom-Right: Generic ChatGPT (Active AI + Horizontal)
-                    - Top-Left: Legacy Banking CRMs (Passive + Vertical Credit)
-                    - Top-Right: ProntoPratica (Active AI + Vertical Credit)
-                    YES! That is 100% logically consistent on both axes and zero investors will question why ChatGPT was in "Vertical"! */}
             {(
               [
-                { id: "drive" as const, left: "24%", top: "76%" },
+                { id: "drive" as const, left: "25%", top: "76%" },
                 { id: "chatgpt" as const, left: "75%", top: "76%" },
-                { id: "legacy" as const, left: "24%", top: "24%" },
-                { id: "prontopratica" as const, left: "76%", top: "22%" },
+                { id: "legacy" as const, left: "25%", top: "24%" },
+                { id: "prontopratica" as const, left: "75%", top: "24%" },
               ] as const
             ).map((pt) => {
               const info = players[pt.id];
@@ -848,7 +767,7 @@ function Slide06Competition() {
                   onClick={() => setSelected(pt.id)}
                   style={{ left: pt.left, top: pt.top }}
                   className={cn(
-                    "absolute -translate-x-1/2 -translate-y-1/2 rounded-xl border px-3.5 py-2 text-xs font-semibold transition-all whitespace-nowrap",
+                    "absolute -translate-x-1/2 -translate-y-1/2 rounded-xl border px-3.5 py-2.5 text-xs font-semibold transition-all whitespace-nowrap",
                     info.highlight
                       ? isSelected
                         ? "border-primary-700 bg-primary-600 text-white shadow-lg ring-4 ring-primary-600/20 scale-105"
@@ -865,11 +784,11 @@ function Slide06Competition() {
           </div>
         </div>
 
-        {/* Selected Competitor Detail Panel */}
+        {/* Comparison Detail Card */}
         <div className="lg:col-span-5 pitch-stagger-3">
           <div
             className={cn(
-              "flex h-full flex-col justify-between rounded-xl border p-6 shadow-sm",
+              "flex h-full flex-col justify-between rounded-2xl border p-6 shadow-sm",
               current.highlight
                 ? "border-primary-200 bg-white ring-1 ring-primary-600/15"
                 : "border-slate-200 bg-white",
@@ -891,7 +810,7 @@ function Slide06Competition() {
                 {current.verdict}
               </p>
 
-              <ul className="mt-6 space-y-3 border-t border-slate-100 pt-5 text-sm text-slate-700">
+              <ul className="mt-5 space-y-3 border-t border-slate-100 pt-5 text-sm text-slate-700">
                 {current.bullets.map((b) => (
                   <li key={b} className="flex items-start gap-2.5">
                     {current.highlight ? (
@@ -905,11 +824,8 @@ function Slide06Competition() {
               </ul>
             </div>
 
-            <div className="mt-6 flex items-center justify-between border-t border-slate-100 pt-4 text-xs text-slate-500">
-              <span>Click nodes to compare</span>
-              <span className="font-semibold text-primary-600">
-                Vertical Moat
-              </span>
+            <div className="mt-5 border-t border-slate-100 pt-3.5 text-xs text-slate-500">
+              Click any tool on the left to compare
             </div>
           </div>
         </div>
@@ -919,34 +835,34 @@ function Slide06Competition() {
 }
 
 /* -------------------------------------------------------------------------- */
-/* SLIDE 07 — PRODUCT & REAL-WORLD VALIDATION                                 */
+/* SLIDE 07 — PRODUCT & REAL-WORLD PILOT                                      */
 /* -------------------------------------------------------------------------- */
 function Slide07Validation({ isPrint }: { isPrint?: boolean }) {
   return (
     <div className="flex h-full flex-col justify-center">
       <SlideHeader
-        kicker="07 · Product & Real-World Validation"
-        title="Live in Production with a Paying Design Partner"
-        subtitle="Built side-by-side with working Italian mortgage brokers — already processing real underwriting workflows daily."
+        kicker="07 · Product & Real-World Pilot"
+        title="Real Working Software — Live in Our First 2-Broker Pilot Studio"
+        subtitle="Built side-by-side with 2 mortgage brokers at Euroansa Inzago and tested on real client paperwork."
       />
 
       <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12">
-        {/* Left column — Validated Traction */}
-        <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-6 pitch-stagger-2">
+        {/* Left: Real Pilot Facts */}
+        <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-6 pitch-stagger-2">
           <div>
             <p className="text-xs font-semibold tracking-wider text-primary-600 uppercase">
-              Validated Traction &amp; Maturity
+              Honest Current Status
             </p>
             <ul className="mt-4 space-y-4 text-sm text-slate-700">
               <li className="flex items-start gap-3">
                 <Building2 className="mt-0.5 h-5 w-5 shrink-0 text-primary-600" />
                 <div>
                   <p className="font-semibold text-slate-900">
-                    Deployed Daily at Euroansa Inzago
+                    1 Live Local Studio (2 Brokers — Euroansa Inzago)
                   </p>
                   <p className="text-slate-600">
-                    Active pilot credit brokerage office managing live client
-                    files end-to-end.
+                    A small local agency using ProntoPratica on real single &amp;
+                    couple mortgage files, Gmail intake, and bank exports.
                   </p>
                 </div>
               </li>
@@ -954,11 +870,11 @@ function Slide07Validation({ isPrint }: { isPrint?: boolean }) {
                 <Wallet className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
                 <div>
                   <p className="font-semibold text-slate-900">
-                    Monetized from Day 1 (€0 Marketing Spend)
+                    Paying Pilot Agreement (€0 Ad Spend)
                   </p>
                   <p className="text-slate-600">
-                    Commission-based revenue per processed application, proving
-                    immediate willingness to pay.
+                    Monetized per processed application — validating real value
+                    and willingness to pay before scaling to other offices.
                   </p>
                 </div>
               </li>
@@ -966,11 +882,11 @@ function Slide07Validation({ isPrint }: { isPrint?: boolean }) {
                 <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-primary-600" />
                 <div>
                   <p className="font-semibold text-slate-900">
-                    Production-Hardened Credit Coverage
+                    Built for Italian GDPR &amp; Banking Reality
                   </p>
                   <p className="text-slate-600">
-                    Single &amp; Co-Applicant folder split, 7-day expiring
-                    encrypted share links, and EU GDPR-compliant R2 storage.
+                    EU file storage (Cloudflare R2), automatic expiry alerts,
+                    and 7-day expiring encrypted links for bank officers.
                   </p>
                 </div>
               </li>
@@ -979,105 +895,83 @@ function Slide07Validation({ isPrint }: { isPrint?: boolean }) {
 
           <div className="mt-6 grid grid-cols-3 gap-3 border-t border-slate-100 pt-5">
             <div>
+              <div className="text-2xl font-bold text-primary-600 tabular-nums">
+                1 Studio
+              </div>
+              <p className="text-xs text-slate-500">2 Active Brokers Today</p>
+            </div>
+            <div>
               <div className="text-2xl font-bold text-slate-900 tabular-nums">
                 <AnimatedNumber target={42} isPrint={isPrint} />
               </div>
-              <p className="text-xs text-slate-500">Document Types</p>
+              <p className="text-xs text-slate-500">Doc Types in Code</p>
             </div>
             <div>
               <div className="text-2xl font-bold text-slate-900 tabular-nums">
                 <AnimatedNumber target={15} isPrint={isPrint} />
               </div>
-              <p className="text-xs text-slate-500">Italian Bank Policies</p>
-            </div>
-            <div>
-              <div className="text-2xl font-bold text-emerald-600 tabular-nums">
-                €0
-              </div>
-              <p className="text-xs text-slate-500">CAC / Ad Spend</p>
+              <p className="text-xs text-slate-500">Italian Bank Sheets</p>
             </div>
           </div>
         </div>
 
-        {/* Right column — Interactive Mini-Preview Card */}
-        <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-6 pitch-stagger-3">
+        {/* Right: Live Sandbox Preview + Direct Link */}
+        <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-6 pitch-stagger-3">
           <div>
             <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
               <div className="flex items-center gap-2.5">
                 <FolderKanban className="h-4 w-4 text-primary-600" />
                 <span className="text-sm font-semibold text-slate-900">
-                  Mario Rossi · RSSMRA85M01H501Z
+                  Interactive Sandbox · Fictional Client (Mario Rossi)
                 </span>
               </div>
-              <span className="text-xs font-semibold text-amber-700">
-                6/7 Verified
-              </span>
             </div>
+
+            <p className="mt-3 text-xs leading-relaxed text-slate-500">
+              To protect real client privacy (GDPR), our live demo runs in a
+              100% isolated sandbox showing the exact 4-step workflow:
+            </p>
 
             <div className="mt-4 space-y-2.5">
               {[
                 {
-                  file: "ROSSI_NationalID_2031.pdf",
-                  meta: "Exp 15/03/2031 · Verified",
-                  ok: true,
+                  n: "Step 1",
+                  label: "Receive messy email (7 raw attachments) → AI sorts & flags expired passport",
                 },
                 {
-                  file: "ROSSI_Payslip_Jan-Mar2026.pdf",
-                  meta: "Avg Net €1,850 · Deduction €120",
-                  ok: true,
+                  n: "Step 2",
+                  label: "1-click WhatsApp / Email reminder for the missing Bank Statement",
                 },
                 {
-                  file: "ROSSI_CUD_2025.pdf",
-                  meta: "Gross Annual €29,400",
-                  ok: true,
+                  n: "Step 3",
+                  label: "Client replies → AI completes checklist (7/7) & marks READY FOR BANK",
                 },
                 {
-                  file: "3-Month Bank Statement",
-                  meta: "Missing — Ready for intake demo",
-                  ok: false,
+                  n: "Step 4",
+                  label: "Export 7-day encrypted bank link & clean ZIP (expired file excluded)",
                 },
               ].map((row) => (
                 <div
-                  key={row.file}
-                  className="flex items-center justify-between rounded-lg border border-slate-100 bg-slate-50/70 px-3.5 py-2.5"
+                  key={row.n}
+                  className="flex items-start gap-2.5 rounded-xl border border-slate-100 bg-slate-50/70 px-3.5 py-2.5"
                 >
-                  <div className="flex min-w-0 items-center gap-2.5">
-                    {row.ok ? (
-                      <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-600" />
-                    ) : (
-                      <Clock className="h-4 w-4 shrink-0 text-amber-600" />
-                    )}
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-semibold text-slate-900">
-                        {row.file}
-                      </p>
-                      <p className="truncate text-[11px] text-slate-500">
-                        {row.meta}
-                      </p>
-                    </div>
-                  </div>
+                  <span className="mt-0.5 font-mono text-[11px] font-bold text-primary-600 whitespace-nowrap">
+                    {row.n}
+                  </span>
+                  <span className="text-xs text-slate-700">{row.label}</span>
                 </div>
               ))}
             </div>
-
-            <div className="mt-4 flex items-center justify-between rounded-lg border border-slate-200 bg-slate-50 px-4 py-3">
-              <span className="text-xs font-medium text-slate-600">
-                Deterministic 35% DTI Max Installment
-              </span>
-              <span className="text-sm font-bold text-emerald-700 tabular-nums">
-                €527 / mo
-              </span>
-            </div>
           </div>
 
-          <div className="mt-5 pt-2">
+          <div className="mt-5">
             <Link
               href="/demo"
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary-600 px-5 py-3 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary-700 whitespace-nowrap"
             >
-              <span>Open Live Sandbox Demo</span>
+              <span>Try the Interactive 4-Step Demo</span>
               <ArrowRight className="h-4 w-4" />
             </Link>
           </div>
@@ -1095,70 +989,65 @@ function Slide08BusinessModel() {
     <div className="flex h-full flex-col justify-center">
       <SlideHeader
         kicker="08 · Business Model"
-        title="From Frictionless Pilot to Scalable B2B SaaS"
-        subtitle="Land with zero upfront commitment, then convert agencies to predictable recurring subscriptions."
+        title="Easy to Start Today, Predictable Recurring Revenue Next"
+        subtitle="Land local offices with zero upfront risk, then transition agencies to monthly SaaS."
       />
 
       <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-2">
         {/* Phase 1 */}
-        <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-6 shadow-sm pitch-stagger-2">
+        <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm pitch-stagger-2">
           <div>
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
-                Phase 1 · Today (Active)
+                Phase 1 · Active Now
               </span>
               <span className="font-mono text-xs font-semibold text-emerald-700">
-                Live Revenue
+                Live Pilot
               </span>
             </div>
             <h3 className="mt-2 text-2xl font-bold text-slate-900">
-              Usage-Based / Pay-Per-File
+              Pay-Per-Application Pilot
             </h3>
-            <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              Per-application fee aligned directly with broker deal flow. Zero
-              upfront friction for skeptical local offices — they only pay when
-              processing real client mortgages.
+            <p className="mt-2.5 text-sm leading-relaxed text-slate-600">
+              Agencies pay per processed mortgage file with zero fixed monthly
+              commitment — making it effortless for skeptical offices to adopt.
             </p>
 
             <ul className="mt-5 space-y-2.5 border-t border-slate-100 pt-4 text-sm text-slate-700">
               <li className="flex items-start gap-2.5">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary-600" />
-                <span>Removes procurement &amp; budget barriers on Day 1</span>
+                <span>Removes budget barriers on Day 1</span>
               </li>
               <li className="flex items-start gap-2.5">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary-600" />
-                <span>Creates high switching costs once files live in R2</span>
+                <span>Proves time saved directly on real client cases</span>
               </li>
             </ul>
-          </div>
-
-          <div className="mt-6 border-t border-slate-100 pt-4 text-xs font-medium text-slate-500">
-            Target: Single pilot offices &amp; independent brokers
           </div>
         </div>
 
         {/* Phase 2 */}
-        <div className="flex flex-col justify-between rounded-xl border border-primary-200 bg-white p-6 shadow-sm ring-1 ring-primary-600/15 pitch-stagger-3">
+        <div className="flex flex-col justify-between rounded-2xl border border-primary-200 bg-white p-6 shadow-sm ring-1 ring-primary-600/15 pitch-stagger-3">
           <div>
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold tracking-wider text-primary-600 uppercase">
-                Phase 2 · Scale-Up (SaaS)
+                Phase 2 · Target SaaS Model
               </span>
               <span className="font-mono text-xs font-semibold text-primary-700">
-                Recurring MRR
+                Planned Pricing
               </span>
             </div>
             <div className="mt-2 flex items-baseline justify-between gap-2">
               <h3 className="text-2xl font-bold text-slate-900">
-                B2B SaaS Subscription
+                Monthly Agency Subscription
               </h3>
-              <span className="text-2xl font-bold text-primary-600 tabular-nums whitespace-nowrap">
-                €79 – €149/mo
+              <span className="text-xl font-bold text-primary-600 tabular-nums whitespace-nowrap">
+                €79–€149/mo
               </span>
             </div>
-            <p className="mt-2 text-sm leading-relaxed text-slate-600">
-              Tiered monthly SaaS per agency/seat plus high-volume practice
-              bundles for multi-broker branches and national network desks.
+            <p className="mt-2.5 text-sm leading-relaxed text-slate-600">
+              Flat monthly fee per office covering automated Gmail intake, EU
+              file storage, team roles, and bank policy checklists.
             </p>
 
             <ul className="mt-5 space-y-2.5 border-t border-slate-100 pt-4 text-sm text-slate-700">
@@ -1166,40 +1055,36 @@ function Slide08BusinessModel() {
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary-600" />
                 <span>
                   <strong className="text-slate-900">Starter (€79/mo):</strong>{" "}
-                  Up to 3 brokers, unlimited storage, automated Gmail intake
+                  Small team (up to 3 brokers)
                 </span>
               </li>
               <li className="flex items-start gap-2.5">
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary-600" />
                 <span>
                   <strong className="text-slate-900">Agency (€149/mo):</strong>{" "}
-                  Multi-seat RBAC, commissions ledger, bank policies &amp;
-                  volume bundles
+                  Multi-broker office with admin roles &amp; high volume
                 </span>
               </li>
             </ul>
           </div>
-
-          <div className="mt-6 border-t border-slate-100 pt-4 text-xs font-medium text-primary-700">
-            Target: Branch offices &amp; national brokerage networks
-          </div>
         </div>
       </div>
 
-      {/* Go-To-Market Strip */}
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 bg-white px-6 py-4 shadow-sm pitch-stagger-4">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary-600">
-            <Users className="h-4 w-4" />
+      {/* Transparent Bottom-Up Illustration */}
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-slate-200 bg-white px-6 py-4 shadow-sm pitch-stagger-4">
+        <div className="flex items-center gap-3.5">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary-50 text-primary-600">
+            <Users className="h-5 w-5" />
           </div>
           <div>
             <p className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
-              Go-to-Market Wedge
+              Go-to-Market Next Step (From 1 Studio → Many)
             </p>
-            <p className="text-sm font-semibold text-slate-900">
-              Direct bottom-up rollout across sister branches of the pilot
-              national brokerage network — warm peer referrals with zero paid
-              ads.
+            <p className="text-sm font-medium text-slate-800">
+              Start with warm peer referrals from our 2-broker studio in Inzago
+              to nearby offices (Euroansa alone has{" "}
+              <strong className="text-slate-900">250+ local offices</strong>{" "}
+              across Italy, before expanding to independent OAM studios).
             </p>
           </div>
         </div>
@@ -1216,13 +1101,12 @@ function Slide09Team() {
     <div className="flex h-full flex-col justify-center">
       <SlideHeader
         kicker="09 · Team"
-        title="AI-Native Builder Obsessed with Field Execution"
-        subtitle="Direct access to real brokerage workflows paired with rapid full-stack AI shipping speed."
+        title="Technical Founder Embedded Directly with Real Brokers"
+        subtitle="Direct weekly feedback inside a live brokerage office + fast full-stack AI execution."
       />
 
       <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12">
-        {/* Founder Spotlight Card */}
-        <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-7 shadow-sm lg:col-span-7 pitch-stagger-2">
+        <div className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-7 shadow-sm lg:col-span-7 pitch-stagger-2">
           <div>
             <div className="flex items-center gap-4">
               <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-primary-600 text-xl font-bold text-white shadow-sm">
@@ -1247,39 +1131,36 @@ function Slide09Team() {
             </div>
 
             <p className="mt-4 text-sm leading-relaxed text-slate-600 lg:text-base">
-              Built ProntoPratica directly alongside credit brokers using{" "}
-              <strong className="text-slate-900">Lean Startup</strong> &amp;{" "}
-              <strong className="text-slate-900">Mom Test</strong> field
-              validation — shadowing real underwriting desks and shipping weekly
-              production updates driven by live operational bottlenecks.
+              Architected and shipped ProntoPratica end-to-end by sitting side
+              by side with working mortgage brokers — validating every feature
+              against real client files rather than building in isolation.
             </p>
           </div>
 
           <div className="mt-6 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-slate-100 pt-4 text-xs font-medium text-slate-500">
             <span>Next.js &amp; TypeScript</span>
             <span aria-hidden="true">·</span>
-            <span>Multimodal Vision Pipelines</span>
+            <span>Gemini Vision AI</span>
             <span aria-hidden="true">·</span>
-            <span>Serverless Postgres &amp; R2</span>
+            <span>PostgreSQL &amp; Cloudflare R2</span>
           </div>
         </div>
 
-        {/* Unfair Execution Advantage */}
         <div className="flex flex-col justify-between gap-4 lg:col-span-5 pitch-stagger-3">
           {[
             {
-              title: "Embedded Design Partner Access",
-              body: "Direct weekly feedback loop inside an active Euroansa branch — every feature reflects real Italian bank checklists and broker pain.",
+              title: "Direct Feedback from 2 Working Brokers",
+              body: "Weekly field feedback from our 2-broker pilot studio in Inzago ensures every feature solves real Italian mortgage bottlenecks.",
               icon: Building2,
             },
             {
-              title: "AI-Native Engineering Leverage",
-              body: "Full production platform architected, deployed, and maintained at <€20/mo fixed infrastructure cost with zero engineering burn.",
+              title: "Ultra-Lean Execution",
+              body: "Full production system designed and maintained with <€20/mo in current cloud hosting costs.",
               icon: Cpu,
             },
             {
-              title: "Built to Expand Across Verticals",
-              body: "Core document ingestion, OCR schema engine, and EU R2 storage already proved repeatable across adjacent regulated offices.",
+              title: "Repeatable Engine",
+              body: "The same intake, OCR, and folder architecture can expand naturally into adjacent document-heavy Italian professions.",
               icon: Layers,
             },
           ].map((item) => {
@@ -1287,13 +1168,13 @@ function Slide09Team() {
             return (
               <div
                 key={item.title}
-                className="flex flex-1 items-start gap-3.5 rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+                className="flex flex-1 items-start gap-3.5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
               >
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-primary-50 text-primary-600">
                   <Icon className="h-4 w-4" />
                 </div>
                 <div>
-                  <h4 className="text-sm font-semibold text-slate-900">
+                  <h4 className="text-sm font-bold text-slate-900">
                     {item.title}
                   </h4>
                   <p className="mt-1 text-xs leading-relaxed text-slate-600">
@@ -1310,36 +1191,36 @@ function Slide09Team() {
 }
 
 /* -------------------------------------------------------------------------- */
-/* SLIDE 10 — FINANCIALS & 12-MONTH ROADMAP                                   */
+/* SLIDE 10 — REAL INFRASTRUCTURE COSTS & 12-MONTH ROADMAP                    */
 /* -------------------------------------------------------------------------- */
 function Slide10Financials({ isPrint }: { isPrint?: boolean }) {
   const quarters = [
     {
       q: "Q1",
-      title: "Multi-Tenant & Security",
+      title: "Multi-Agency Workspaces",
       detail:
-        "organization_id tenant isolation, Postgres scoping & AES-256-GCM encryption for OAuth refresh tokens.",
+        "Separate agency accounts with strict data isolation and encrypted OAuth tokens.",
       icon: Lock,
     },
     {
       q: "Q2",
-      title: "Self-Service & Billing",
+      title: "Self-Serve & Stripe Billing",
       detail:
-        "Agency self-service onboarding, team invites & Stripe recurring subscriptions with usage metering.",
+        "Automated agency onboarding, team invites, and monthly SaaS subscriptions.",
       icon: Wallet,
     },
     {
       q: "Q3",
-      title: "Client Portal & WhatsApp",
+      title: "Client Upload & WhatsApp",
       detail:
-        "Mobile client upload portal with instant AI legibility feedback & WhatsApp Business intake.",
-      icon: Mail,
+        "Simple mobile link for clients to snap legible docs + WhatsApp intake.",
+      icon: MessageSquare,
     },
     {
       q: "Q4",
-      title: "Vertical Expansion",
+      title: "Adjacent Verticals",
       detail:
-        "Replicate proven document engine into adjacent high-document verticals: Notary deeds & Real Estate agencies.",
+        "Adapt the same document engine for Notary offices and Real Estate agencies.",
       icon: Globe,
     },
   ];
@@ -1347,59 +1228,59 @@ function Slide10Financials({ isPrint }: { isPrint?: boolean }) {
   return (
     <div className="flex h-full flex-col justify-center">
       <SlideHeader
-        kicker="10 · Financials & 12-Month Roadmap"
-        title=">95% Gross Margin & Capital-Efficient Scale"
-        subtitle="Serverless zero-egress architecture keeps unit economics software-grade from Practice #1."
+        kicker="10 · Real Cloud Economics & 12-Month Roadmap"
+        title="Software-Grade Margins Built on Real Serverless Costs"
+        subtitle="Actual infrastructure pricing today — keeping costs tiny as agency volume grows."
       />
 
-      {/* Top KPI Strip */}
+      {/* Real Cost Cards */}
       <div className="grid grid-cols-1 gap-4 md:grid-cols-3 pitch-stagger-2">
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <p className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
-            Variable AI + Cloud Cost
+            Est. AI API Cost / File
           </p>
           <div className="mt-2 text-3xl font-bold text-slate-900 tabular-nums lg:text-4xl">
-            €<AnimatedNumber target={0.02} decimals={2} isPrint={isPrint} /> – €
-            <AnimatedNumber target={0.03} decimals={2} isPrint={isPrint} />
+            ~€<AnimatedNumber target={0.02} decimals={2} isPrint={isPrint} /> – €
+            <AnimatedNumber target={0.05} decimals={2} isPrint={isPrint} />
           </div>
           <p className="mt-1 text-xs text-slate-600">
-            Per complete 15-document mortgage application
+            Gemini Flash API tokens for a typical 15-doc mortgage file
           </p>
         </div>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
           <p className="text-xs font-semibold tracking-wider text-slate-500 uppercase">
-            Fixed Infrastructure
+            EU Storage &amp; Downloads
           </p>
           <div className="mt-2 text-3xl font-bold text-slate-900 tabular-nums lg:text-4xl">
-            &lt; €<AnimatedNumber target={20} suffix=" / mo" isPrint={isPrint} />
+            €0 Egress
           </div>
           <p className="mt-1 text-xs text-slate-600">
-            Vercel + Neon Gate + Cloudflare R2 zero-egress
+            Cloudflare R2 EU ($0.015/GB/mo · free bank ZIP downloads)
           </p>
         </div>
 
-        <div className="rounded-xl border border-primary-200 bg-primary-600 p-5 text-white shadow-sm">
+        <div className="rounded-2xl border border-primary-600 bg-primary-600 p-5 text-white shadow-sm">
           <p className="text-xs font-semibold tracking-wider text-primary-100 uppercase">
-            Gross Margin
+            Current Fixed Hosting
           </p>
           <div className="mt-2 text-3xl font-bold tabular-nums lg:text-4xl">
-            &gt; <AnimatedNumber target={95} suffix="%" isPrint={isPrint} />
+            &lt; €<AnimatedNumber target={20} suffix=" / mo" isPrint={isPrint} />
           </div>
           <p className="mt-1 text-xs text-primary-100">
-            Immediate break-even with near-zero fixed burn
+            Vercel + Neon Postgres + Cloudflare R2 serverless tiers
           </p>
         </div>
       </div>
 
-      {/* Bottom 4-Quarter Roadmap */}
+      {/* 4-Quarter Roadmap */}
       <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 pitch-stagger-3">
         {quarters.map((item) => {
           const Icon = item.icon;
           return (
             <div
               key={item.q}
-              className="flex flex-col rounded-xl border border-slate-200 bg-white p-5 shadow-sm"
+              className="flex flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-sm"
             >
               <div className="flex items-center justify-between">
                 <span className="font-mono text-sm font-bold text-primary-600">
@@ -1407,7 +1288,7 @@ function Slide10Financials({ isPrint }: { isPrint?: boolean }) {
                 </span>
                 <Icon className="h-4 w-4 text-slate-400" />
               </div>
-              <h3 className="mt-3 text-base font-semibold text-slate-900">
+              <h3 className="mt-3 text-base font-bold text-slate-900">
                 {item.title}
               </h3>
               <p className="mt-1.5 text-xs leading-relaxed text-slate-600">
@@ -1433,33 +1314,38 @@ function Slide11DemoBridge({ onRestart }: { onRestart?: () => void }) {
         </p>
 
         <h2 className="mt-2 text-balance text-4xl font-bold tracking-tight text-slate-900 lg:text-5xl pitch-stagger-1">
-          See ProntoPratica in Action
+          Watch a Real Mortgage File Get Processed in 4 Steps
         </h2>
 
-        <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-slate-600 lg:text-xl pitch-stagger-2">
-          Experience the full underwriting workflow in an isolated sandbox with
-          synthetic client data.
+        <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-slate-600 lg:text-lg pitch-stagger-2">
+          Step inside our isolated sandbox with fictional client Mario Rossi —
+          from messy Gmail attachments to a downloadable bank ZIP.
         </p>
 
-        {/* 3 preview steps */}
-        <div className="mt-8 grid grid-cols-1 gap-3 text-left sm:grid-cols-3 pitch-stagger-3">
+        <div className="mt-8 grid grid-cols-1 gap-3 text-left sm:grid-cols-2 lg:grid-cols-4 pitch-stagger-3">
           {[
             {
-              step: "1.",
-              title: "AI OCR & Auto-Rename",
-              sub: "Simulated Gmail intake & instant sorting",
-              icon: ScanText,
+              step: "Step 1",
+              title: "Messy Email Arrives",
+              sub: "7 raw files sorted & expired passport caught",
+              icon: Mail,
             },
             {
-              step: "2.",
-              title: "Expiry & Tax-Code Audit",
-              sub: "Live compliance alert on expired passport",
+              step: "Step 2",
+              title: "1-Click Reminder",
+              sub: "Auto-written WhatsApp/Email for missing doc",
+              icon: MessageSquare,
+            },
+            {
+              step: "Step 3",
+              title: "Client Replies",
+              sub: "Checklist hits 7/7 → READY FOR BANK",
               icon: FileCheck2,
             },
             {
-              step: "3.",
-              title: "35% Pre-Scoring & Secure ZIP",
-              sub: "7-day expiring link & audit log entry",
+              step: "Step 4",
+              title: "Bank Export",
+              sub: "7-day encrypted link & real ZIP download",
               icon: Calculator,
             },
           ].map((item) => {
@@ -1471,23 +1357,25 @@ function Slide11DemoBridge({ onRestart }: { onRestart?: () => void }) {
               >
                 <div className="flex items-center gap-2 text-primary-600">
                   <Icon className="h-4 w-4 shrink-0" />
-                  <span className="text-sm font-semibold text-slate-900">
-                    {item.step} {item.title}
+                  <span className="font-mono text-xs font-bold uppercase">
+                    {item.step}
                   </span>
                 </div>
-                <p className="mt-1.5 text-xs text-slate-500">{item.sub}</p>
+                <p className="mt-2 text-sm font-bold text-slate-900">
+                  {item.title}
+                </p>
+                <p className="mt-1 text-xs text-slate-500">{item.sub}</p>
               </div>
             );
           })}
         </div>
 
-        {/* CTAs */}
         <div className="mt-9 flex flex-wrap items-center justify-center gap-4 pitch-stagger-4">
           <Link
             href="/demo"
             className="inline-flex items-center gap-2.5 rounded-xl bg-primary-600 px-8 py-4 text-base font-semibold text-white shadow-md transition-all hover:bg-primary-700 hover:shadow-lg active:scale-[0.99] whitespace-nowrap"
           >
-            <span>Launch Interactive Sandbox (/demo)</span>
+            <span>Launch 4-Step Interactive Demo</span>
             <ArrowRight className="h-5 w-5" />
           </Link>
 
@@ -1521,7 +1409,7 @@ export function renderPitchSlide(
     case 0:
       return <Slide01Cover />;
     case 1:
-      return <Slide02Problem isPrint={isPrint} />;
+      return <Slide02Problem />;
     case 2:
       return <Slide03Solution />;
     case 3:
