@@ -123,3 +123,136 @@
     cursor: pointer;
   }
 }
+
+@keyframes pitchSlideInNext {
+  from {
+    opacity: 0;
+    transform: translate3d(24px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes pitchSlideInPrev {
+  from {
+    opacity: 0;
+    transform: translate3d(-24px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes pitchFadeUp {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 14px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes pitchFlowTravel {
+  0% {
+    transform: translate3d(-100%, 0, 0);
+    opacity: 0;
+  }
+  30% {
+    opacity: 1;
+  }
+  70% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(220%, 0, 0);
+    opacity: 0;
+  }
+}
+
+.pitch-enter-next {
+  animation: pitchSlideInNext 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.pitch-enter-prev {
+  animation: pitchSlideInPrev 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.pitch-stagger-1 {
+  animation: pitchFadeUp 420ms cubic-bezier(0.16, 1, 0.3, 1) 60ms both;
+}
+
+.pitch-stagger-2 {
+  animation: pitchFadeUp 420ms cubic-bezier(0.16, 1, 0.3, 1) 140ms both;
+}
+
+.pitch-stagger-3 {
+  animation: pitchFadeUp 420ms cubic-bezier(0.16, 1, 0.3, 1) 220ms both;
+}
+
+.pitch-stagger-4 {
+  animation: pitchFadeUp 420ms cubic-bezier(0.16, 1, 0.3, 1) 300ms both;
+}
+
+.pitch-flow-beam {
+  animation: pitchFlowTravel 2.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .pitch-enter-next,
+  .pitch-enter-prev,
+  .pitch-stagger-1,
+  .pitch-stagger-2,
+  .pitch-stagger-3,
+  .pitch-stagger-4,
+  .pitch-flow-beam {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
+@media print {
+  @page {
+    size: 16in 9in;
+    margin: 0;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .pitch-print-slide {
+    width: 16in;
+    height: 9in;
+    overflow: hidden;
+    page-break-after: always;
+    break-after: page;
+    page-break-inside: avoid;
+    break-inside: avoid;
+    display: flex !important;
+    flex-direction: column;
+    justify-content: center;
+    background: #f8fafc !important;
+  }
+
+  .pitch-print-slide:last-child {
+    page-break-after: auto;
+    break-after: auto;
+  }
+
+  .pitch-print-slide * {
+    animation: none !important;
+    transition: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}
+
