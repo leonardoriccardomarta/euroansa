@@ -936,19 +936,19 @@ function Slide07Validation({ isPrint }: { isPrint?: boolean }) {
               {[
                 {
                   n: "Step 1",
-                  label: "Receive messy email (7 raw attachments) → AI sorts & flags expired passport",
+                  label: "Receive messy email (6 raw files) → AI sorts 5/7 & catches expired 2022 passport",
                 },
                 {
                   n: "Step 2",
-                  label: "1-click WhatsApp / Email reminder for the missing Bank Statement",
+                  label: "1-click WhatsApp / Email reminder asking for valid ID + Q1 Bank Statement",
                 },
                 {
                   n: "Step 3",
-                  label: "Client replies → AI completes checklist (7/7) & marks READY FOR BANK",
+                  label: "Client replies with both files → AI hits 7/7 & marks READY FOR BANK",
                 },
                 {
                   n: "Step 4",
-                  label: "Export 7-day encrypted bank link & clean ZIP (expired file excluded)",
+                  label: "Export 7-day encrypted bank link & real ZIP (expired file excluded)",
                 },
               ].map((row) => (
                 <div
@@ -1327,19 +1327,19 @@ function Slide11DemoBridge({ onRestart }: { onRestart?: () => void }) {
             {
               step: "Step 1",
               title: "Messy Email Arrives",
-              sub: "7 raw files sorted & expired passport caught",
+              sub: "6 raw files sorted & expired passport blocked",
               icon: Mail,
             },
             {
               step: "Step 2",
               title: "1-Click Reminder",
-              sub: "Auto-written WhatsApp/Email for missing doc",
+              sub: "Auto-asks for valid ID + Q1 bank statement",
               icon: MessageSquare,
             },
             {
               step: "Step 3",
               title: "Client Replies",
-              sub: "Checklist hits 7/7 → READY FOR BANK",
+              sub: "Both files verified → 7/7 READY FOR BANK",
               icon: FileCheck2,
             },
             {

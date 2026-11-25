@@ -115,21 +115,22 @@ const FOLDERS: Array<{ id: DemoFolder; label: string; emptyHint: string }> = [
 
 const FIRST_EMAIL_BATCH: DemoDoc[] = [
   {
-    id: "doc-ci",
+    id: "doc-pass-expired",
     folder: "ROSSI DOC",
-    fileName: "ROSSI_NationalID_2031.pdf",
-    originalFileName: "IMG_20260412_WA0004.jpg",
-    category: "National ID Card (Front & Back)",
-    checklistKey: "national_id",
-    status: "verified",
-    summary: "Valid until 15/03/2031 · Verified",
-    sizeLabel: "1.4 MB",
+    fileName: "ROSSI_Passport_2022.pdf",
+    originalFileName: "passaporto_vecchio_scan.pdf",
+    category: "Identity Document (Passport)",
+    status: "expired",
+    summary: "Expired 10/04/2022 · Rejected & Blocked from Bank ZIP",
+    sizeLabel: "1.6 MB",
     uploadedAt: "Just now",
-    docPreviewType: "id",
+    docPreviewType: "passport",
     extracted: {
       holder: "Mario Rossi",
       fiscalCode: "RSSMRA85M01H501Z",
-      expiryDate: "15/03/2031",
+      expiryDate: "10/04/2022",
+      issueNote:
+        "Document expired on 10/04/2022. Quarantined automatically and flagged so the broker requests a valid ID.",
     },
   },
   {
@@ -229,50 +230,52 @@ const FIRST_EMAIL_BATCH: DemoDoc[] = [
       grossAnnual: "€29,400.00",
     },
   },
+];
+
+const REPLY_EMAIL_DOCS: DemoDoc[] = [
   {
-    id: "doc-pass-expired",
+    id: "doc-ci",
     folder: "ROSSI DOC",
-    fileName: "ROSSI_Passport_2022.pdf",
-    originalFileName: "passaporto_vecchio_scan.pdf",
-    category: "Passport (Additional ID)",
-    status: "expired",
-    summary: "Expired 10/04/2022 · Blocked from Bank ZIP",
-    sizeLabel: "1.6 MB",
+    fileName: "ROSSI_NationalID_2031.pdf",
+    originalFileName: "IMG_20260412_WA0004.jpg",
+    category: "Valid Identity Document (National ID)",
+    checklistKey: "national_id",
+    status: "verified",
+    summary: "Valid until 15/03/2031 · Verified (Replaces Expired Passport)",
+    sizeLabel: "1.4 MB",
     uploadedAt: "Just now",
-    docPreviewType: "passport",
+    isNew: true,
+    docPreviewType: "id",
     extracted: {
       holder: "Mario Rossi",
       fiscalCode: "RSSMRA85M01H501Z",
-      expiryDate: "10/04/2022",
-      issueNote:
-        "Document expired on 10/04/2022. Quarantined automatically so the bank will not reject the package.",
+      expiryDate: "15/03/2031",
+    },
+  },
+  {
+    id: "doc-ec",
+    folder: "ROSSI DOC",
+    fileName: "ROSSI_BankStatement_Q1_2026.pdf",
+    originalFileName: "Movimenti_Conto_Q1.pdf",
+    category: "3-Month Bank Statement",
+    checklistKey: "bank_statement",
+    status: "verified",
+    summary: "Intesa Sanpaolo · Jan–Mar 2026 · Verified",
+    sizeLabel: "2.3 MB",
+    uploadedAt: "Just now",
+    isNew: true,
+    docPreviewType: "bank",
+    extracted: {
+      holder: "Mario Rossi",
+      fiscalCode: "RSSMRA85M01H501Z",
+      bankName: "Intesa Sanpaolo",
+      referencePeriod: "Jan – Mar 2026",
     },
   },
 ];
 
-const REPLY_EMAIL_DOC: DemoDoc = {
-  id: "doc-ec",
-  folder: "ROSSI DOC",
-  fileName: "ROSSI_BankStatement_Q1_2026.pdf",
-  originalFileName: "Movimenti_Conto_Q1.pdf",
-  category: "3-Month Bank Statement",
-  checklistKey: "bank_statement",
-  status: "verified",
-  summary: "Intesa Sanpaolo · Jan–Mar 2026 · Verified",
-  sizeLabel: "2.3 MB",
-  uploadedAt: "Just now",
-  isNew: true,
-  docPreviewType: "bank",
-  extracted: {
-    holder: "Mario Rossi",
-    fiscalCode: "RSSMRA85M01H501Z",
-    bankName: "Intesa Sanpaolo",
-    referencePeriod: "Jan – Mar 2026",
-  },
-};
-
 const CHECKLIST_ITEMS = [
-  { key: "national_id", label: "National ID Card", sub: "Valid ID (front & back)" },
+  { key: "national_id", label: "Valid Identity Document", sub: "Unexpired National ID or Passport" },
   { key: "health_card", label: "Health Card / Tax Code", sub: "Italian Codice Fiscale" },
   { key: "payslip_1", label: "Payslip — Jan 2026", sub: "Net salary & deductions" },
   { key: "payslip_2", label: "Payslip — Feb 2026", sub: "Net salary & deductions" },
@@ -500,7 +503,7 @@ export function DemoSandboxClient() {
       timestamp: "09:12",
       action: "New Email Detected in Gmail Inbox",
       detail:
-        "mario.rossi@email.it sent 7 unsorted attachments (photos & PDFs) — waiting for AI intake.",
+        "mario.rossi@email.it sent 6 unsorted attachments (photos & PDFs) — waiting for AI intake.",
       actor: "Gmail Sync",
       tone: "primary",
     },
@@ -591,17 +594,17 @@ export function DemoSandboxClient() {
         {
           id: `log-step1-${Date.now() + 1}`,
           timestamp: "Just now",
-          action: "AI Intake & Sorting Finished",
+          action: "AI Intake & Sorting Finished (5/7)",
           detail:
-            "6 valid documents renamed & verified · Safe payment calculated: €527/mo (35% rule) · 1 doc still missing.",
+            "5 valid documents renamed & verified · Safe payment calculated: €527/mo · Missing valid ID & Bank Statement.",
           actor: "ProntoPratica AI",
           tone: "emerald",
         },
         ...prev,
       ]);
-      toast.success("Step 1 complete: 6 documents verified, 1 expired blocked", {
+      toast.success("Step 1 complete: 5 verified, 1 expired passport blocked", {
         description:
-          "3-Month Bank Statement is missing. Proceed to Step 2 to send Mario a 1-click reminder.",
+          "Missing: Valid ID (passport expired 2022) + 3-Month Bank Statement. Proceed to Step 2 to send Mario a reminder.",
       });
     }, (FIRST_EMAIL_BATCH.length + 1) * 260);
     timersRef.current.push(finishTimer);
@@ -612,7 +615,7 @@ export function DemoSandboxClient() {
     setReminderOpen(true);
   };
 
-  // Dynamic Client Reminder copy
+  // Dynamic Client Reminder copy (100% synced with actual missing/expired items!)
   const reminderText = React.useMemo(() => {
     const missingItems = CHECKLIST_ITEMS.filter(
       (item) => !satisfiedKeys.has(item.key),
@@ -621,33 +624,44 @@ export function DemoSandboxClient() {
 
     if (reminderChannel === "email") {
       lines.push(
-        "Subject: Quick update on your mortgage application — 1 document missing (Mario Rossi)",
+        missingItems.length === 0
+          ? "Subject: Great news — All mortgage documents verified (Mario Rossi)"
+          : `Subject: Quick update on your mortgage application — ${missingItems.length} documents needed (Mario Rossi)`,
       );
       lines.push("");
     }
 
     lines.push("Hi Mario,");
     lines.push("");
-    lines.push(
-      "Thanks for sending your documents for the €180,000 First-Home Mortgage! We already verified your ID, Tax Code, 3 Payslips, and CUD.",
-    );
-    lines.push("");
-    lines.push("To send your file to the bank, we just need:");
-    lines.push("");
 
-    for (const item of missingItems) {
-      lines.push(`• [MISSING] ${item.label} (${item.sub})`);
-    }
-    for (const exp of expiredDocs) {
+    if (missingItems.length === 0) {
       lines.push(
-        `• [EXPIRED — NOT NEEDED] Note: the passport you attached (${exp.originalFileName}) expired on ${exp.extracted.expiryDate}. Your National ID is already valid until 2031, so we excluded the expired passport automatically.`,
+        "Thank you! We received your valid National ID Card (valid until 2031) and your Q1 2026 Bank Statement. Your €180,000 First-Home Mortgage file is now 100% complete and ready for bank submission.",
+      );
+    } else {
+      lines.push(
+        "Thanks for sending your documents for the €180,000 First-Home Mortgage! We already verified your Tax Code, 3 Payslips, and CUD 2025.",
+      );
+      lines.push("");
+      lines.push("To finalize your file for the bank, we still need 2 items:");
+      lines.push("");
+
+      for (const item of missingItems) {
+        if (item.key === "national_id" && expiredDocs.length > 0) {
+          lines.push(
+            `• [EXPIRED ID] Valid Identity Document — the passport you attached (${expiredDocs[0]?.originalFileName}) expired on ${expiredDocs[0]?.extracted.expiryDate}. Please send a photo of your valid National ID Card or renewed Passport.`,
+          );
+        } else {
+          lines.push(`• [MISSING] ${item.label} (${item.sub})`);
+        }
+      }
+
+      lines.push("");
+      lines.push(
+        "Just reply to this message with both files attached — our system will verify and file them automatically.",
       );
     }
 
-    lines.push("");
-    lines.push(
-      "Just reply to this message with the PDF attached — our system will file it automatically.",
-    );
     lines.push("");
     lines.push("Best regards,");
     lines.push("ProntoPratica Underwriting Desk");
@@ -667,7 +681,7 @@ export function DemoSandboxClient() {
     }
   };
 
-  // STEP 3: Simulate client replying with missing Bank Statement
+  // STEP 3: Simulate client replying with BOTH requested documents (Valid National ID + Bank Statement)
   const handleRunStep3 = () => {
     if (isProcessingStep3 || step3Done) return;
     if (!step1Done) {
@@ -681,8 +695,10 @@ export function DemoSandboxClient() {
 
     const t = window.setTimeout(() => {
       setDocs((prev) => {
-        if (prev.some((d) => d.id === REPLY_EMAIL_DOC.id)) return prev;
-        return [REPLY_EMAIL_DOC, ...prev];
+        const toAdd = REPLY_EMAIL_DOCS.filter(
+          (incoming) => !prev.some((d) => d.id === incoming.id),
+        );
+        return [...toAdd, ...prev];
       });
       setIsProcessingStep3(false);
       setStep3Done(true);
@@ -690,9 +706,9 @@ export function DemoSandboxClient() {
         {
           id: `log-step3-${Date.now()}`,
           timestamp: "Just now",
-          action: "Client Reply Processed → READY FOR BANK",
+          action: "Client Reply Processed (2 Files) → READY FOR BANK",
           detail:
-            "Movimenti_Conto_Q1.pdf matched to Mario Rossi → renamed ROSSI_BankStatement_Q1_2026.pdf (Checklist 7/7).",
+            "Verified ROSSI_NationalID_2031.pdf (replaces expired passport) + ROSSI_BankStatement_Q1_2026.pdf · Checklist 7/7.",
           actor: "ProntoPratica AI",
           tone: "emerald",
         },
@@ -700,7 +716,7 @@ export function DemoSandboxClient() {
       ]);
       toast.success("Checklist 7/7 complete — Case is now READY FOR BANK!", {
         description:
-          "Proceed to Step 4 to generate the 7-day encrypted bank link and download the clean ZIP.",
+          "Both requested files (Valid National ID + Q1 Bank Statement) verified. Expired passport remains excluded.",
       });
     }, 950);
     timersRef.current.push(t);
@@ -845,7 +861,7 @@ export function DemoSandboxClient() {
         timestamp: "09:12",
         action: "New Email Detected in Gmail Inbox",
         detail:
-          "mario.rossi@email.it sent 7 unsorted attachments (photos & PDFs) — waiting for AI intake.",
+          "mario.rossi@email.it sent 6 unsorted attachments (photos & PDFs) — waiting for AI intake.",
         actor: "Gmail Sync",
         tone: "primary",
       },
@@ -863,10 +879,10 @@ export function DemoSandboxClient() {
         : 4;
 
   const stepNarration: Record<number, string> = {
-    1: "A client just emailed 7 messy photos & PDFs. Normally a broker spends 30+ minutes renaming and checking them by hand. Click 'Run AI Intake' below to watch ProntoPratica do it live.",
-    2: "ProntoPratica verified 6 files, computed the safe mortgage payment (€527/mo), spotted a missing Bank Statement, and blocked an expired 2022 Passport. Click Step 2 to send Mario a 1-click reminder.",
-    3: "Your reminder is ready. Click Step 3 to simulate Mario replying with his missing 3-Month Bank Statement and watch the case flip to READY FOR BANK.",
-    4: "All 7 required documents are verified and the expired passport is safely quarantined. Click Step 4 to generate the 7-day bank link and download the real ZIP package.",
+    1: "Mario just emailed 6 unsorted files — including an expired 2022 passport and no bank statement. Click 'Run AI Intake' below to watch ProntoPratica sort, verify, and catch both issues live.",
+    2: "ProntoPratica verified 5 files, computed the safe mortgage payment (€527/mo), rejected the expired 2022 Passport, and spotted the missing Bank Statement. Click Step 2 to draft Mario's reminder for both items.",
+    3: "Your reminder asks Mario for a valid ID and his Q1 Bank Statement. Click Step 3 to simulate Mario replying with BOTH files and watch the case hit 7/7 → READY FOR BANK.",
+    4: "All 7 required documents are now verified (valid National ID received) and the expired 2022 passport stays quarantined out of the bundle. Click Step 4 to generate the 7-day bank link and download the real ZIP.",
   };
 
   return (
@@ -1000,9 +1016,9 @@ export function DemoSandboxClient() {
               </div>
               <p className="mt-2 text-sm font-bold">
                 {isProcessingStep1
-                  ? "AI Reading 7 Files…"
+                  ? "AI Reading 6 Files…"
                   : step1Done
-                    ? "Email Sorted (6/7)"
+                    ? "Email Sorted (5/7)"
                     : "Run AI Intake on Email"}
               </p>
               <p
@@ -1054,7 +1070,7 @@ export function DemoSandboxClient() {
                       : "text-slate-500",
                 )}
               >
-                Auto-asks for missing statement
+                Asks for valid ID + bank statement
               </p>
             </button>
 
@@ -1084,9 +1100,9 @@ export function DemoSandboxClient() {
               </div>
               <p className="mt-2 text-sm font-bold">
                 {isProcessingStep3
-                  ? "Matching Reply…"
+                  ? "Matching 2 Files…"
                   : step3Done
-                    ? "Bank Statement Added"
+                    ? "Valid ID + Statement Added"
                     : "Simulate Client Reply"}
               </p>
               <p
@@ -1196,7 +1212,7 @@ export function DemoSandboxClient() {
                   {isReadyForBank
                     ? "READY FOR BANK"
                     : step1Done
-                      ? "INCOMPLETE DOCS (6/7)"
+                      ? `INCOMPLETE DOCS (${completedChecklistCount}/${CHECKLIST_ITEMS.length})`
                       : "WAITING FOR INTAKE"}
                 </span>
               </div>
@@ -1226,9 +1242,8 @@ export function DemoSandboxClient() {
                     documenti mutuo casa
                   </p>
                   <p className="mt-1 text-xs italic text-slate-600">
-                    &ldquo;Hi, here are the photos of my ID, payslips and
-                    everything I found on my phone — hope it&apos;s all
-                    there!&rdquo;
+                    &ldquo;Hi, here is my passport, tax code, payslips and CUD
+                    from my phone — hope it&apos;s everything you need!&rdquo;
                   </p>
                 </div>
               </div>
@@ -1243,13 +1258,15 @@ export function DemoSandboxClient() {
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />
                     <span>
-                      Reading file {Math.min(processingIndex + 1, 7)} / 7…
+                      Reading file{" "}
+                      {Math.min(processingIndex + 1, FIRST_EMAIL_BATCH.length)}{" "}
+                      / {FIRST_EMAIL_BATCH.length}…
                     </span>
                   </>
                 ) : (
                   <>
                     <ScanText className="h-4 w-4" />
-                    <span>Run AI Intake on These 7 Files</span>
+                    <span>Run AI Intake on These 6 Files</span>
                   </>
                 )}
               </button>
@@ -1258,10 +1275,10 @@ export function DemoSandboxClient() {
             {/* Raw messy attachment chips */}
             <div className="mt-4">
               <p className="mb-2.5 text-xs font-semibold text-slate-500">
-                7 Raw Attachments (Notice the unreadable filenames &amp; hidden
-                expired passport):
+                6 Raw Attachments (Notice the old expired passport &amp; missing
+                bank statement):
               </p>
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                 {FIRST_EMAIL_BATCH.map((f, idx) => {
                   const processed = docs.some((d) => d.id === f.id);
                   const active = isProcessingStep1 && processingIndex === idx;
@@ -1303,28 +1320,56 @@ export function DemoSandboxClient() {
           </section>
         )}
 
-        {/* RED COMPLIANCE ALERT BANNER (Automatically appears when expired passport is caught) */}
+        {/* COMPLIANCE ALERT BANNER — Red while valid ID is missing, turns calm Resolved once replaced in Step 3 */}
         {expiredDocs.length > 0 && (
           <section
             role="alert"
-            className="flex flex-col justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 p-4 text-red-900 shadow-xs sm:flex-row sm:items-center"
+            className={cn(
+              "flex flex-col justify-between gap-3 rounded-2xl border p-4 shadow-xs sm:flex-row sm:items-center transition-colors",
+              satisfiedKeys.has("national_id")
+                ? "border-emerald-200 bg-emerald-50 text-emerald-900"
+                : "border-red-200 bg-red-50 text-red-900",
+            )}
           >
             <div className="flex items-start gap-3">
-              <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+              {satisfiedKeys.has("national_id") ? (
+                <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+              ) : (
+                <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
+              )}
               <div>
-                <p className="text-sm font-bold text-red-900">
-                  Compliance Guard Caught an Expired Document (Exp: 10/04/2022)
-                  — Excluded from Bank Package
-                </p>
-                <p className="mt-0.5 text-xs text-red-700">
-                  Mario attached{" "}
-                  <span className="font-mono font-semibold">
-                    passaporto_vecchio_scan.pdf
-                  </span>
-                  . ProntoPratica automatically read the expiry date, flagged it
-                  as expired, and kept it out of the bank ZIP so the bank
-                  won&apos;t reject the mortgage.
-                </p>
+                {satisfiedKeys.has("national_id") ? (
+                  <>
+                    <p className="text-sm font-bold text-emerald-900">
+                      ID Issue Resolved — Valid National ID Verified (Exp:
+                      15/03/2031)
+                    </p>
+                    <p className="mt-0.5 text-xs text-emerald-800">
+                      Mario&apos;s valid National ID replaced the expired 2022
+                      passport.{" "}
+                      <span className="font-mono font-semibold">
+                        ROSSI_Passport_2022.pdf
+                      </span>{" "}
+                      remains safely quarantined and excluded from the bank ZIP.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p className="text-sm font-bold text-red-900">
+                      Expired Identity Document Detected (Exp: 10/04/2022) —
+                      Replacement ID Required
+                    </p>
+                    <p className="mt-0.5 text-xs text-red-700">
+                      Mario attached{" "}
+                      <span className="font-mono font-semibold">
+                        passaporto_vecchio_scan.pdf
+                      </span>
+                      , which expired in 2022. ProntoPratica blocked it from the
+                      bank ZIP and added a valid ID request to Step 2&apos;s
+                      client reminder.
+                    </p>
+                  </>
+                )}
               </div>
             </div>
 
@@ -1332,11 +1377,26 @@ export function DemoSandboxClient() {
               <button
                 type="button"
                 onClick={() => setInspectedDoc(expiredDocs[0] ?? null)}
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-red-200 bg-white px-3 text-xs font-semibold text-red-800 transition-colors hover:bg-red-100/60 whitespace-nowrap"
+                className={cn(
+                  "inline-flex h-8 items-center gap-1.5 rounded-lg border bg-white px-3 text-xs font-semibold transition-colors whitespace-nowrap",
+                  satisfiedKeys.has("national_id")
+                    ? "border-emerald-200 text-emerald-800 hover:bg-emerald-100/60"
+                    : "border-red-200 text-red-800 hover:bg-red-100/60",
+                )}
               >
                 <Eye className="h-3.5 w-3.5" />
-                <span>Inspect Document</span>
+                <span>Inspect Expired File</span>
               </button>
+              {!satisfiedKeys.has("national_id") && (
+                <button
+                  type="button"
+                  onClick={() => setReminderOpen(true)}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-red-600 px-3 text-xs font-semibold text-white transition-colors hover:bg-red-700 whitespace-nowrap"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  <span>Request Valid ID</span>
+                </button>
+              )}
             </div>
           </section>
         )}
