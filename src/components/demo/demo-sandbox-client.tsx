@@ -56,26 +56,26 @@ const INITIAL_FILES: DossierFile[] = [
   {
     id: "visura",
     fileName: "Land_Registry_Record_Milan_Sub7.pdf",
-    docLabel: "Land Registry Record (Catasto)",
+    docLabel: "Land Registry Record",
     sizeLabel: "640 KB",
     extractedSummary:
-      "Milan, Via Torino 18 · Cat. A/2, Foglio 42, Part. 118, Sub. 7 · Assessed Value €1,120.50",
-    sourcePreviewTitle: "Italian Land Registry Extract (Catasto)",
+      "Milan, Via Torino 18 · Cat. A/2, Sheet 42, Parcel 118, Unit 7 · Assessed Value €1,120.50",
+    sourcePreviewTitle: "Land Registry Extract — Milan",
     sourcePreviewLines: [
       { label: "Municipality", value: "Milan (MI) — Via Torino 18" },
       { label: "Category", value: "A/2 (Residential Apartment)" },
       {
         label: "Registry Refs",
-        value: "Foglio 42 · Particella 118 · Subalterno 7",
+        value: "Sheet 42 · Parcel 118 · Unit 7",
       },
-      { label: "Assessed Value (Rendita)", value: "€1,120.50" },
+      { label: "Assessed Value", value: "€1,120.50" },
       { label: "Registered Owner", value: "Marco Rossi (100% full ownership)" },
     ],
   },
   {
     id: "provenienza",
     fileName: "Previous_Ownership_Deed_2014.pdf",
-    docLabel: "Previous Ownership Deed (Atto di Provenienza)",
+    docLabel: "Previous Ownership Deed",
     sizeLabel: "2.1 MB",
     extractedSummary:
       "Purchased 18/05/2014 (Notary Bianchi, Milan) · 10-year chain verified, zero liens",
@@ -84,11 +84,11 @@ const INITIAL_FILES: DossierFile[] = [
       { label: "Deed Date", value: "18/05/2014 — Notary A. Bianchi (Milan)" },
       {
         label: "Current Owner",
-        value: "Marco Rossi (Codice Fiscale: RSSMRC80A01F205X)",
+        value: "Marco Rossi (Tax ID: RSSMRC80A01F205X)",
       },
       {
         label: "Property Match",
-        value: "Foglio 42 · Particella 118 · Subalterno 7",
+        value: "Sheet 42 · Parcel 118 · Unit 7",
       },
       { label: "Liens / Encumbrances", value: "None recorded — Free & Clear" },
     ],
@@ -96,7 +96,7 @@ const INITIAL_FILES: DossierFile[] = [
   {
     id: "proposta",
     fileName: "Signed_Purchase_Offer_320k.pdf",
-    docLabel: "Signed Purchase Offer (Proposta d'Acquisto)",
+    docLabel: "Signed Purchase Offer",
     sizeLabel: "890 KB",
     extractedSummary:
       "Buyer: Giulia Bianchi · Price €320,000 · Deposit €20,000 paid · Balance €300,000",
@@ -104,11 +104,11 @@ const INITIAL_FILES: DossierFile[] = [
     sourcePreviewLines: [
       {
         label: "Seller",
-        value: "Marco Rossi (Codice Fiscale: RSSMRC80A01F205X)",
+        value: "Marco Rossi (Tax ID: RSSMRC80A01F205X)",
       },
       {
         label: "Buyer",
-        value: "Giulia Bianchi (Codice Fiscale: BNCGLI88M45F205Z)",
+        value: "Giulia Bianchi (Tax ID: BNCGLI88M45F205Z)",
       },
       { label: "Agreed Price", value: "€320,000.00" },
       { label: "Deposit Paid", value: "€20,000.00 (Binding Deposit)" },
@@ -118,13 +118,13 @@ const INITIAL_FILES: DossierFile[] = [
   {
     id: "seller-id",
     fileName: "Seller_ID_Card_2021.pdf",
-    docLabel: "Seller ID Card (Carta d'Identità)",
+    docLabel: "Seller ID Card",
     sizeLabel: "1.3 MB",
     extractedSummary: "Marco Rossi · Expired on 12/06/2021 — Invalid for closing",
     sourcePreviewTitle: "National ID Card — Marco Rossi",
     sourcePreviewLines: [
       { label: "Holder", value: "Marco Rossi" },
-      { label: "Tax Code (Codice Fiscale)", value: "RSSMRC80A01F205X" },
+      { label: "Tax ID", value: "RSSMRC80A01F205X" },
       { label: "Issued", value: "12/06/2011 — City of Milan" },
       { label: "Expiry Date", value: "12/06/2021 (EXPIRED)", alert: true },
     ],
@@ -135,13 +135,13 @@ const INITIAL_FILES: DossierFile[] = [
 const REPLACED_SELLER_ID: DossierFile = {
   id: "seller-id",
   fileName: "Seller_ID_Card_2034.pdf",
-  docLabel: "Seller ID Card — Renewed (Carta d'Identità)",
+  docLabel: "Seller ID Card (Renewed)",
   sizeLabel: "1.1 MB",
   extractedSummary: "Marco Rossi · ID No. CA94821KL · Valid until 12/06/2034",
   sourcePreviewTitle: "Renewed National ID Card — Marco Rossi",
   sourcePreviewLines: [
     { label: "Holder", value: "Marco Rossi" },
-    { label: "Tax Code (Codice Fiscale)", value: "RSSMRC80A01F205X" },
+    { label: "Tax ID", value: "RSSMRC80A01F205X" },
     { label: "Document Number", value: "CA94821KL" },
     { label: "Expiry Date", value: "12/06/2034 (VALID)" },
   ],
@@ -151,7 +151,7 @@ const REPLACED_SELLER_ID: DossierFile = {
 const SCAN_STEPS = [
   "Reading Land Registry...",
   "Verifying 10-Year Ownership...",
-  "Checking IDs & Tax Codes...",
+  "Checking IDs & Tax IDs...",
   "Drafting Deed...",
 ];
 
@@ -169,16 +169,16 @@ function buildPlainDeedText(idFixed: boolean): string {
     "In the year 2026, before the undersigned Public Notary in Milan, the following parties personally appeared:",
     "",
     "1. SELLER:",
-    `MARCO ROSSI, Tax Code (Codice Fiscale) RSSMRC80A01F205X, ${sellerIdLine};`,
+    `MARCO ROSSI, Tax ID RSSMRC80A01F205X, ${sellerIdLine};`,
     "",
     "2. BUYER:",
-    "GIULIA BIANCHI, Tax Code (Codice Fiscale) BNCGLI88M45F205Z;",
+    "GIULIA BIANCHI, Tax ID BNCGLI88M45F205Z;",
     "",
-    "ARTICLE 1 — PROPERTY DESCRIPTION & LAND REGISTRY (CATASTO)",
-    "The Seller, Marco Rossi, sells and transfers full ownership to the Buyer, Giulia Bianchi, who accepts and purchases the residential apartment located in Milan, Via Torino 18, registered in the Milan Building Land Registry (Catasto Fabbricati) as follows:",
+    "ARTICLE 1 — PROPERTY DESCRIPTION & LAND REGISTRY",
+    "The Seller, Marco Rossi, sells and transfers full ownership to the Buyer, Giulia Bianchi, who accepts and purchases the residential apartment located in Milan, Via Torino 18, registered in the Milan Building Land Registry as follows:",
     "- Category: A/2 (Residential Apartment)",
-    "- Foglio: 42 | Particella: 118 | Subalterno: 7",
-    "- Assessed Tax Value (Rendita): €1,120.50",
+    "- Sheet: 42 | Parcel: 118 | Unit: 7",
+    "- Assessed Tax Value: €1,120.50",
     "",
     "ARTICLE 2 — OWNERSHIP HISTORY & CLEAR TITLE",
     "The Seller declares ownership under the previous deed of sale dated 18/05/2014 (Reg. 41,208, Notary A. Bianchi of Milan). Continuous 10-year ownership chain has been verified; the property is transferred completely free and clear of any liens, encumbrances, or adverse claims.",
@@ -738,7 +738,7 @@ export function DemoSandboxClient() {
                         Marco Rossi
                       </p>
                       <p className="mt-0.5 font-mono text-xs text-slate-600">
-                        Codice Fiscale: RSSMRC80A01F205X
+                        Tax ID: RSSMRC80A01F205X
                       </p>
                     </div>
 
@@ -751,7 +751,7 @@ export function DemoSandboxClient() {
                         Giulia Bianchi
                       </p>
                       <p className="mt-0.5 font-mono text-xs text-slate-600">
-                        Codice Fiscale: BNCGLI88M45F205Z
+                        Tax ID: BNCGLI88M45F205Z
                       </p>
                     </div>
                   </div>
@@ -760,14 +760,14 @@ export function DemoSandboxClient() {
                   <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
                     <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-slate-500 uppercase">
                       <MapPin className="h-3.5 w-3.5 text-primary-600" />
-                      Property &amp; Land Registry (Catasto)
+                      Property &amp; Land Registry
                     </div>
                     <p className="mt-1.5 text-sm font-bold text-slate-900">
                       Milan, Via Torino 18
                     </p>
                     <p className="mt-1 font-mono text-xs text-slate-700 tabular-nums">
-                      Cat. A/2 · Foglio 42 · Particella 118 · Subalterno 7 ·
-                      Assessed Value €1,120.50
+                      Cat. A/2 · Sheet 42 · Parcel 118 · Unit 7 · Assessed Value
+                      €1,120.50
                     </p>
                   </div>
 
@@ -851,8 +851,7 @@ export function DemoSandboxClient() {
                           Land Registry Numbers Match Across All 4 Files
                         </p>
                         <p className="mt-0.5 text-xs text-emerald-800">
-                          Foglio 42, Particella 118, Subalterno 7 and seller tax
-                          code{" "}
+                          Sheet 42, Parcel 118, Unit 7 and seller Tax ID{" "}
                           <span className="font-mono">RSSMRC80A01F205X</span>{" "}
                           match identically.
                         </p>
@@ -988,7 +987,7 @@ export function DemoSandboxClient() {
                   <HighlightToken source="Previous_Ownership_Deed_2014.pdf & Signed_Purchase_Offer_320k.pdf">
                     Marco Rossi
                   </HighlightToken>
-                  , Tax Code (Codice Fiscale){" "}
+                  , Tax ID{" "}
                   <HighlightToken source="Signed_Purchase_Offer_320k.pdf">
                     RSSMRC80A01F205X
                   </HighlightToken>
@@ -1020,7 +1019,7 @@ export function DemoSandboxClient() {
                   <HighlightToken source="Signed_Purchase_Offer_320k.pdf">
                     Giulia Bianchi
                   </HighlightToken>
-                  , Tax Code (Codice Fiscale){" "}
+                  , Tax ID{" "}
                   <HighlightToken source="Signed_Purchase_Offer_320k.pdf">
                     BNCGLI88M45F205Z
                   </HighlightToken>
@@ -1029,7 +1028,7 @@ export function DemoSandboxClient() {
 
                 <p className="mt-4">
                   <strong className="font-sans text-xs uppercase text-slate-900">
-                    Article 1 — Property &amp; Land Registry (Catasto):
+                    Article 1 — Property &amp; Land Registry:
                   </strong>{" "}
                   The Seller{" "}
                   <HighlightToken source="Previous_Ownership_Deed_2014.pdf">
@@ -1044,11 +1043,11 @@ export function DemoSandboxClient() {
                   <HighlightToken source="Land_Registry_Record_Milan_Sub7.pdf">
                     Via Torino 18, Milan
                   </HighlightToken>
-                  , recorded in the Milan Building Land Registry (Catasto) under{" "}
+                  , recorded in the Milan Building Land Registry under{" "}
                   <HighlightToken source="Land_Registry_Record_Milan_Sub7.pdf">
-                    Cat. A/2, Foglio 42, Particella 118, Subalterno 7
+                    Cat. A/2, Sheet 42, Parcel 118, Unit 7
                   </HighlightToken>
-                  , with an assessed cadastral value of{" "}
+                  , with an assessed tax value of{" "}
                   <HighlightToken source="Land_Registry_Record_Milan_Sub7.pdf">
                     €1,120.50
                   </HighlightToken>
