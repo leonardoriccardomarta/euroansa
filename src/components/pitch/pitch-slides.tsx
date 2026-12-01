@@ -968,7 +968,7 @@ function Slide07Validation({ isPrint }: { isPrint?: boolean }) {
               <div className="flex items-center gap-2">
                 <MapPin className="h-4 w-4 text-primary-600" />
                 <span className="text-sm font-bold text-slate-900">
-                  Dossier #2026-MI-084 · Via Torino 18, Milano
+                  Dossier #2026-MI-084 · Via Torino 18, Milan
                 </span>
               </div>
               <span className="font-mono text-xs font-bold text-slate-700 tabular-nums">
@@ -979,23 +979,26 @@ function Slide07Validation({ isPrint }: { isPrint?: boolean }) {
             <div className="mt-4 space-y-2.5">
               {[
                 {
-                  name: "Visura_Catastale_Milano_Sub7.pdf",
-                  detail: "Cat. A/2 · Foglio 42 · Part. 118 · Sub. 7",
+                  name: "Land_Registry_Record_Milan_Sub7.pdf",
+                  detail: "Catasto · Cat. A/2 · Foglio 42 · Part. 118 · Sub. 7",
                   ok: true,
                 },
                 {
-                  name: "Atto_Provenienza_2014.pdf",
-                  detail: "10-year ownership verified · No liens",
+                  name: "Previous_Ownership_Deed_2014.pdf",
+                  detail:
+                    "Atto di Provenienza · 10-year ownership verified · No liens",
                   ok: true,
                 },
                 {
-                  name: "Proposta_Acquisto_320k.pdf",
-                  detail: "Price €320,000 · Deposit €20,000",
+                  name: "Signed_Purchase_Offer_320k.pdf",
+                  detail:
+                    "Proposta d'Acquisto · Price €320,000 · Deposit €20,000",
                   ok: true,
                 },
                 {
-                  name: "Carta_Identita_Venditore_2021.pdf",
-                  detail: "STOP: Expired 12/06/2021 — Caught before signing",
+                  name: "Seller_ID_Card_2021.pdf",
+                  detail:
+                    "Carta d'Identità · STOP: Expired 12/06/2021 — Caught before signing",
                   ok: false,
                 },
               ].map((doc) => (
@@ -1035,16 +1038,13 @@ function Slide07Validation({ isPrint }: { isPrint?: boolean }) {
             </div>
           </div>
 
-          <div className="mt-5">
-            <Link
-              href="/demo"
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-primary-600 px-5 py-3.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-primary-700 whitespace-nowrap"
-            >
-              <span>Open Live Demo Now</span>
-              <ArrowRight className="h-4 w-4" />
-            </Link>
+          <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3.5 text-xs">
+            <span className="font-medium text-slate-500">
+              Working prototype tested on real property closing folders
+            </span>
+            <span className="font-mono font-bold text-primary-700 tabular-nums">
+              3 Passed · 1 Stop
+            </span>
           </div>
         </div>
       </div>
@@ -1451,7 +1451,7 @@ function Slide11DemoBridge({ onRestart }: { onRestart?: () => void }) {
             href="/demo"
             className="inline-flex items-center gap-2.5 rounded-xl bg-primary-600 px-8 py-4 text-base font-semibold text-white shadow-md transition-all hover:bg-primary-700 hover:shadow-lg active:scale-[0.99] whitespace-nowrap"
           >
-            <span>Launch Live Interactive Demo (/demo)</span>
+            <span>Launch Live Interactive Demo</span>
             <ArrowRight className="h-5 w-5" />
           </Link>
 

@@ -55,62 +55,77 @@ type DossierFile = {
 const INITIAL_FILES: DossierFile[] = [
   {
     id: "visura",
-    fileName: "Visura_Catastale_Milano_Sub7.pdf",
-    docLabel: "Land Registry Record",
+    fileName: "Land_Registry_Record_Milan_Sub7.pdf",
+    docLabel: "Land Registry Record (Catasto)",
     sizeLabel: "640 KB",
     extractedSummary:
-      "Milan, Via Torino 18 · Cat. A/2, Foglio 42, Part. 118, Sub. 7 · Rendita €1,120.50",
-    sourcePreviewTitle: "Agenzia delle Entrate — Visura Catastale",
+      "Milan, Via Torino 18 · Cat. A/2, Foglio 42, Part. 118, Sub. 7 · Assessed Value €1,120.50",
+    sourcePreviewTitle: "Italian Land Registry Extract (Catasto)",
     sourcePreviewLines: [
-      { label: "Municipality", value: "Milano (MI) — Via Torino 18" },
+      { label: "Municipality", value: "Milan (MI) — Via Torino 18" },
       { label: "Category", value: "A/2 (Residential Apartment)" },
-      { label: "Registry Refs", value: "Foglio 42 · Particella 118 · Sub. 7" },
-      { label: "Cadastral Value", value: "Rendita €1,120.50" },
+      {
+        label: "Registry Refs",
+        value: "Foglio 42 · Particella 118 · Subalterno 7",
+      },
+      { label: "Assessed Value (Rendita)", value: "€1,120.50" },
       { label: "Registered Owner", value: "Marco Rossi (100% full ownership)" },
     ],
   },
   {
     id: "provenienza",
-    fileName: "Atto_Provenienza_2014.pdf",
-    docLabel: "Previous Ownership Deed",
+    fileName: "Previous_Ownership_Deed_2014.pdf",
+    docLabel: "Previous Ownership Deed (Atto di Provenienza)",
     sizeLabel: "2.1 MB",
     extractedSummary:
       "Purchased 18/05/2014 (Notary Bianchi, Milan) · 10-year chain verified, zero liens",
-    sourcePreviewTitle: "Atto di Provenienza — Rep. 41.208 (2014)",
+    sourcePreviewTitle: "Previous Ownership Deed — Reg. 41,208 (2014)",
     sourcePreviewLines: [
       { label: "Deed Date", value: "18/05/2014 — Notary A. Bianchi (Milan)" },
-      { label: "Current Owner", value: "Marco Rossi (CF: RSSMRC80A01F205X)" },
-      { label: "Property Match", value: "Foglio 42 · Part. 118 · Sub. 7" },
+      {
+        label: "Current Owner",
+        value: "Marco Rossi (Codice Fiscale: RSSMRC80A01F205X)",
+      },
+      {
+        label: "Property Match",
+        value: "Foglio 42 · Particella 118 · Subalterno 7",
+      },
       { label: "Liens / Encumbrances", value: "None recorded — Free & Clear" },
     ],
   },
   {
     id: "proposta",
-    fileName: "Proposta_Acquisto_320k.pdf",
-    docLabel: "Signed Purchase Offer",
+    fileName: "Signed_Purchase_Offer_320k.pdf",
+    docLabel: "Signed Purchase Offer (Proposta d'Acquisto)",
     sizeLabel: "890 KB",
     extractedSummary:
       "Buyer: Giulia Bianchi · Price €320,000 · Deposit €20,000 paid · Balance €300,000",
-    sourcePreviewTitle: "Proposta Irrevocabile di Acquisto — Accettata",
+    sourcePreviewTitle: "Signed Purchase Offer — Countersigned",
     sourcePreviewLines: [
-      { label: "Seller", value: "Marco Rossi (CF: RSSMRC80A01F205X)" },
-      { label: "Buyer", value: "Giulia Bianchi (CF: BNCGLI88M45F205Z)" },
+      {
+        label: "Seller",
+        value: "Marco Rossi (Codice Fiscale: RSSMRC80A01F205X)",
+      },
+      {
+        label: "Buyer",
+        value: "Giulia Bianchi (Codice Fiscale: BNCGLI88M45F205Z)",
+      },
       { label: "Agreed Price", value: "€320,000.00" },
-      { label: "Deposit Paid", value: "€20,000.00 (Caparra Confirmatoria)" },
+      { label: "Deposit Paid", value: "€20,000.00 (Binding Deposit)" },
       { label: "Balance at Closing", value: "€300,000.00" },
     ],
   },
   {
     id: "seller-id",
-    fileName: "Carta_Identita_Venditore_2021.pdf",
-    docLabel: "Seller ID Card",
+    fileName: "Seller_ID_Card_2021.pdf",
+    docLabel: "Seller ID Card (Carta d'Identità)",
     sizeLabel: "1.3 MB",
     extractedSummary: "Marco Rossi · Expired on 12/06/2021 — Invalid for closing",
-    sourcePreviewTitle: "Carta d'Identità — Marco Rossi",
+    sourcePreviewTitle: "National ID Card — Marco Rossi",
     sourcePreviewLines: [
       { label: "Holder", value: "Marco Rossi" },
-      { label: "Tax Code", value: "RSSMRC80A01F205X" },
-      { label: "Issued", value: "12/06/2011 — Comune di Milano" },
+      { label: "Tax Code (Codice Fiscale)", value: "RSSMRC80A01F205X" },
+      { label: "Issued", value: "12/06/2011 — City of Milan" },
       { label: "Expiry Date", value: "12/06/2021 (EXPIRED)", alert: true },
     ],
     isSellerId: true,
@@ -119,14 +134,14 @@ const INITIAL_FILES: DossierFile[] = [
 
 const REPLACED_SELLER_ID: DossierFile = {
   id: "seller-id",
-  fileName: "Carta_Identita_Venditore_2034.pdf",
-  docLabel: "Seller ID Card (Renewed)",
+  fileName: "Seller_ID_Card_2034.pdf",
+  docLabel: "Seller ID Card — Renewed (Carta d'Identità)",
   sizeLabel: "1.1 MB",
-  extractedSummary: "Marco Rossi · CIE n. CA94821KL · Valid until 12/06/2034",
-  sourcePreviewTitle: "Carta d'Identità Elettronica — Marco Rossi",
+  extractedSummary: "Marco Rossi · ID No. CA94821KL · Valid until 12/06/2034",
+  sourcePreviewTitle: "Renewed National ID Card — Marco Rossi",
   sourcePreviewLines: [
     { label: "Holder", value: "Marco Rossi" },
-    { label: "Tax Code", value: "RSSMRC80A01F205X" },
+    { label: "Tax Code (Codice Fiscale)", value: "RSSMRC80A01F205X" },
     { label: "Document Number", value: "CA94821KL" },
     { label: "Expiry Date", value: "12/06/2034 (VALID)" },
   ],
@@ -142,38 +157,38 @@ const SCAN_STEPS = [
 
 function buildPlainDeedText(idFixed: boolean): string {
   const sellerIdLine = idFixed
-    ? "identificato mediante Carta d'Identità Elettronica n. CA94821KL rilasciata dal Comune di Milano, valida fino al 12/06/2034"
-    : "[ATTENZIONE: CARTA D'IDENTITÀ VENDITORE SCADUTA IL 12/06/2021 — IN ATTESA DI DOCUMENTO VALIDO]";
+    ? "verified via National ID Card No. CA94821KL issued by the City of Milan, valid until 12/06/2034"
+    : "[ACTION REQUIRED: SELLER ID CARD EXPIRED ON 12/06/2021 — AWAITING VALID ID BEFORE SIGNING]";
 
   return [
-    "BOZZA ATTO DI COMPRAVENDITA IMMOBILIARE",
-    "Dossier #2026-MI-084 — Via Torino 18, Milano",
+    "PROPERTY TRANSFER DEED — AUTO-FILLED DRAFT",
+    "Dossier #2026-MI-084 — Via Torino 18, Milan",
     "================================================================",
     "",
-    "REPUBBLICA ITALIANA",
-    "L'anno duemilaventisei, nel mio studio in Milano, avanti a me Notaio sono personalmente comparsi:",
+    "NOTARIAL DEED OF REAL ESTATE SALE (MILAN)",
+    "In the year 2026, before the undersigned Public Notary in Milan, the following parties personally appeared:",
     "",
-    "1. PARTE VENDITRICE:",
-    `MARCO ROSSI, codice fiscale RSSMRC80A01F205X, ${sellerIdLine};`,
+    "1. SELLER:",
+    `MARCO ROSSI, Tax Code (Codice Fiscale) RSSMRC80A01F205X, ${sellerIdLine};`,
     "",
-    "2. PARTE ACQUIRENTE:",
-    "GIULIA BIANCHI, codice fiscale BNCGLI88M45F205Z;",
+    "2. BUYER:",
+    "GIULIA BIANCHI, Tax Code (Codice Fiscale) BNCGLI88M45F205Z;",
     "",
-    "ART. 1 — OGGETTO E CONSISTENZA",
-    "La parte venditrice Marco Rossi vende e trasferisce alla parte acquirente Giulia Bianchi, che accetta ed acquista, la piena proprietà dell'unità immobiliare ad uso abitativo sita nel Comune di Milano, Via Torino n. 18, censita al Catasto Fabbricati del Comune di Milano come segue:",
-    "- Categoria: A/2",
+    "ARTICLE 1 — PROPERTY DESCRIPTION & LAND REGISTRY (CATASTO)",
+    "The Seller, Marco Rossi, sells and transfers full ownership to the Buyer, Giulia Bianchi, who accepts and purchases the residential apartment located in Milan, Via Torino 18, registered in the Milan Building Land Registry (Catasto Fabbricati) as follows:",
+    "- Category: A/2 (Residential Apartment)",
     "- Foglio: 42 | Particella: 118 | Subalterno: 7",
-    "- Rendita Catastale: €1,120.50",
+    "- Assessed Tax Value (Rendita): €1,120.50",
     "",
-    "ART. 2 — PROVENIENZA E LIBERTÀ DA GRAVAMI",
-    "La parte venditrice dichiara che l'immobile le è pervenuto in forza di atto di compravendita del 18/05/2014 (Rep. 41.208, Notaio Bianchi di Milano). Continuità delle trascrizioni decennale verificata; l'immobile viene trasferito libero da ipoteche, pignoramenti o trascrizioni pregiudizievoli.",
+    "ARTICLE 2 — OWNERSHIP HISTORY & CLEAR TITLE",
+    "The Seller declares ownership under the previous deed of sale dated 18/05/2014 (Reg. 41,208, Notary A. Bianchi of Milan). Continuous 10-year ownership chain has been verified; the property is transferred completely free and clear of any liens, encumbrances, or adverse claims.",
     "",
-    "ART. 3 — PREZZO E MODALITÀ DI PAGAMENTO",
-    "Il prezzo complessivo della presente compravendita è convenuto ed accettato dalle parti in €320,000.00 (euro trecentoventimila/00), così corrisposto:",
-    "- €20,000.00 già versati a titolo di caparra confirmatoria alla sottoscrizione della proposta d'acquisto;",
-    "- €300,000.00 corrisposti a saldo contestualmente alla firma del presente atto.",
+    "ARTICLE 3 — PURCHASE PRICE & PAYMENT TERMS",
+    "The agreed total purchase price is €320,000.00 (Three Hundred Twenty Thousand Euros), settled as follows:",
+    "- €20,000.00 already paid as a binding deposit upon signing the purchase offer;",
+    "- €300,000.00 balance paid in full upon execution of this deed.",
     "",
-    "--- Bozza generata automaticamente da ProntoPratica (Demo Simulata) ---",
+    "--- Draft automatically prepared by ProntoPratica (Simulated Demo) ---",
   ].join("\n");
 }
 
@@ -289,7 +304,7 @@ export function DemoSandboxClient() {
         "",
         "We completed the preliminary document check for the sale of your Milan apartment (Via Torino 18 — €320,000). The land registry record, 2014 ownership deed, and signed purchase offer are all verified.",
         "",
-        "However, the ID card on file (Carta_Identita_Venditore_2021.pdf) expired on 12/06/2021. To proceed with signing the property transfer deed, please reply with a clear photo or scan of your valid National ID Card or Passport.",
+        "However, the ID card on file (Seller_ID_Card_2021.pdf) expired on 12/06/2021. To proceed with signing the property transfer deed, please reply with a clear photo or scan of your valid National ID Card or Passport.",
         "",
         "Thank you,",
         "Notary & Closing Desk — ProntoPratica",
@@ -469,7 +484,7 @@ export function DemoSandboxClient() {
               </div>
 
               <h1 className="mt-2.5 text-2xl font-bold tracking-tight text-slate-900">
-                Dossier #2026-MI-084 — Compravendita Via Torino 18, Milano
+                Dossier #2026-MI-084 — Property Sale: Via Torino 18, Milan
               </h1>
               <p className="mt-1 text-sm text-slate-600">
                 Milan Residential Apartment · Sale Price{" "}
@@ -686,8 +701,8 @@ export function DemoSandboxClient() {
                 &ldquo;Run AI Check &amp; Generate Deed Draft&rdquo;
               </strong>{" "}
               above to watch ProntoPratica read all 4 documents, catch an
-              expired Seller ID before closing day, and auto-fill the Italian
-              property transfer deed.
+              expired Seller ID before closing day, and auto-fill the property
+              transfer deed draft.
             </p>
           </section>
         )}
@@ -717,26 +732,26 @@ export function DemoSandboxClient() {
                     <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
                       <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-slate-500 uppercase">
                         <User className="h-3.5 w-3.5 text-primary-600" />
-                        Seller (Venditore)
+                        Seller
                       </div>
                       <p className="mt-1.5 text-sm font-bold text-slate-900">
                         Marco Rossi
                       </p>
                       <p className="mt-0.5 font-mono text-xs text-slate-600">
-                        CF: RSSMRC80A01F205X
+                        Codice Fiscale: RSSMRC80A01F205X
                       </p>
                     </div>
 
                     <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
                       <div className="flex items-center gap-1.5 text-[11px] font-bold tracking-wider text-slate-500 uppercase">
                         <User className="h-3.5 w-3.5 text-primary-600" />
-                        Buyer (Acquirente)
+                        Buyer
                       </div>
                       <p className="mt-1.5 text-sm font-bold text-slate-900">
                         Giulia Bianchi
                       </p>
                       <p className="mt-0.5 font-mono text-xs text-slate-600">
-                        CF: BNCGLI88M45F205Z
+                        Codice Fiscale: BNCGLI88M45F205Z
                       </p>
                     </div>
                   </div>
@@ -751,8 +766,8 @@ export function DemoSandboxClient() {
                       Milan, Via Torino 18
                     </p>
                     <p className="mt-1 font-mono text-xs text-slate-700 tabular-nums">
-                      Cat. A/2 · Foglio 42 · Part. 118 · Sub. 7 · Rendita
-                      €1,120.50
+                      Cat. A/2 · Foglio 42 · Particella 118 · Subalterno 7 ·
+                      Assessed Value €1,120.50
                     </p>
                   </div>
 
@@ -815,13 +830,13 @@ export function DemoSandboxClient() {
                       <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
                       <div>
                         <p className="text-sm font-bold text-emerald-900">
-                          10-Year Ownership Chain Verified (No Mortgages or
-                          Liens)
+                          10-Year Ownership Chain Verified (No Liens or
+                          Encumbrances)
                         </p>
                         <p className="mt-0.5 text-xs text-emerald-800">
                           Confirmed continuous ownership since 18/05/2014 via{" "}
                           <span className="font-mono">
-                            Atto_Provenienza_2014.pdf
+                            Previous_Ownership_Deed_2014.pdf
                           </span>
                           .
                         </p>
@@ -836,7 +851,8 @@ export function DemoSandboxClient() {
                           Land Registry Numbers Match Across All 4 Files
                         </p>
                         <p className="mt-0.5 text-xs text-emerald-800">
-                          Foglio 42, Part. 118, Sub. 7 and seller tax code{" "}
+                          Foglio 42, Particella 118, Subalterno 7 and seller tax
+                          code{" "}
                           <span className="font-mono">RSSMRC80A01F205X</span>{" "}
                           match identically.
                         </p>
@@ -859,7 +875,7 @@ export function DemoSandboxClient() {
                             <p className="mt-1 text-xs text-red-800">
                               Caught automatically from{" "}
                               <span className="font-mono font-semibold">
-                                Carta_Identita_Venditore_2021.pdf
+                                Seller_ID_Card_2021.pdf
                               </span>
                               . Discovering this at the signing table would
                               cancel the closing.
@@ -898,9 +914,9 @@ export function DemoSandboxClient() {
                             <p className="mt-0.5 text-xs text-emerald-800">
                               Replaced expired 2021 card with{" "}
                               <span className="font-mono font-semibold">
-                                Carta_Identita_Venditore_2034.pdf
+                                Seller_ID_Card_2034.pdf
                               </span>{" "}
-                              (CIE n. CA94821KL). Dossier is 100% cleared for
+                              (ID No. CA94821KL). Dossier is 100% cleared for
                               signing.
                             </p>
                           </div>
@@ -919,11 +935,7 @@ export function DemoSandboxClient() {
                   <div className="flex items-center gap-2">
                     <FileSignature className="h-4 w-4 text-primary-600" />
                     <h2 className="text-base font-bold text-slate-900">
-                      3. Auto-Filled Notarial Deed Draft (
-                      <span className="italic font-semibold">
-                        Bozza Atto di Compravendita
-                      </span>
-                      )
+                      3. Auto-Filled Notarial Deed Draft
                     </h2>
                   </div>
                   <p className="mt-0.5 text-xs text-slate-500">
@@ -956,46 +968,46 @@ export function DemoSandboxClient() {
               <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50/70 p-5 font-serif text-sm leading-7 text-slate-800 md:p-7">
                 <div className="mb-5 border-b border-slate-200 pb-3 text-center font-sans">
                   <p className="text-xs font-bold tracking-widest text-slate-500 uppercase">
-                    Repubblica Italiana · Bozza Atto di Compravendita
-                    Immobiliare
+                    Property Transfer Deed · Auto-Filled Closing Draft
                   </p>
                   <p className="mt-0.5 text-xs text-slate-400">
-                    Dossier #2026-MI-084 — Comune di Milano
+                    Dossier #2026-MI-084 — City of Milan
                   </p>
                 </div>
 
                 <p>
-                  L&apos;anno duemilaventisei, nel mio studio in Milano, avanti
-                  a me Notaio sono personalmente comparsi:
+                  In the year 2026, before the undersigned Public Notary in
+                  Milan, the following parties personally appeared to execute
+                  this property transfer deed:
                 </p>
 
                 <p className="mt-3">
                   <strong className="font-sans text-xs uppercase text-slate-500">
-                    1. Parte Venditrice:
+                    1. Seller:
                   </strong>{" "}
-                  <HighlightToken source="Atto_Provenienza_2014.pdf & Proposta_Acquisto_320k.pdf">
+                  <HighlightToken source="Previous_Ownership_Deed_2014.pdf & Signed_Purchase_Offer_320k.pdf">
                     Marco Rossi
                   </HighlightToken>
-                  , codice fiscale{" "}
-                  <HighlightToken source="Proposta_Acquisto_320k.pdf">
+                  , Tax Code (Codice Fiscale){" "}
+                  <HighlightToken source="Signed_Purchase_Offer_320k.pdf">
                     RSSMRC80A01F205X
                   </HighlightToken>
                   ,{" "}
                   {idFixed ? (
                     <HighlightToken
-                      source="Carta_Identita_Venditore_2034.pdf"
+                      source="Seller_ID_Card_2034.pdf"
                       tone="emerald"
                     >
-                      identificato mediante CIE n. CA94821KL (valida fino al
+                      verified via National ID Card No. CA94821KL (valid until
                       12/06/2034)
                     </HighlightToken>
                   ) : (
                     <HighlightToken
-                      source="Carta_Identita_Venditore_2021.pdf"
+                      source="Seller_ID_Card_2021.pdf"
                       tone="red"
                     >
-                      [ATTENZIONE: documento scaduto il 12/06/2021 — richiedere
-                      documento valido]
+                      [ACTION REQUIRED: Seller ID expired on 12/06/2021 —
+                      request valid ID before signing]
                     </HighlightToken>
                   )}
                   ;
@@ -1003,13 +1015,13 @@ export function DemoSandboxClient() {
 
                 <p className="mt-3">
                   <strong className="font-sans text-xs uppercase text-slate-500">
-                    2. Parte Acquirente:
+                    2. Buyer:
                   </strong>{" "}
-                  <HighlightToken source="Proposta_Acquisto_320k.pdf">
+                  <HighlightToken source="Signed_Purchase_Offer_320k.pdf">
                     Giulia Bianchi
                   </HighlightToken>
-                  , codice fiscale{" "}
-                  <HighlightToken source="Proposta_Acquisto_320k.pdf">
+                  , Tax Code (Codice Fiscale){" "}
+                  <HighlightToken source="Signed_Purchase_Offer_320k.pdf">
                     BNCGLI88M45F205Z
                   </HighlightToken>
                   ;
@@ -1017,27 +1029,27 @@ export function DemoSandboxClient() {
 
                 <p className="mt-4">
                   <strong className="font-sans text-xs uppercase text-slate-900">
-                    Art. 1 — Oggetto e Dati Catastali:
+                    Article 1 — Property &amp; Land Registry (Catasto):
                   </strong>{" "}
-                  La parte venditrice{" "}
-                  <HighlightToken source="Atto_Provenienza_2014.pdf">
+                  The Seller{" "}
+                  <HighlightToken source="Previous_Ownership_Deed_2014.pdf">
                     Marco Rossi
                   </HighlightToken>{" "}
-                  vende e trasferisce alla parte acquirente{" "}
-                  <HighlightToken source="Proposta_Acquisto_320k.pdf">
+                  sells and transfers full ownership to the Buyer{" "}
+                  <HighlightToken source="Signed_Purchase_Offer_320k.pdf">
                     Giulia Bianchi
                   </HighlightToken>
-                  , che accetta ed acquista, la piena proprietà dell&apos;unità
-                  immobiliare sita in{" "}
-                  <HighlightToken source="Visura_Catastale_Milano_Sub7.pdf">
-                    Milano, Via Torino 18
+                  , who accepts and purchases the residential apartment located
+                  at{" "}
+                  <HighlightToken source="Land_Registry_Record_Milan_Sub7.pdf">
+                    Via Torino 18, Milan
                   </HighlightToken>
-                  , censita al Catasto Fabbricati di Milano come{" "}
-                  <HighlightToken source="Visura_Catastale_Milano_Sub7.pdf">
-                    Cat. A/2, Foglio 42, Part. 118, Sub. 7
+                  , recorded in the Milan Building Land Registry (Catasto) under{" "}
+                  <HighlightToken source="Land_Registry_Record_Milan_Sub7.pdf">
+                    Cat. A/2, Foglio 42, Particella 118, Subalterno 7
                   </HighlightToken>
-                  , con rendita catastale pari a{" "}
-                  <HighlightToken source="Visura_Catastale_Milano_Sub7.pdf">
+                  , with an assessed cadastral value of{" "}
+                  <HighlightToken source="Land_Registry_Record_Milan_Sub7.pdf">
                     €1,120.50
                   </HighlightToken>
                   .
@@ -1045,36 +1057,35 @@ export function DemoSandboxClient() {
 
                 <p className="mt-4">
                   <strong className="font-sans text-xs uppercase text-slate-900">
-                    Art. 2 — Provenienza e Garanzie:
+                    Article 2 — Ownership History &amp; Clear Title:
                   </strong>{" "}
-                  L&apos;immobile è pervenuto alla parte venditrice giusta atto
-                  di compravendita del{" "}
-                  <HighlightToken source="Atto_Provenienza_2014.pdf">
-                    18/05/2014 (Notaio Bianchi, Milano)
+                  The property was acquired by the Seller under the previous
+                  deed of sale dated{" "}
+                  <HighlightToken source="Previous_Ownership_Deed_2014.pdf">
+                    18/05/2014 (Notary A. Bianchi, Milan)
                   </HighlightToken>
-                  . Verificata la continuità delle trascrizioni decennale;
-                  l&apos;unità immobiliare viene trasferita libera da ipoteche,
-                  pesi e trascrizioni pregiudizievoli.
+                  . The continuous 10-year ownership chain has been verified;
+                  the apartment is transferred completely free and clear of
+                  liens, encumbrances, or adverse claims.
                 </p>
 
                 <p className="mt-4">
                   <strong className="font-sans text-xs uppercase text-slate-900">
-                    Art. 3 — Prezzo e Pagamento:
+                    Article 3 — Purchase Price &amp; Payment Terms:
                   </strong>{" "}
-                  Il prezzo convenuto della compravendita è pari a{" "}
-                  <HighlightToken source="Proposta_Acquisto_320k.pdf">
+                  The agreed total purchase price is{" "}
+                  <HighlightToken source="Signed_Purchase_Offer_320k.pdf">
                     €320,000
                   </HighlightToken>{" "}
-                  (euro trecentoventimila/00), di cui{" "}
-                  <HighlightToken source="Proposta_Acquisto_320k.pdf">
+                  (Three Hundred Twenty Thousand Euros), of which{" "}
+                  <HighlightToken source="Signed_Purchase_Offer_320k.pdf">
                     €20,000
                   </HighlightToken>{" "}
-                  già corrisposti a titolo di caparra confirmatoria ed i
-                  residui{" "}
-                  <HighlightToken source="Proposta_Acquisto_320k.pdf">
+                  was previously paid as a binding deposit and the remaining{" "}
+                  <HighlightToken source="Signed_Purchase_Offer_320k.pdf">
                     €300,000
                   </HighlightToken>{" "}
-                  versati a saldo alla sottoscrizione del presente atto.
+                  balance is settled in full upon signing of this deed.
                 </p>
               </div>
             </section>
