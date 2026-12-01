@@ -218,7 +218,7 @@
 
 @media print {
   @page {
-    size: 16in 9in;
+    size: landscape;
     margin: 0;
   }
 
@@ -230,8 +230,8 @@
   }
 
   .pitch-print-slide {
-    width: 16in;
-    height: 9in;
+    width: 100vw;
+    height: 100vh;
     overflow: hidden;
     page-break-after: always;
     break-after: page;
@@ -248,7 +248,15 @@
     break-after: auto;
   }
 
-  .pitch-print-slide * {
+  .pitch-print-slide,
+  .pitch-print-slide *,
+  .pitch-enter-next,
+  .pitch-enter-prev,
+  .pitch-stagger-1,
+  .pitch-stagger-2,
+  .pitch-stagger-3,
+  .pitch-stagger-4,
+  .pitch-flow-beam {
     animation: none !important;
     transition: none !important;
     opacity: 1 !important;

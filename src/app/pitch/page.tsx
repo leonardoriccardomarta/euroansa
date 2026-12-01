@@ -4,7 +4,7 @@ import { PitchDeckClient } from "@/components/pitch/pitch-deck-client";
 export const metadata: Metadata = {
   title: "ProntoPratica — Investor Pitch Deck",
   description:
-    "The AI Operating System for Mortgage & Credit Brokerage. Interactive investor presentation.",
+    "Automatic Document Check & Deed Drafting for Notaries and Real Estate Lawyers.",
 };
 
 export default function PitchPage() {

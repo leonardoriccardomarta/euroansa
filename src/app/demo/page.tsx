@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { DemoSandboxClient } from "@/components/demo/demo-sandbox-client";
 
 export const metadata: Metadata = {
-  title: "ProntoPratica — Interactive Sandbox Demo",
+  title: "ProntoPratica — Interactive Product Demo",
   description:
-    "Client-side sandbox demonstration of ProntoPratica underwriting automation using synthetic client data.",
+    "Interactive simulation of automatic property document checks and notarial deed drafting on a sample Milan apartment sale.",
 };
 
 export default function DemoPage() {

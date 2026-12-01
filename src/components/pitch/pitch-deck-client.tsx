@@ -128,7 +128,7 @@ export function PitchDeckClient() {
                 rel="noopener noreferrer"
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 whitespace-nowrap shrink-0"
               >
-                <span>Sandbox</span>
+                <span>Live Demo</span>
                 <ExternalLink className="h-3.5 w-3.5 text-slate-400" />
               </Link>
               <button
