@@ -307,7 +307,7 @@ export function DemoSandboxClient() {
         "However, the ID card on file (Seller_ID_Card_2021.pdf) expired on 12/06/2021. To proceed with signing the property transfer deed, please reply with a clear photo or scan of your valid National ID Card or Passport.",
         "",
         "Thank you,",
-        "Notarial Closing Desk | ProntoPratica",
+        "Notary & Real Estate Brokerage Desk | ProntoPratica",
       ].join("\n");
     }
 
@@ -364,7 +364,7 @@ export function DemoSandboxClient() {
               <strong className="font-semibold">
                 INTERACTIVE PRODUCT DEMO
               </strong>
-              : Sample Property Sale (Milan Apartment, €320,000). Simulated
+              : Notary &amp; Real Estate Brokerage Closing Dossier (Milan Apartment, €320,000). Simulated
               workflow.
             </span>
           </div>
@@ -428,7 +428,7 @@ export function DemoSandboxClient() {
           <div className="flex items-center gap-2 text-xs text-slate-500 shrink-0">
             <Scale className="h-3.5 w-3.5 text-primary-600" />
             <span className="hidden sm:inline font-medium text-slate-700">
-              Notarial Closing Desk
+              Notary &amp; Real Estate Brokerage Desk
             </span>
           </div>
         </div>
@@ -442,7 +442,7 @@ export function DemoSandboxClient() {
               <div className="flex flex-wrap items-center gap-2.5">
                 <span className="inline-flex items-center gap-1.5 rounded-md bg-primary-50 px-2.5 py-0.5 text-xs font-bold text-primary-700">
                   <FolderOpen className="h-3.5 w-3.5" />
-                  Closing Dossier
+                  Notary &amp; Real Estate Brokerage Closing Dossier
                 </span>
                 <span
                   className={cn(

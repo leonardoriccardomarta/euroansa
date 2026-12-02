@@ -173,7 +173,7 @@ function Slide01Cover() {
 
           <p className="max-w-2xl text-balance text-2xl font-semibold leading-snug text-slate-800 lg:text-[1.9rem]">
             Automatic Document Check &amp; Deed Drafting for Notaries and
-            Notarial Assistants.
+            Real Estate Brokers.
           </p>
 
           <p className="mt-4 max-w-xl text-lg leading-relaxed text-slate-600">
@@ -263,7 +263,7 @@ function Slide02Problem({ isPrint }: { isPrint?: boolean }) {
       ),
       metricLabel: "Scattered Documents",
       title: "20+ Scattered Documents",
-      body: "Every closing dossier includes client IDs, civil status & financial/AML records, land registry maps (catasto), and past deeds, often sent as blurry scans via email or WhatsApp.",
+      body: "A complete closing dossier contains 20+ documents including client IDs, civil status & financial/AML records, land registry sheets (catasto), and past ownership deeds, often sent as blurry scans via email or WhatsApp.",
       icon: FileText,
       tone: "text-amber-600 bg-amber-50",
     },
@@ -276,7 +276,7 @@ function Slide02Problem({ isPrint }: { isPrint?: boolean }) {
       ),
       metricLabel: "Wasted per Deed",
       title: "4 Hours Wasted per Deed",
-      body: "Notarial assistants manually read every page and copy-paste names, tax codes, and property numbers into Word templates.",
+      body: "Notarial assistants and brokerage staff manually read every page and copy-paste names, tax codes, and property numbers into Word templates.",
       icon: Clock,
       tone: "text-primary-600 bg-primary-50",
     },
@@ -299,8 +299,8 @@ function Slide02Problem({ isPrint }: { isPrint?: boolean }) {
     <div className="flex h-full flex-col justify-center">
       <SlideHeader
         kicker="02 · The Problem"
-        title="Buying a Home Takes Weeks, Yet Notarial Paperwork Still Runs on Copy-Paste"
-        subtitle="Notary offices and notarial assistants lose hours every day to manual closing dossier checks."
+        title="Buying a Home Takes Weeks, Yet Closing Paperwork Still Runs on Copy-Paste"
+        subtitle="Notary offices & real estate brokerages lose hours every day to manual closing dossier checks."
       />
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
@@ -368,7 +368,7 @@ function Slide03Solution() {
       index: "1",
       title: "1. Drop Any Closing Dossier",
       icon: FolderOpen,
-      body: "Upload scans, photos, or PDFs in any order. ProntoPratica reads them just like a senior notarial assistant.",
+      body: "Upload scans, photos, or PDFs in any order. ProntoPratica reads them just like a senior notarial & brokerage assistant.",
       outcome: "Zero manual sorting or renaming",
     },
     {
@@ -382,7 +382,7 @@ function Slide03Solution() {
       index: "3",
       title: "3. Ready-to-Review Deed Draft",
       icon: FileSignature,
-      body: "Fills in the entire property transfer deed automatically, with every number linked back to its source document.",
+      body: "Fills in the entire property transfer deed automatically for the notary or broker to review, with every number linked back to its source document.",
       outcome: "4 hours of typing cut to 60 seconds",
     },
   ];
@@ -484,7 +484,7 @@ function Slide04WhyNow({ isPrint }: { isPrint?: boolean }) {
       icon: Eye,
       kicker: "01 · Visual AI Breakthrough",
       metric: "100% Scans",
-      title: "AI Can Finally Read Notarial Scans",
+      title: "AI Can Finally Read Closing Scans",
       body: "New visual AI reads blurry stamps, multi-column registry tables, and handwritten notes where old software failed.",
     },
     {
@@ -492,18 +492,18 @@ function Slide04WhyNow({ isPrint }: { isPrint?: boolean }) {
       kicker: "02 · 99% Cost Collapse",
       metric: (
         <>
-          €<AnimatedNumber target={0.04} decimals={2} isPrint={isPrint} />
+          €<AnimatedNumber target={0.02} decimals={2} isPrint={isPrint} />
         </>
       ),
       title: "99% Cost Collapse",
-      body: "Checking an entire closing dossier now costs €0.04 instead of 4 hours of manual notarial assistant work.",
+      body: "Checking an entire 50-page closing dossier costs €0.02 using Gemini Flash (~55,000 tokens) instead of 4 hours of manual staff work.",
     },
     {
       icon: Zap,
       kicker: "03 · Industry Modernization",
       metric: "Digital Wave",
       title: "Digital Closing Wave",
-      body: "European notary offices are actively replacing paper files with digital closing dossier workflows.",
+      body: "European notary offices & real estate brokerages are actively replacing paper files with digital closing dossier workflows.",
     },
   ];
 
@@ -512,7 +512,7 @@ function Slide04WhyNow({ isPrint }: { isPrint?: boolean }) {
       <SlideHeader
         kicker="04 · Why Now?"
         title="Three Shifts Make This Possible Today"
-        subtitle="New visual reading capabilities and near-zero processing costs unlock notary office automation right now."
+        subtitle="New visual reading capabilities and near-zero processing costs unlock notary & brokerage automation right now."
       />
 
       <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
@@ -570,7 +570,7 @@ function Slide05Market({ isPrint }: { isPrint?: boolean }) {
           €<AnimatedNumber target={180} suffix="M / yr" isPrint={isPrint} />
         </>
       ),
-      title: "5,000 Notary Offices + 15,000 Property Law Firms",
+      title: "5,000 Notary Offices + 15,000 Real Estate Brokerages & Law Firms",
       detail:
         "Handling 1M+ Italian property deeds annually under a single national legal framework.",
       accent: "bg-primary-600 text-white",
@@ -586,7 +586,7 @@ function Slide05Market({ isPrint }: { isPrint?: boolean }) {
       ),
       title: "Italy, France, Spain & Germany",
       detail:
-        "Notary offices & property law firms operating under the exact same civil-law notarial system across Europe.",
+        "Notary offices, real estate brokerages & property law firms operating under the exact same civil-law notarial system across Europe.",
       accent: "bg-primary-100 text-primary-800",
       highlight: false,
     },
@@ -725,7 +725,7 @@ function Slide06Competition() {
       quadrant: "Manual Copy-Paste · Built for Property Deeds",
       verdict: "Built for notarial formatting, but 100% manual typing.",
       bullets: [
-        "Requires notarial assistants to copy-paste names, tax codes, and catasto tables",
+        "Requires notarial & brokerage staff to copy-paste names, tax codes, and catasto tables",
         "Cannot read blurry scans, IDs, or signed purchase offers",
         "Slow, repetitive work with high risk of human typos",
       ],
@@ -882,8 +882,8 @@ function Slide07Validation({ isPrint }: { isPrint?: boolean }) {
     <div className="flex h-full flex-col justify-center">
       <SlideHeader
         kicker="07 · Product & Customer Validation (Mom Test)"
-        title="Validated With Real Notarial Teams + Working Prototype"
-        subtitle="Direct interviews with notaries and notarial assistants confirmed both the daily bottleneck and willingness to pay."
+        title="Validated With Real Notarial & Brokerage Teams + Working Prototype"
+        subtitle="Direct interviews with notarial assistants and real estate brokers confirmed both the daily bottleneck and willingness to pay."
       />
 
       <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12">
@@ -902,9 +902,10 @@ function Slide07Validation({ isPrint }: { isPrint?: boolean }) {
             <p className="mt-3 text-sm leading-relaxed text-slate-600">
               Interviewed{" "}
               <strong className="text-slate-900">
-                14 notaries &amp; notarial assistants (collaboratori di studio)
+                14 notarial assistants (collaboratori di studio) &amp; real
+                estate brokers across Lombardy
               </strong>{" "}
-              across Lombardy on their real weekly property files.
+              on their real weekly closing dossiers.
             </p>
 
             {/* Visual Stat Bars */}
@@ -1060,7 +1061,7 @@ function Slide08BusinessModel() {
       name: "Solo Studio",
       price: "€149",
       unit: "/ mo",
-      tag: "Single Notary",
+      tag: "Single Notary or Broker",
       popular: false,
       features: [
         "Up to 30 property deeds per month",
@@ -1075,8 +1076,8 @@ function Slide08BusinessModel() {
       tag: "Most Popular",
       popular: true,
       features: [
-        "Unlimited team seats & notarial assistants",
-        "Custom studio deed templates",
+        "Unlimited team seats & closing staff",
+        "Custom studio & brokerage templates",
         "Priority onboarding & dedicated support",
       ],
     },
@@ -1099,7 +1100,7 @@ function Slide08BusinessModel() {
       <SlideHeader
         kicker="08 · Business Model"
         title="Simple, Predictable B2B Subscription"
-        subtitle="Priced clearly below the cost of a single delayed closing or a few hours of notarial assistant work."
+        subtitle="Priced clearly below the cost of a single delayed closing or a few hours of manual staff work."
       />
 
       <div className="grid grid-cols-1 items-stretch gap-5 lg:grid-cols-3">
@@ -1171,8 +1172,8 @@ function Slide08BusinessModel() {
             Go-To-Market
           </p>
           <p className="text-sm font-medium text-slate-800">
-            Direct pilot onboarding with notary offices + partnerships with real
-            estate agency networks.
+            Direct pilot onboarding with notary offices &amp; real estate
+            brokerages + partnerships with agency networks.
           </p>
         </div>
       </div>
@@ -1189,7 +1190,7 @@ function Slide09Team() {
       <SlideHeader
         kicker="09 · Team"
         title="Built by an AI Engineer Focused on Real-World Workflows"
-        subtitle="Combining hands-on software execution with direct field research inside Italian notary offices."
+        subtitle="Combining hands-on software execution with direct field research inside Italian notary offices & real estate brokerages."
       />
 
       <div className="grid grid-cols-1 items-stretch gap-6 lg:grid-cols-12">
@@ -1220,9 +1221,9 @@ function Slide09Team() {
 
             <p className="mt-4 text-sm leading-relaxed text-slate-600 lg:text-base">
               Combines hands-on AI software engineering with direct field
-              research inside Italian notarial document workflows, designing
-              practical tools that eliminate hours of copy-paste for busy
-              notarial teams.
+              research inside Italian notarial and real estate brokerage
+              workflows, designing practical tools that eliminate hours of
+              copy-paste for busy closing teams.
             </p>
           </div>
 
@@ -1239,8 +1240,8 @@ function Slide09Team() {
         <div className="flex flex-col justify-between gap-4 lg:col-span-5 pitch-stagger-3">
           {[
             {
-              title: "Field-Validated With Notarial Staff",
-              body: "Shaped directly by 14 interviews with notaries and notarial assistants across Lombardy.",
+              title: "Field-Validated With Closing Staff",
+              body: "Shaped directly by 14 interviews with notarial assistants and real estate brokers across Lombardy.",
               icon: Building2,
             },
             {
@@ -1288,13 +1289,13 @@ function Slide10Financials({ isPrint }: { isPrint?: boolean }) {
     {
       q: "Q1",
       title: "Lombardy Pilot Beta",
-      detail: "Launch beta with 5 pilot notary offices in Lombardy.",
+      detail: "Launch beta with 5 pilot notary offices & brokerages in Lombardy.",
       icon: Building2,
     },
     {
       q: "Q2",
-      title: "Custom Studio Templates",
-      detail: "Custom deed template importer for partner notary offices.",
+      title: "Custom Office Templates",
+      detail: "Custom deed & dossier template importer for partner offices.",
       icon: FileSignature,
     },
     {
@@ -1315,7 +1316,7 @@ function Slide10Financials({ isPrint }: { isPrint?: boolean }) {
     <div className="flex h-full flex-col justify-center">
       <SlideHeader
         kicker="10 · Financials & 12-Month Roadmap"
-        title="97% Gross Margin & Clear Path to €240k ARR"
+        title="99% Gross Margin & Clear Path to €240k ARR"
         subtitle="Software-grade economics from Day 1 paired with a focused 4-quarter rollout."
       />
 
@@ -1326,10 +1327,10 @@ function Slide10Financials({ isPrint }: { isPrint?: boolean }) {
             Cost per Closing Dossier
           </p>
           <div className="mt-2 text-4xl font-bold text-slate-900 tabular-nums">
-            €<AnimatedNumber target={0.04} decimals={2} isPrint={isPrint} />
+            €<AnimatedNumber target={0.02} decimals={2} isPrint={isPrint} />
           </div>
           <p className="mt-1 text-xs text-slate-600">
-            All-in AI cost per 50-page dossier (~€0.015 raw compute + buffer)
+            All-in AI cost per 50-page closing dossier (~55k tokens on Gemini Flash)
           </p>
         </div>
 
@@ -1338,7 +1339,7 @@ function Slide10Financials({ isPrint }: { isPrint?: boolean }) {
             Gross Margin
           </p>
           <div className="mt-2 text-4xl font-bold text-emerald-700 tabular-nums">
-            &gt; <AnimatedNumber target={97} suffix="%" isPrint={isPrint} />
+            &gt; <AnimatedNumber target={99} suffix="%" isPrint={isPrint} />
           </div>
           <p className="mt-1 text-xs text-slate-600">
             Gross margin per B2B office subscription
@@ -1353,7 +1354,7 @@ function Slide10Financials({ isPrint }: { isPrint?: boolean }) {
             €<AnimatedNumber target={240000} isPrint={isPrint} />
           </div>
           <p className="mt-1 text-xs text-primary-100">
-            Year-1 Annual Recurring Revenue target (80 paying offices)
+            Year-1 ARR target (80 offices × €250 blended monthly ARPU: 60% Solo €149 + 40% Multi-Partner €399)
           </p>
         </div>
       </div>
