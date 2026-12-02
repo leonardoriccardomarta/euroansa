@@ -60,9 +60,9 @@ const INITIAL_FILES: DossierFile[] = [
     sizeLabel: "640 KB",
     extractedSummary:
       "Milan, Via Torino 18 · Cat. A/2, Sheet 42, Parcel 118, Unit 7 · Assessed Value €1,120.50",
-    sourcePreviewTitle: "Land Registry Extract — Milan",
+    sourcePreviewTitle: "Land Registry Extract · Milan",
     sourcePreviewLines: [
-      { label: "Municipality", value: "Milan (MI) — Via Torino 18" },
+      { label: "Municipality", value: "Milan (MI), Via Torino 18" },
       { label: "Category", value: "A/2 (Residential Apartment)" },
       {
         label: "Registry Refs",
@@ -79,9 +79,9 @@ const INITIAL_FILES: DossierFile[] = [
     sizeLabel: "2.1 MB",
     extractedSummary:
       "Purchased 18/05/2014 (Notary Bianchi, Milan) · 10-year chain verified, zero liens",
-    sourcePreviewTitle: "Previous Ownership Deed — Reg. 41,208 (2014)",
+    sourcePreviewTitle: "Previous Ownership Deed · Reg. 41,208 (2014)",
     sourcePreviewLines: [
-      { label: "Deed Date", value: "18/05/2014 — Notary A. Bianchi (Milan)" },
+      { label: "Deed Date", value: "18/05/2014 (Notary A. Bianchi, Milan)" },
       {
         label: "Current Owner",
         value: "Marco Rossi (Tax ID: RSSMRC80A01F205X)",
@@ -90,7 +90,7 @@ const INITIAL_FILES: DossierFile[] = [
         label: "Property Match",
         value: "Sheet 42 · Parcel 118 · Unit 7",
       },
-      { label: "Liens / Encumbrances", value: "None recorded — Free & Clear" },
+      { label: "Liens / Encumbrances", value: "None recorded (Free & Clear)" },
     ],
   },
   {
@@ -100,7 +100,7 @@ const INITIAL_FILES: DossierFile[] = [
     sizeLabel: "890 KB",
     extractedSummary:
       "Buyer: Giulia Bianchi · Price €320,000 · Deposit €20,000 paid · Balance €300,000",
-    sourcePreviewTitle: "Signed Purchase Offer — Countersigned",
+    sourcePreviewTitle: "Signed Purchase Offer (Countersigned)",
     sourcePreviewLines: [
       {
         label: "Seller",
@@ -120,12 +120,12 @@ const INITIAL_FILES: DossierFile[] = [
     fileName: "Seller_ID_Card_2021.pdf",
     docLabel: "Seller ID Card",
     sizeLabel: "1.3 MB",
-    extractedSummary: "Marco Rossi · Expired on 12/06/2021 — Invalid for closing",
-    sourcePreviewTitle: "National ID Card — Marco Rossi",
+    extractedSummary: "Marco Rossi · Expired on 12/06/2021 · Invalid for closing",
+    sourcePreviewTitle: "National ID Card · Marco Rossi",
     sourcePreviewLines: [
       { label: "Holder", value: "Marco Rossi" },
       { label: "Tax ID", value: "RSSMRC80A01F205X" },
-      { label: "Issued", value: "12/06/2011 — City of Milan" },
+      { label: "Issued", value: "12/06/2011 (City of Milan)" },
       { label: "Expiry Date", value: "12/06/2021 (EXPIRED)", alert: true },
     ],
     isSellerId: true,
@@ -138,7 +138,7 @@ const REPLACED_SELLER_ID: DossierFile = {
   docLabel: "Seller ID Card (Renewed)",
   sizeLabel: "1.1 MB",
   extractedSummary: "Marco Rossi · ID No. CA94821KL · Valid until 12/06/2034",
-  sourcePreviewTitle: "Renewed National ID Card — Marco Rossi",
+  sourcePreviewTitle: "Renewed National ID Card · Marco Rossi",
   sourcePreviewLines: [
     { label: "Holder", value: "Marco Rossi" },
     { label: "Tax ID", value: "RSSMRC80A01F205X" },
@@ -158,11 +158,11 @@ const SCAN_STEPS = [
 function buildPlainDeedText(idFixed: boolean): string {
   const sellerIdLine = idFixed
     ? "verified via National ID Card No. CA94821KL issued by the City of Milan, valid until 12/06/2034"
-    : "[ACTION REQUIRED: SELLER ID CARD EXPIRED ON 12/06/2021 — AWAITING VALID ID BEFORE SIGNING]";
+    : "[ACTION REQUIRED: SELLER ID CARD EXPIRED ON 12/06/2021. AWAITING VALID ID BEFORE SIGNING]";
 
   return [
-    "PROPERTY TRANSFER DEED — AUTO-FILLED DRAFT",
-    "Dossier #2026-MI-084 — Via Torino 18, Milan",
+    "PROPERTY TRANSFER DEED | AUTO-FILLED DRAFT",
+    "Dossier #2026-MI-084 · Via Torino 18, Milan",
     "================================================================",
     "",
     "NOTARIAL DEED OF REAL ESTATE SALE (MILAN)",
@@ -174,16 +174,16 @@ function buildPlainDeedText(idFixed: boolean): string {
     "2. BUYER:",
     "GIULIA BIANCHI, Tax ID BNCGLI88M45F205Z;",
     "",
-    "ARTICLE 1 — PROPERTY DESCRIPTION & LAND REGISTRY",
+    "ARTICLE 1: PROPERTY DESCRIPTION & LAND REGISTRY",
     "The Seller, Marco Rossi, sells and transfers full ownership to the Buyer, Giulia Bianchi, who accepts and purchases the residential apartment located in Milan, Via Torino 18, registered in the Milan Building Land Registry as follows:",
     "- Category: A/2 (Residential Apartment)",
     "- Sheet: 42 | Parcel: 118 | Unit: 7",
     "- Assessed Tax Value: €1,120.50",
     "",
-    "ARTICLE 2 — OWNERSHIP HISTORY & CLEAR TITLE",
+    "ARTICLE 2: OWNERSHIP HISTORY & CLEAR TITLE",
     "The Seller declares ownership under the previous deed of sale dated 18/05/2014 (Reg. 41,208, Notary A. Bianchi of Milan). Continuous 10-year ownership chain has been verified; the property is transferred completely free and clear of any liens, encumbrances, or adverse claims.",
     "",
-    "ARTICLE 3 — PURCHASE PRICE & PAYMENT TERMS",
+    "ARTICLE 3: PURCHASE PRICE & PAYMENT TERMS",
     "The agreed total purchase price is €320,000.00 (Three Hundred Twenty Thousand Euros), settled as follows:",
     "- €20,000.00 already paid as a binding deposit upon signing the purchase offer;",
     "- €300,000.00 balance paid in full upon execution of this deed.",
@@ -283,13 +283,13 @@ export function DemoSandboxClient() {
     setIdFixed(false);
     setReminderOpen(false);
     setInspectedFile(null);
-    toast("Demo reset to initial 4-file folder");
+    toast("Demo reset to initial 4-file closing dossier");
   };
 
   const handleSimulateIdReplaced = () => {
     setIdFixed(true);
     setReminderOpen(false);
-    toast.success("Seller ID replaced — Dossier is now 100% Ready for Signing", {
+    toast.success("Seller ID replaced. Dossier is now 100% Ready for Signing", {
       description:
         "Marco Rossi's valid ID (exp. 12/06/2034) verified and inserted into the deed draft.",
     });
@@ -298,16 +298,16 @@ export function DemoSandboxClient() {
   const reminderMessage = React.useMemo(() => {
     if (reminderChannel === "email") {
       return [
-        "Subject: Action Required Before Closing — Renewed ID Needed (Via Torino 18, Milan)",
+        "Subject: Action Required Before Closing: Renewed ID Needed (Via Torino 18, Milan)",
         "",
         "Dear Marco Rossi,",
         "",
-        "We completed the preliminary document check for the sale of your Milan apartment (Via Torino 18 — €320,000). The land registry record, 2014 ownership deed, and signed purchase offer are all verified.",
+        "We completed the preliminary document check for the sale of your Milan apartment (Via Torino 18, €320,000). The land registry record, 2014 ownership deed, and signed purchase offer are all verified.",
         "",
         "However, the ID card on file (Seller_ID_Card_2021.pdf) expired on 12/06/2021. To proceed with signing the property transfer deed, please reply with a clear photo or scan of your valid National ID Card or Passport.",
         "",
         "Thank you,",
-        "Notary & Closing Desk — ProntoPratica",
+        "Notarial Closing Desk | ProntoPratica",
       ].join("\n");
     }
 
@@ -329,7 +329,7 @@ export function DemoSandboxClient() {
       toast.success("Client reminder copied to clipboard");
       window.setTimeout(() => setCopiedReminder(false), 1800);
     } catch {
-      toast.error("Could not copy automatically — select the text manually.");
+      toast.error("Could not copy automatically. Please select the text manually.");
     }
   };
 
@@ -342,7 +342,7 @@ export function DemoSandboxClient() {
       });
       window.setTimeout(() => setCopiedDeed(false), 1800);
     } catch {
-      toast.error("Could not copy automatically — select the text manually.");
+      toast.error("Could not copy automatically. Please select the text manually.");
     }
   };
 
@@ -363,8 +363,8 @@ export function DemoSandboxClient() {
             <span>
               <strong className="font-semibold">
                 INTERACTIVE PRODUCT DEMO
-              </strong>{" "}
-              — Sample Property Sale (Milan Apartment, €320,000). Simulated
+              </strong>
+              : Sample Property Sale (Milan Apartment, €320,000). Simulated
               workflow.
             </span>
           </div>
@@ -411,7 +411,7 @@ export function DemoSandboxClient() {
                 /
               </span>
               <span className="hidden text-slate-500 sm:inline whitespace-nowrap">
-                Property Dossiers
+                Closing Dossiers
               </span>
               <span
                 className="hidden text-slate-300 sm:inline"
@@ -428,7 +428,7 @@ export function DemoSandboxClient() {
           <div className="flex items-center gap-2 text-xs text-slate-500 shrink-0">
             <Scale className="h-3.5 w-3.5 text-primary-600" />
             <span className="hidden sm:inline font-medium text-slate-700">
-              Notarial &amp; Real Estate Desk
+              Notarial Closing Desk
             </span>
           </div>
         </div>
@@ -442,7 +442,7 @@ export function DemoSandboxClient() {
               <div className="flex flex-wrap items-center gap-2.5">
                 <span className="inline-flex items-center gap-1.5 rounded-md bg-primary-50 px-2.5 py-0.5 text-xs font-bold text-primary-700">
                   <FolderOpen className="h-3.5 w-3.5" />
-                  Property Transfer Dossier
+                  Closing Dossier
                 </span>
                 <span
                   className={cn(
@@ -465,7 +465,7 @@ export function DemoSandboxClient() {
                   {phase === "scanning" && (
                     <>
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                      <span>Checking Folder…</span>
+                      <span>Checking Dossier…</span>
                     </>
                   )}
                   {phase === "complete" && !idFixed && (
@@ -484,14 +484,14 @@ export function DemoSandboxClient() {
               </div>
 
               <h1 className="mt-2.5 text-2xl font-bold tracking-tight text-slate-900">
-                Dossier #2026-MI-084 — Property Sale: Via Torino 18, Milan
+                Dossier #2026-MI-084 · Property Sale: Via Torino 18, Milan
               </h1>
               <p className="mt-1 text-sm text-slate-600">
                 Milan Residential Apartment · Sale Price{" "}
                 <strong className="font-semibold text-slate-900 tabular-nums">
                   €320,000
                 </strong>{" "}
-                · 4 source documents queued in folder
+                · 4 source documents queued in dossier
               </p>
             </div>
 
@@ -712,7 +712,7 @@ export function DemoSandboxClient() {
           <div className="space-y-6 pitch-stagger-1">
             {/* TOP ROW: PANEL 1 (Deal Summary) + PANEL 2 (Traffic-Light Audit) */}
             <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-              {/* PANEL 1 — EXTRACTED DEAL SUMMARY */}
+              {/* PANEL 1: EXTRACTED DEAL SUMMARY */}
               <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-6">
                 <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
                   <div className="flex items-center gap-2">
@@ -804,7 +804,7 @@ export function DemoSandboxClient() {
                 </div>
               </section>
 
-              {/* PANEL 2 — AUTOMATIC DOCUMENT CHECK (TRAFFIC-LIGHT AUDIT) */}
+              {/* PANEL 2: AUTOMATIC DOCUMENT CHECK (TRAFFIC-LIGHT AUDIT) */}
               <section className="flex flex-col justify-between rounded-2xl border border-slate-200 bg-white p-6 shadow-sm lg:col-span-6">
                 <div>
                   <div className="flex items-center justify-between border-b border-slate-100 pb-3.5">
@@ -868,7 +868,7 @@ export function DemoSandboxClient() {
                           <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-red-600" />
                           <div className="min-w-0 flex-1">
                             <p className="text-sm font-bold text-red-900">
-                              STOP: Seller ID Card Expired on 12/06/2021 —
+                              STOP: Seller ID Card Expired on 12/06/2021.
                               Request Valid ID Before Signing
                             </p>
                             <p className="mt-1 text-xs text-red-800">
@@ -907,7 +907,7 @@ export function DemoSandboxClient() {
                           <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
                           <div>
                             <p className="text-sm font-bold text-emerald-900">
-                              Seller Identity Verified — Renewed ID Valid Until
+                              Seller Identity Verified: Renewed ID Valid Until
                               12/06/2034
                             </p>
                             <p className="mt-0.5 text-xs text-emerald-800">
@@ -927,7 +927,7 @@ export function DemoSandboxClient() {
               </section>
             </div>
 
-            {/* PANEL 3 — AUTO-FILLED NOTARIAL DEED DRAFT */}
+            {/* PANEL 3: AUTO-FILLED NOTARIAL DEED DRAFT */}
             <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
               <div className="flex flex-col justify-between gap-3 border-b border-slate-100 pb-4 sm:flex-row sm:items-center">
                 <div>
@@ -970,7 +970,7 @@ export function DemoSandboxClient() {
                     Property Transfer Deed · Auto-Filled Closing Draft
                   </p>
                   <p className="mt-0.5 text-xs text-slate-400">
-                    Dossier #2026-MI-084 — City of Milan
+                    Dossier #2026-MI-084 · City of Milan
                   </p>
                 </div>
 
@@ -1005,8 +1005,8 @@ export function DemoSandboxClient() {
                       source="Seller_ID_Card_2021.pdf"
                       tone="red"
                     >
-                      [ACTION REQUIRED: Seller ID expired on 12/06/2021 —
-                      request valid ID before signing]
+                      [ACTION REQUIRED: Seller ID expired on 12/06/2021.
+                      Request valid ID before signing]
                     </HighlightToken>
                   )}
                   ;
@@ -1028,7 +1028,7 @@ export function DemoSandboxClient() {
 
                 <p className="mt-4">
                   <strong className="font-sans text-xs uppercase text-slate-900">
-                    Article 1 — Property &amp; Land Registry:
+                    Article 1. Property &amp; Land Registry:
                   </strong>{" "}
                   The Seller{" "}
                   <HighlightToken source="Previous_Ownership_Deed_2014.pdf">
@@ -1056,7 +1056,7 @@ export function DemoSandboxClient() {
 
                 <p className="mt-4">
                   <strong className="font-sans text-xs uppercase text-slate-900">
-                    Article 2 — Ownership History &amp; Clear Title:
+                    Article 2. Ownership History &amp; Clear Title:
                   </strong>{" "}
                   The property was acquired by the Seller under the previous
                   deed of sale dated{" "}
@@ -1070,7 +1070,7 @@ export function DemoSandboxClient() {
 
                 <p className="mt-4">
                   <strong className="font-sans text-xs uppercase text-slate-900">
-                    Article 3 — Purchase Price &amp; Payment Terms:
+                    Article 3. Purchase Price &amp; Payment Terms:
                   </strong>{" "}
                   The agreed total purchase price is{" "}
                   <HighlightToken source="Signed_Purchase_Offer_320k.pdf">
@@ -1092,13 +1092,13 @@ export function DemoSandboxClient() {
         )}
       </main>
 
-      {/* MODAL 1 — CLIENT REMINDER (Ask Marco Rossi for valid ID + Simulate ID Replaced) */}
+      {/* MODAL 1: CLIENT REMINDER (Ask Marco Rossi for valid ID + Simulate ID Replaced) */}
       <Dialog open={reminderOpen} onOpenChange={setReminderOpen}>
         <DialogContent className="sm:max-w-xl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-base">
               <MessageSquare className="h-4 w-4 text-primary-600" />
-              <span>Client Reminder — Request Renewed Seller ID</span>
+              <span>Client Reminder: Request Renewed Seller ID</span>
             </DialogTitle>
             <DialogDescription>
               Ready-to-send message asking Marco Rossi for a valid ID before
@@ -1162,7 +1162,7 @@ export function DemoSandboxClient() {
         </DialogContent>
       </Dialog>
 
-      {/* MODAL 2 — SOURCE DOCUMENT PREVIEW */}
+      {/* MODAL 2: SOURCE DOCUMENT PREVIEW */}
       <Dialog
         open={Boolean(inspectedFile)}
         onOpenChange={(open) => {

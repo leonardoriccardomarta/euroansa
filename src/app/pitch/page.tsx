@@ -2,9 +2,9 @@ import type { Metadata } from "next";
 import { PitchDeckClient } from "@/components/pitch/pitch-deck-client";
 
 export const metadata: Metadata = {
-  title: "ProntoPratica — Investor Pitch Deck",
+  title: "ProntoPratica | Investor Pitch Deck",
   description:
-    "Automatic Document Check & Deed Drafting for Notaries and Real Estate Lawyers.",
+    "Automatic Document Check & Deed Drafting for Notaries and Notarial Assistants.",
 };
 
 export default function PitchPage() {
