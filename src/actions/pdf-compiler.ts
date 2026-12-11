@@ -2,7 +2,7 @@
 
 import { createHash, randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
-import { GoogleGenAI, Type } from "@google/genai";
+import { GoogleGenAI, Type, type Part } from "@google/genai";
 import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import {
@@ -32,6 +32,7 @@ import {
   type DetectedPdfField,
   type DetectedSignatureSlot,
   type PdfFieldCategory,
+  type PdfFieldLayout,
   type SignatureRole,
 } from "@/lib/pdf/pdf-compiler-engine";
 import { downloadBlob, uploadPracticeFile } from "@/lib/storage/blob";
@@ -40,6 +41,7 @@ export type {
   DetectedPdfField,
   DetectedSignatureSlot,
   PdfFieldCategory,
+  PdfFieldLayout,
   SignatureRole,
 } from "@/lib/pdf/pdf-compiler-engine";
 
@@ -586,36 +588,99 @@ Restituisci SOLO un oggetto JSON { [nomeCampoEsatto]: valoreStringa }.`;
   return out;
 }
 
+function buildVisionContentParts(params: {
+  pdfBytes: Buffer;
+  pageJpegs?: Buffer[];
+  prompt: string;
+}): Part[] {
+  if (params.pageJpegs && params.pageJpegs.length > 0) {
+    const parts: Part[] = [];
+    for (let i = 0; i < params.pageJpegs.length; i++) {
+      parts.push({
+        text: `=== IMMAGINE PAGINA ${i + 1} DI ${params.pageJpegs.length} (Coordinate box_2d = [ymin, xmin, ymax, xmax] su scala 0..1000 riferite esattamente ai bordi di questa singola pagina) ===`,
+      });
+      parts.push({
+        inlineData: {
+          mimeType: "image/jpeg",
+          data: params.pageJpegs[i]!.toString("base64"),
+        },
+      });
+    }
+    parts.push({ text: params.prompt });
+    return parts;
+  }
+
+  return [
+    {
+      inlineData: {
+        data: params.pdfBytes.toString("base64"),
+        mimeType: "application/pdf",
+      },
+    },
+    { text: params.prompt },
+  ];
+}
+
+function unpackBox2d(
+  box2d: unknown,
+  fallback?: { xmin?: number; ymin?: number; xmax?: number; ymax?: number },
+): { xmin: number; ymin: number; xmax: number; ymax: number } | null {
+  if (
+    Array.isArray(box2d) &&
+    box2d.length >= 4 &&
+    typeof box2d[0] === "number" &&
+    typeof box2d[1] === "number" &&
+    typeof box2d[2] === "number" &&
+    typeof box2d[3] === "number"
+  ) {
+    // Formato nativo 2D spatial grounding di Gemini: [ymin, xmin, ymax, xmax]
+    return {
+      ymin: box2d[0],
+      xmin: box2d[1],
+      ymax: box2d[2],
+      xmax: box2d[3],
+    };
+  }
+  if (
+    fallback &&
+    typeof fallback.xmin === "number" &&
+    typeof fallback.ymin === "number" &&
+    typeof fallback.xmax === "number" &&
+    typeof fallback.ymax === "number"
+  ) {
+    return {
+      xmin: fallback.xmin,
+      ymin: fallback.ymin,
+      xmax: fallback.xmax,
+      ymax: fallback.ymax,
+    };
+  }
+  return null;
+}
+
 async function detectVisualSignatureSlotsWithGemini(params: {
   ai: GoogleGenAI;
   pdfBytes: Buffer;
+  pageJpegs?: Buffer[];
   pageCount: number;
   hasGuarantor: boolean;
 }): Promise<DetectedSignatureSlot[]> {
-  const prompt = `Esamina visivamente tutte le pagine di questo modulo PDF e individua TUTTI gli spazi, riquadri o righe destinati alla FIRMA AUTOGRAFA A MANO del cliente richiedente, del cointestatario o dell'eventuale garante (es. "Firma del Richiedente", "Firma del Cliente", "Firma per accettazione", "Firma consenso privacy", "Firma Cointestatario", "Firma del Garante / Fideiussore").
+  const prompt = `Esamina visivamente tutte le pagine del modulo e individua TUTTI gli spazi, riquadri o righe destinati alla FIRMA AUTOGRAFA A MANO del cliente richiedente, del cointestatario o dell'eventuale garante (es. "Firma del Richiedente", "Firma del Cliente", "Firma per accettazione", "Firma consenso privacy", "Firma Cointestatario", "Firma del Garante / Fideiussore").
 IMPORTANTE:
 - NON includere gli spazi dedicati a "Firma dell'Intermediario / Collaboratore / Banca / Consulente" riservati alla banca o all'agente: includi SOLO gli spazi dove firmano Richiedente ("applicant"), Cointestatario ("co_applicant") o Garante ("guarantor").
 - NON includere i campi "Luogo" o "Data": restituisci il rettangolo esatto dove va apposta graficamente la firma scritta a penna (appena sopra la linea o dentro il riquadro firma).
-- Coordinate normalizzate da 0 a 1000 con origine (0,0) in ALTO A SINISTRA della pagina:
-  * page: numero pagina da 1 a ${params.pageCount}
-  * xmin, ymin, xmax, ymax: rettangolo dell'area firma (larghezza tipica 140..320, altezza tipica 35..80 su scala 1000)
-  * role: "applicant" per il richiedente principale, "co_applicant" per cointestatario / secondo richiedente, "guarantor" per garante / fideiussore / terzo datore.
-  * label: etichetta chiara in italiano.`;
+- Usa box_2d nel formato nativo [ymin, xmin, ymax, xmax] con interi da 0 a 1000 riferiti alla pagina corrispondente (page da 1 a ${params.pageCount}).`;
 
   const response = await generateWithModelFallback(params.ai, (model) => ({
     model,
     contents: [
       {
         role: "user",
-        parts: [
-          {
-            inlineData: {
-              data: params.pdfBytes.toString("base64"),
-              mimeType: "application/pdf",
-            },
-          },
-          { text: prompt },
-        ],
+        parts: buildVisionContentParts({
+          pdfBytes: params.pdfBytes,
+          pageJpegs: params.pageJpegs,
+          prompt,
+        }),
       },
     ],
     config: {
@@ -632,12 +697,12 @@ IMPORTANTE:
               enum: ["applicant", "co_applicant", "guarantor"],
             },
             page: { type: Type.INTEGER },
-            xmin: { type: Type.NUMBER },
-            ymin: { type: Type.NUMBER },
-            xmax: { type: Type.NUMBER },
-            ymax: { type: Type.NUMBER },
+            box_2d: {
+              type: Type.ARRAY,
+              items: { type: Type.INTEGER },
+            },
           },
-          required: ["label", "role", "page", "xmin", "ymin", "xmax", "ymax"],
+          required: ["label", "role", "page", "box_2d"],
         },
       },
     },
@@ -647,48 +712,47 @@ IMPORTANTE:
     label: string;
     role?: string;
     page: number;
-    xmin: number;
-    ymin: number;
-    xmax: number;
-    ymax: number;
+    box_2d?: number[];
+    xmin?: number;
+    ymin?: number;
+    xmax?: number;
+    ymax?: number;
   }>;
 
   if (!Array.isArray(raw)) return [];
 
-  return raw
-    .filter(
-      (s) =>
-        typeof s.xmin === "number" &&
-        typeof s.ymin === "number" &&
-        typeof s.xmax === "number" &&
-        typeof s.ymax === "number",
-    )
-    .map((s, idx) => {
-      const role: SignatureRole =
-        s.role === "guarantor"
-          ? "guarantor"
-          : s.role === "co_applicant"
-            ? "co_applicant"
-            : inferSignatureRoleFromText(s.label || "");
-      const xmin = Math.max(0, Math.min(950, Math.round(s.xmin)));
-      const ymin = Math.max(0, Math.min(960, Math.round(s.ymin)));
-      const xmax = Math.max(xmin + 60, Math.min(1000, Math.round(s.xmax)));
-      const ymax = Math.max(ymin + 24, Math.min(1000, Math.round(s.ymax)));
-      return {
-        id: `vis_sig_${idx + 1}`,
-        label: s.label?.trim() || `Firma ${idx + 1}`,
-        role,
-        page: Math.max(1, Math.min(params.pageCount, Math.round(s.page || 1))),
-        xmin,
-        ymin,
-        xmax,
-        ymax,
-        enabled: role === "guarantor" ? params.hasGuarantor : true,
-        scalePercent: 100,
-        offsetXPt: 0,
-        offsetYPt: 0,
-      } satisfies DetectedSignatureSlot;
+  const out: DetectedSignatureSlot[] = [];
+  for (let idx = 0; idx < raw.length; idx++) {
+    const s = raw[idx]!;
+    const coords = unpackBox2d(s.box_2d, s);
+    if (!coords) continue;
+
+    const role: SignatureRole =
+      s.role === "guarantor"
+        ? "guarantor"
+        : s.role === "co_applicant"
+          ? "co_applicant"
+          : inferSignatureRoleFromText(s.label || "");
+    const xmin = Math.max(0, Math.min(950, Math.round(coords.xmin)));
+    const ymin = Math.max(0, Math.min(960, Math.round(coords.ymin)));
+    const xmax = Math.max(xmin + 60, Math.min(1000, Math.round(coords.xmax)));
+    const ymax = Math.max(ymin + 22, Math.min(1000, Math.round(coords.ymax)));
+    out.push({
+      id: `vis_sig_${out.length + 1}`,
+      label: s.label?.trim() || `Firma ${out.length + 1}`,
+      role,
+      page: Math.max(1, Math.min(params.pageCount, Math.round(s.page || 1))),
+      xmin,
+      ymin,
+      xmax,
+      ymax,
+      enabled: role === "guarantor" ? params.hasGuarantor : true,
+      scalePercent: 100,
+      offsetXPt: 0,
+      offsetYPt: 0,
     });
+  }
+  return out;
 }
 
 const VALID_CATEGORIES: PdfFieldCategory[] = [
@@ -704,6 +768,7 @@ const VALID_CATEGORIES: PdfFieldCategory[] = [
 async function analyzeStaticPdfFieldsAndSignaturesWithGemini(params: {
   ai: GoogleGenAI;
   pdfBytes: Buffer;
+  pageJpegs?: Buffer[];
   pageCount: number;
   dossier: PracticeMasterDossier;
 }): Promise<{
@@ -717,10 +782,10 @@ async function analyzeStaticPdfFieldsAndSignaturesWithGemini(params: {
       : "";
   const hasGuarantor = Boolean(params.dossier.guarantor?.fullName);
 
-  const prompt = `Sei un motore di analisi e compilazione millimetrica per moduli PDF bancari, assicurativi, privacy, CONSAP e IDD Euroansa (privi di AcroForm).
-Analizza visivamente TUTTE le pagine del PDF allegato e restituisci un oggetto JSON con TUTTI gli spazi compilabili, TUTTE le caselle/crocette ("fields") e TUTTI gli spazi firma ("signatureSlots").
+  const prompt = `Sei un motore di visione geometrica ad altissima precisione per moduli bancari italiani, CONSAP, IDD Euroansa, Privacy e Antiriciclaggio.
+Analizza visivamente TUTTE le pagine fornite e restituisci un JSON con "fields" (TUTTI gli spazi compilabili e TUTTE le crocette) e "signatureSlots" (righe firma).
 
-DOSSIER MASTER PRATICA CLIENTE (estratto da tutte le cartelle + Relazione Broker):
+DOSSIER MASTER PRATICA CLIENTE:
 ${JSON.stringify(
   {
     ...params.dossier,
@@ -733,37 +798,45 @@ ${JSON.stringify(
   2,
 )}
 
-1. REGOLE CRITICHE PER "fields" (TUTTI gli spazi testo E TUTTE le crocette [ ]):
-   - RILEVA OGNI SINGOLO SPAZIO E OGNI SINGOLA CROCETTA DEL MODULO, ANCHE SE IL DATO NON È PRESENTE NEL DOSSIER (es. sezioni Garante / Terzo datore, opzioni alternative, consensi privacy/marketing, campi facoltativi): l'operatore deve vedere TUTTI gli spazi e TUTTE le crocette nell'interfaccia per scegliere manualmente dove riempire e quali crocette barrare!
-   - Per gli spazi di testo usa kind="text":
-     * Se il dato è presente e certo nel Dossier Master (per Richiedente, Cointestatario, Garante se presente, Immobile, Mutuo, Luogo/Data), inseriscilo in "value" e imposta needsManualReview=false.
-     * Se lo spazio riguarda un GARANTE / FIDEIUSSORE / TERZO DATORE, usa category="Garante & Terzi", imposta SEMPRE needsManualReview=true e metti i dati di "guarantor" solo se presenti nel dossier (altrimenti value="").
-     * Se lo spazio richiede un dato non presente nelle cartelle né nella relazione, includilo con value="" e needsManualReview=true.
-   - Per TUTTE le caselle di spunta / crocette [ ] (es. [ ] Acquisto prima casa, [ ] Surroga, [ ] Under 36, [ ] Separazione/Comunione beni, [ ] Consenso 1 / Marketing / Profilazione, [ ] Sì / [ ] No) usa kind="checkbox" e category="Crocette & Consensi":
-     * Imposta value="true" se va barrata secondo il dossier, altrimenti value="false".
-     * Se è una crocetta discrezionale/facoltativa (marketing, polizze, opzioni non note dal dossier), imposta needsManualReview=true e reviewReason con una breve indicazione per l'operatore.
-   - Coordinate normalizzate 0..1000 con origine (0,0) in ALTO A SINISTRA della pagina:
-     * page: numero pagina (1..${params.pageCount})
-     * xmin, ymin, xmax, ymax: rettangolo esatto dello spazio vuoto/riga in cui stampare il testo o della casellina quadrata della crocetta.
+REGOLE GEOMETRICHE MILLIMETRICHE (box_2d = [ymin, xmin, ymax, xmax] con interi da 0 a 1000 sulla pagina corrispondente):
 
-2. REGOLE PER "signatureSlots" (spazi dove apporre la foto scontornata della firma autografa):
-   - Individua TUTTI gli spazi o righe destinati alla FIRMA AUTOGRAFA del Richiedente (role="applicant"), del Cointestatario (role="co_applicant") o del Garante (role="guarantor") in tutte le pagine.
-   - NON includere firme riservate alla Banca o all'Intermediario/Collaboratore, e NON inserire la firma come testo in "fields".`;
+1. DISTINGUI CON PRECISIONE LA GEOMETRIA ("layout") DI OGNI CAMPO TESTO (kind="text"):
+   - layout = "comb" (GRIGLIA A QUADRETTI / CASELLE SINGOLE PER OGNI LETTERA O CIFRA, es. |_|_|_|_| o file di quadratini affiancati per Codice Fiscale, CAP, Provincia, IBAN, Telefono, Data a caselle, Cognome/Nome/Comune a quadretti):
+     * CONTA CON ESTREMA PRECISIONE il numero esatto di quadretti contigui e imposta boxCount = <numero intero di quadretti> (es. Codice Fiscale = 16, CAP = 5, Provincia = 2, IBAN = 27).
+     * box_2d = [ymin, xmin, ymax, xmax] DEVE partire esattamente dal BORDO SINISTRO ESTERNO del 1° quadretto (xmin) e finire esattamente sul BORDO DESTRO ESTERNO dell'ULTIMO quadretto (xmax), e dal bordo superiore (ymin) al bordo inferiore (ymax) dei quadretti! NON includere MAI l'etichetta stampata a sinistra o sopra i quadretti dentro box_2d!
+     * DATE A QUADRETTI SEPARATI: Se una data ha gruppi di quadretti separati da barre "/" o spazi stampati (es. [G][G] / [M][M] / [A][A][A][A]), crea 3 CAMPI "comb" DISTINTI:
+       1) "... - Giorno" con layout="comb", boxCount=2, value="GG" (es. "01")
+       2) "... - Mese" con layout="comb", boxCount=2, value="MM" (es. "05")
+       3) "... - Anno" con layout="comb", boxCount=4, value="AAAA" (es. "1992")
+       Se invece sono 8 quadretti attaccati senza spazi in mezzo, usa 1 campo con layout="comb", boxCount=8 e value="GGMMAAAA" senza barre.
+   - layout = "box" (RIQUADRO RETTANGOLARE UNICO CHIUSO senza suddivisione in quadretti singoli):
+     * boxCount = 0.
+     * Se dentro il riquadro in alto a sinistra c'è una piccola dicitura stampata (es. "Cognome", "Indirizzo"), imposta ymin APPENA SOTTO quella piccola dicitura e ymax sul bordo inferiore interno del riquadro, così il testo compilato cade nella parte bianca libera del riquadro senza sovrapporsi alla dicitura!
+   - layout = "line" (RIGA PUNTINATA O CONTINUA A DESTRA DI UN'ETICHETTA, es. "Il sottoscritto .................."):
+     * boxCount = 0.
+     * xmin DEVE iniziare SUBITO DOPO la fine della parola/due-punti stampati (MAI sopra l'etichetta stampata!), ymax DEVE coincidere esattamente con la linea puntinata/continua su cui appoggia la scrittura, e ymin circa 16 unità sopra ymax.
+
+2. REGOLE PER TUTTE LE CROCETTE / CHECKBOX (kind="checkbox", category="Crocette & Consensi"):
+   - Rileva TUTTE le caselline quadrate [ ] o tonde ( ) del modulo.
+   - box_2d = [ymin, xmin, ymax, xmax] DEVE racchiudere ESCLUSIVAMENTE il quadratino vuoto [ ] stesso (larghezza/altezza tipica 10..22 su scala 1000), MAI il testo descrittivo accanto al quadratino!
+   - value="true" se va barrata secondo il dossier, altrimenti value="false". Se è facoltativa/marketing o incerta, imposta needsManualReview=true.
+
+3. COMPLETEZZA E SCELTA MANUALE OPERATORE:
+   - Rileva TUTTI gli spazi e TUTTE le crocette del modulo, inclusi quelli di eventuali sezioni GARANTE / FIDEIUSSORE / TERZI (category="Garante & Terzi", needsManualReview=true, value="" se non c'è garante nel dossier) e gli spazi il cui dato manca nel dossier (value="", needsManualReview=true).
+
+4. REGOLE PER "signatureSlots":
+   - Individua gli spazi per la FIRMA AUTOGRAFA A MANO di Richiedente ("applicant"), Cointestatario ("co_applicant") o Garante ("guarantor"). NON includere firme riservate a Banca/Intermediario.`;
 
   const response = await generateWithModelFallback(params.ai, (model) => ({
     model,
     contents: [
       {
         role: "user",
-        parts: [
-          {
-            inlineData: {
-              data: params.pdfBytes.toString("base64"),
-              mimeType: "application/pdf",
-            },
-          },
-          { text: prompt },
-        ],
+        parts: buildVisionContentParts({
+          pdfBytes: params.pdfBytes,
+          pageJpegs: params.pageJpegs,
+          prompt,
+        }),
       },
     ],
     config: {
@@ -783,26 +856,29 @@ ${JSON.stringify(
                   enum: VALID_CATEGORIES,
                 },
                 kind: { type: Type.STRING, enum: ["text", "checkbox"] },
+                layout: {
+                  type: Type.STRING,
+                  enum: ["line", "box", "comb"],
+                },
+                boxCount: { type: Type.INTEGER },
                 value: { type: Type.STRING },
                 needsManualReview: { type: Type.BOOLEAN },
                 reviewReason: { type: Type.STRING },
                 page: { type: Type.INTEGER },
-                xmin: { type: Type.NUMBER },
-                ymin: { type: Type.NUMBER },
-                xmax: { type: Type.NUMBER },
-                ymax: { type: Type.NUMBER },
+                box_2d: {
+                  type: Type.ARRAY,
+                  items: { type: Type.INTEGER },
+                },
                 fontSize: { type: Type.NUMBER },
               },
               required: [
                 "label",
                 "category",
                 "kind",
+                "layout",
                 "value",
                 "page",
-                "xmin",
-                "ymin",
-                "xmax",
-                "ymax",
+                "box_2d",
               ],
             },
           },
@@ -817,20 +893,12 @@ ${JSON.stringify(
                   enum: ["applicant", "co_applicant", "guarantor"],
                 },
                 page: { type: Type.INTEGER },
-                xmin: { type: Type.NUMBER },
-                ymin: { type: Type.NUMBER },
-                xmax: { type: Type.NUMBER },
-                ymax: { type: Type.NUMBER },
+                box_2d: {
+                  type: Type.ARRAY,
+                  items: { type: Type.INTEGER },
+                },
               },
-              required: [
-                "label",
-                "role",
-                "page",
-                "xmin",
-                "ymin",
-                "xmax",
-                "ymax",
-              ],
+              required: ["label", "role", "page", "box_2d"],
             },
           },
         },
@@ -846,28 +914,37 @@ ${JSON.stringify(
       label: string;
       category?: PdfFieldCategory;
       kind?: "text" | "checkbox";
+      layout?: PdfFieldLayout;
+      boxCount?: number;
       value?: string;
       needsManualReview?: boolean;
       reviewReason?: string;
       page?: number;
-      xmin: number;
-      ymin: number;
-      xmax: number;
-      ymax: number;
+      box_2d?: number[];
+      xmin?: number;
+      ymin?: number;
+      xmax?: number;
+      ymax?: number;
       fontSize?: number;
     }>;
     signatureSlots?: Array<{
       label: string;
       role?: string;
       page?: number;
-      xmin: number;
-      ymin: number;
-      xmax: number;
-      ymax: number;
+      box_2d?: number[];
+      xmin?: number;
+      ymin?: number;
+      xmax?: number;
+      ymax?: number;
     }>;
   };
 
-  const fields: DetectedPdfField[] = (parsed.fields ?? []).map((f, idx) => {
+  const fields: DetectedPdfField[] = [];
+  for (let idx = 0; idx < (parsed.fields ?? []).length; idx++) {
+    const f = parsed.fields![idx]!;
+    const coords = unpackBox2d(f.box_2d, f);
+    if (!coords) continue;
+
     const kind = f.kind === "checkbox" ? "checkbox" : "text";
     const fallbackMeta = inferCategoryAndLabel(
       f.label || `Campo ${idx + 1}`,
@@ -885,11 +962,35 @@ ${JSON.stringify(
       hasGuarantorInDossier: hasGuarantor,
     });
 
-    return {
-      id: `overlay_${idx + 1}`,
+    const rawBoxCount =
+      typeof f.boxCount === "number" && f.boxCount >= 2
+        ? Math.min(50, Math.round(f.boxCount))
+        : undefined;
+    const layout: PdfFieldLayout =
+      kind === "checkbox"
+        ? "box"
+        : f.layout === "comb" || rawBoxCount
+          ? "comb"
+          : f.layout === "box"
+            ? "box"
+            : "line";
+
+    const xmin = Math.max(0, Math.min(992, Math.round(coords.xmin)));
+    const ymin = Math.max(0, Math.min(992, Math.round(coords.ymin)));
+    const xmax = Math.max(xmin + 6, Math.min(1000, Math.round(coords.xmax)));
+    const ymax = Math.max(ymin + 6, Math.min(1000, Math.round(coords.ymax)));
+
+    fields.push({
+      id: `overlay_${fields.length + 1}`,
       label: f.label?.trim() || fallbackMeta.label,
       category,
       kind,
+      layout,
+      boxCount:
+        layout === "comb"
+          ? rawBoxCount ||
+            (f.label?.toLowerCase().includes("fiscale") ? 16 : undefined)
+          : undefined,
       source: "overlay",
       value: val,
       enabled: computedReview.enabled,
@@ -898,30 +999,33 @@ ${JSON.stringify(
       ),
       reviewReason: f.reviewReason?.trim() || computedReview.reviewReason,
       page: Math.max(1, Math.min(params.pageCount, Math.round(f.page || 1))),
-      xmin: Math.max(0, Math.min(990, Math.round(f.xmin))),
-      ymin: Math.max(0, Math.min(990, Math.round(f.ymin))),
-      xmax: Math.max(0, Math.min(1000, Math.round(f.xmax))),
-      ymax: Math.max(0, Math.min(1000, Math.round(f.ymax))),
+      xmin,
+      ymin,
+      xmax,
+      ymax,
       fontSize: f.fontSize,
-    };
-  });
+    });
+  }
 
-  const signatureSlots: DetectedSignatureSlot[] = (
-    parsed.signatureSlots ?? []
-  ).map((s, idx) => {
+  const signatureSlots: DetectedSignatureSlot[] = [];
+  for (let idx = 0; idx < (parsed.signatureSlots ?? []).length; idx++) {
+    const s = parsed.signatureSlots![idx]!;
+    const coords = unpackBox2d(s.box_2d, s);
+    if (!coords) continue;
+
     const role: SignatureRole =
       s.role === "guarantor"
         ? "guarantor"
         : s.role === "co_applicant"
           ? "co_applicant"
           : inferSignatureRoleFromText(s.label || "");
-    const xmin = Math.max(0, Math.min(950, Math.round(s.xmin)));
-    const ymin = Math.max(0, Math.min(960, Math.round(s.ymin)));
-    const xmax = Math.max(xmin + 60, Math.min(1000, Math.round(s.xmax)));
-    const ymax = Math.max(ymin + 24, Math.min(1000, Math.round(s.ymax)));
-    return {
-      id: `sig_${idx + 1}`,
-      label: s.label?.trim() || `Firma ${idx + 1}`,
+    const xmin = Math.max(0, Math.min(950, Math.round(coords.xmin)));
+    const ymin = Math.max(0, Math.min(960, Math.round(coords.ymin)));
+    const xmax = Math.max(xmin + 60, Math.min(1000, Math.round(coords.xmax)));
+    const ymax = Math.max(ymin + 22, Math.min(1000, Math.round(coords.ymax)));
+    signatureSlots.push({
+      id: `sig_${signatureSlots.length + 1}`,
+      label: s.label?.trim() || `Firma ${signatureSlots.length + 1}`,
       role,
       page: Math.max(1, Math.min(params.pageCount, Math.round(s.page || 1))),
       xmin,
@@ -932,14 +1036,14 @@ ${JSON.stringify(
       scalePercent: 100,
       offsetXPt: 0,
       offsetYPt: 0,
-    };
-  });
+    });
+  }
 
   return { fields, signatureSlots };
 }
 
 /**
- * 3. Analisi Intelligente AI + Prima Compilazione del PDF (Tutti gli spazi + Tutte le crocette + Rilevamento Spazi Firma)
+ * 3. Analisi Intelligente AI + Prima Compilazione del PDF (Tutti gli spazi + Quadretti + Tutte le crocette + Rilevamento Spazi Firma)
  */
 export async function analyzePdfForCompilationAction(
   formData: FormData,
@@ -984,6 +1088,15 @@ export async function analyzePdfForCompilationAction(
       return { ok: false, error: "File PDF mancante o vuoto." };
     }
 
+    // Immagini 2D nitide per singola pagina renderizzate dal browser con pdf.js (zero distorsione aspect-ratio!)
+    const rawPageImageEntries = formData.getAll("pageImages");
+    const pageJpegs: Buffer[] = [];
+    for (const entry of rawPageImageEntries) {
+      if (entry instanceof Blob && entry.size > 0) {
+        pageJpegs.push(Buffer.from(await entry.arrayBuffer()));
+      }
+    }
+
     const applicantSignaturePngBase64 = String(
       formData.get("applicantSignaturePngBase64") ?? "",
     ).trim();
@@ -1026,6 +1139,7 @@ export async function analyzePdfForCompilationAction(
             ? detectVisualSignatureSlotsWithGemini({
                 ai,
                 pdfBytes,
+                pageJpegs: pageJpegs.length > 0 ? pageJpegs : undefined,
                 pageCount,
                 hasGuarantor,
               })
@@ -1107,6 +1221,7 @@ export async function analyzePdfForCompilationAction(
       const analyzed = await analyzeStaticPdfFieldsAndSignaturesWithGemini({
         ai,
         pdfBytes,
+        pageJpegs: pageJpegs.length > 0 ? pageJpegs : undefined,
         pageCount,
         dossier,
       });
@@ -1130,13 +1245,15 @@ export async function analyzePdfForCompilationAction(
     const crocetteCount = finalFields.filter(
       (f) => f.kind === "checkbox",
     ).length;
+    const combCount = finalFields.filter((f) => f.layout === "comb").length;
+    const combNotice = combCount > 0 ? ` · ${combCount} griglie a quadretti` : "";
     const sigNotice =
       finalSignatureSlots.length > 0
         ? ` · ${finalSignatureSlots.length} spazi firma`
         : "";
     const manualNotice =
       manualReviewCount > 0
-        ? ` · ${manualReviewCount} campi/crocette a tua scelta`
+        ? ` · ${manualReviewCount} a tua scelta`
         : "";
 
     return {
@@ -1149,7 +1266,7 @@ export async function analyzePdfForCompilationAction(
       filledFieldsCount: rendered.filledFieldsCount,
       stampedSignaturesCount: rendered.stampedSignaturesCount,
       manualReviewCount,
-      message: `Rilevati ${finalFields.length} spazi (${crocetteCount} crocette)${sigNotice}${manualNotice}.`,
+      message: `Rilevati ${finalFields.length} spazi (${crocetteCount} crocette${combNotice})${sigNotice}${manualNotice}.`,
     };
   } catch (err) {
     console.error("[analyzePdfForCompilationAction] error:", err);

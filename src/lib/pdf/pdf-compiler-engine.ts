@@ -1,14 +1,19 @@
 /**
  * Motore deterministico di ispezione, incrocio Dossier Master e rendering PDF (pdf-lib):
  * - Supporta AcroForm interattivi (Richiedente, Cointestatario/Coppia, Garante/Terzi),
- *   PDF statici/scansioni con overlay testo + spunte crocette [X],
- *   controllo puntuale campo-per-campo (`enabled`: l'operatore decide quali spazi riempire e quali lasciare vuoti),
- *   e posizionamento proporzionale di firme autografe PNG trasparenti sopra le righe firma.
+ * - Supporta PDF statici/scansioni con 3 geometrie di precisione:
+ *   1) "comb" ("quadretti" / caselle singole per lettera o cifra: 1 carattere centrato in ogni quadretto!)
+ *   2) "box" (riquadro rettangolare chiuso con padding interno e auto-fit larghezza font)
+ *   3) "line" (riga puntinata o spazio aperto allineato alla baseline)
+ *   + spunte crocette [X] centrate nel quadratino,
+ * - Usa il CropBox reale della pagina PDF così le coordinate 0..1000 combaciano 1:1 con pdf.js e con l'editor visivo drag-and-drop,
+ * - Posizionamento proporzionale di firme autografe PNG trasparenti sopra le righe firma.
  */
 import {
   PDFCheckBox,
   PDFDocument,
   PDFDropdown,
+  PDFPage,
   PDFRadioGroup,
   PDFSignature,
   PDFTextField,
@@ -26,6 +31,8 @@ export type PdfFieldCategory =
   | "Crocette & Consensi"
   | "Firma & Data";
 
+export type PdfFieldLayout = "line" | "box" | "comb";
+
 export interface DetectedPdfField {
   id: string;
   label: string;
@@ -33,15 +40,23 @@ export interface DetectedPdfField {
   kind: "text" | "checkbox" | "radio" | "dropdown";
   source: "acroform" | "overlay";
   value: string;
+  /** Geometria del campo su PDF statici: riga libera ("line"), riquadro ("box") o griglia a quadretti ("comb") */
+  layout?: PdfFieldLayout;
+  /** Numero di quadretti/caselle per singolo carattere quando layout === "comb" (es. 16 per CF, 5 per CAP, 27 per IBAN) */
+  boxCount?: number;
+  /** Centri orizzontali 0..1000 rilevati per ciascuna casella (es. |__|__| / |__|__| / |__|__|__|__ con spazi o barre in mezzo) */
+  charPositions?: number[];
+  /** Se true, ymax è stato agganciato al pixel esatto della riga stampata del PDF */
+  snappedToBaseline?: boolean;
   /** Se false, l'operatore ha scelto di NON compilare questo spazio sul PDF */
   enabled?: boolean;
-  /** Se true, il sistema segnala all'operatore di verificare/decidere manualmente questo campo (es. Garante, crocette facoltative, dati mancanti) */
+  /** Se true, il sistema segnala all'operatore di verificare/decidere manualmente questo campo */
   needsManualReview?: boolean;
   reviewReason?: string;
   options?: string[];
   /** Pagina 1-based (per overlay statico o riferimento) */
   page?: number;
-  /** Coordinate 0..1000 con origine in alto a sinistra */
+  /** Coordinate 0..1000 con origine in alto a sinistra del CropBox visibile della pagina */
   xmin?: number;
   ymin?: number;
   xmax?: number;
@@ -57,7 +72,7 @@ export interface DetectedSignatureSlot {
   role: SignatureRole;
   /** Pagina 1-based */
   page: number;
-  /** Coordinate 0..1000 con origine in alto a sinistra */
+  /** Coordinate 0..1000 con origine in alto a sinistra del CropBox visibile */
   xmin: number;
   ymin: number;
   xmax: number;
@@ -65,7 +80,7 @@ export interface DetectedSignatureSlot {
   enabled: boolean;
   /** Scala percentuale rispetto al riquadro (50..180, default 100) */
   scalePercent?: number;
-  /** Offset fine in punti PDF (-100..+100) */
+  /** Offset fine in punti PDF (-160..+160) */
   offsetXPt?: number;
   offsetYPt?: number;
 }
@@ -89,6 +104,82 @@ function stripAccentsAscii(input: string): string {
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/[^\x20-\x7E]/g, "");
+}
+
+/**
+ * Normalizza una stringa per la stampa dentro una griglia a N quadretti ("comb"):
+ * - Date DD/MM/YYYY in 8 quadretti -> DDMMYYYY (senza barre "/")
+ * - Date DD/MM/YYYY in 6 quadretti -> DDMMYY
+ * - Codice Fiscale (16), IBAN (>=22), CAP (5), Provincia (2) -> rimuove spazi/trattini e mette tutto MAIUSCOLO
+ * - Nomi/Cognomi/Indirizzi in quadretti -> MAIUSCOLO mantenendo 1 spazio singolo tra parole (1 quadretto vuoto tra parole)
+ */
+export function normalizeValueForCombBoxes(
+  rawValue: string,
+  boxCount: number,
+  label?: string,
+): string {
+  const trimmed = sanitizeWinAnsiText(rawValue ?? "").trim();
+  if (!trimmed) return "";
+
+  // Gestione automatica date con separatori dentro 8 o 6 quadretti continui
+  const dateMatch = trimmed.match(/^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2,4})$/);
+  if (dateMatch) {
+    const dd = dateMatch[1]!.padStart(2, "0");
+    const mm = dateMatch[2]!.padStart(2, "0");
+    const yyyy = dateMatch[3]!;
+    if (boxCount === 8 && yyyy.length === 4) {
+      return `${dd}${mm}${yyyy}`;
+    }
+    if (boxCount === 6) {
+      const yy = yyyy.length === 4 ? yyyy.slice(2) : yyyy.padStart(2, "0");
+      return `${dd}${mm}${yy}`;
+    }
+  }
+
+  const lowerLabel = (label ?? "").toLowerCase();
+  const isCompactCode =
+    boxCount === 16 ||
+    boxCount >= 22 ||
+    lowerLabel.includes("fiscale") ||
+    lowerLabel.includes("iban") ||
+    lowerLabel.includes("cap") ||
+    lowerLabel.includes("provincia") ||
+    lowerLabel.includes("telefono") ||
+    lowerLabel.includes("cellulare") ||
+    /\bcf\b/.test(lowerLabel);
+
+  if (isCompactCode) {
+    return trimmed.replace(/[\s\-./]+/g, "").toUpperCase();
+  }
+
+  return trimmed.replace(/\s+/g, " ").toUpperCase();
+}
+
+/**
+ * Restituisce il rettangolo visibile reale della pagina (CropBox con fallback a MediaBox),
+ * identico a quello renderizzato da pdf.js nel browser.
+ */
+function getVisiblePageBox(page: PDFPage): {
+  x0: number;
+  y0: number;
+  width: number;
+  height: number;
+} {
+  try {
+    const crop = page.getCropBox();
+    if (crop && crop.width > 0 && crop.height > 0) {
+      return {
+        x0: crop.x,
+        y0: crop.y,
+        width: crop.width,
+        height: crop.height,
+      };
+    }
+  } catch {
+    // fallback to getSize
+  }
+  const sz = page.getSize();
+  return { x0: 0, y0: 0, width: sz.width, height: sz.height };
 }
 
 export function isCheckboxTruthy(
@@ -245,10 +336,6 @@ export function inferCategoryAndLabel(
   return { category: "Richiedente", label: capitalized };
 }
 
-/**
- * Determina se un campo/crocetta richiede conferma manuale dell'operatore
- * (es. Garante, crocette facoltative marketing/opzioni, oppure spazio vuoto senza dato).
- */
 export function computeManualReviewInfo(params: {
   labelOrName: string;
   category: PdfFieldCategory;
@@ -263,13 +350,8 @@ export function computeManualReviewInfo(params: {
   const lower = params.labelOrName.toLowerCase();
   const val = params.value?.trim() ?? "";
 
-  if (
-    params.category === "Garante & Terzi" ||
-    isGuarantorKeyword(lower)
-  ) {
+  if (params.category === "Garante & Terzi" || isGuarantorKeyword(lower)) {
     return {
-      // Se nella pratica/relazione c'è un garante ed è valorizzato lo pre-attiviamo ma chiediamo conferma;
-      // se non c'è garante lo lasciamo disattivato (enabled=false) così l'operatore decide se attivarlo e compilarlo!
       enabled: Boolean(params.hasGuarantorInDossier && val.length > 0),
       needsManualReview: true,
       reviewReason: params.hasGuarantorInDossier
@@ -317,10 +399,6 @@ export function computeManualReviewInfo(params: {
   };
 }
 
-/**
- * Mappatura euristica deterministica istantanea per campi AcroForm
- * (Richiedente + Cointestatario + Garante + Immobile + Mutuo + Crocette CONSAP/IDD).
- */
 export function heuristicValueForAcroField(
   fieldName: string,
   kind: AcroFormDescriptor["kind"],
@@ -359,7 +437,6 @@ export function heuristicValueForAcroField(
     return undefined;
   }
 
-  // 1. Garante
   if (isGuar) {
     const g = dossier.guarantor;
     if (!g) return undefined;
@@ -403,7 +480,6 @@ export function heuristicValueForAcroField(
     return undefined;
   }
 
-  // 2. Cointestatario
   if (isCoApp) {
     const co = dossier.coApplicant;
     if (!co) return undefined;
@@ -460,7 +536,6 @@ export function heuristicValueForAcroField(
     return undefined;
   }
 
-  // 3. Immobile e Catasto
   if (lower.includes("foglio")) {
     return dossier.property.cadastralData.foglio || undefined;
   }
@@ -500,7 +575,6 @@ export function heuristicValueForAcroField(
       : undefined;
   }
 
-  // 4. Mutuo, Banca, IBAN e Reddito
   if (
     lower.includes("importo_mutuo") ||
     lower.includes("mutuo_richiesto") ||
@@ -541,11 +615,7 @@ export function heuristicValueForAcroField(
       : undefined;
   }
 
-  // 5. Luogo e Data Firma / Operazione
-  if (
-    lower.includes("luogo_e_data") ||
-    lower.includes("luogo_data")
-  ) {
+  if (lower.includes("luogo_e_data") || lower.includes("luogo_data")) {
     return `${dossier.operation.signLocation || "INZAGO"}, ${dossier.operation.signDate}`;
   }
   if (lower.includes("luogo_firma") || lower === "luogo") {
@@ -560,7 +630,6 @@ export function heuristicValueForAcroField(
     return dossier.operation.signDate || undefined;
   }
 
-  // 6. Richiedente Principale
   const a = dossier.applicant;
   if (
     lower.includes("nome_cognome") ||
@@ -672,11 +741,6 @@ export function heuristicValueForAcroField(
   return undefined;
 }
 
-/**
- * Ispeziona un PDF con `pdf-lib`:
- * - Estrae tutti i campi AcroForm (testo, checkbox/crocette, radio, dropdown) con valori euristici e flag di revisione manuale
- * - Estrae automaticamente eventuali widget AcroForm dedicati alla firma (PDFSignature o campi "firma_*") con le coordinate pagina 0..1000.
- */
 export async function inspectAcroFormAndHeuristicMap(
   pdfBytes: Uint8Array | Buffer,
   dossier: PracticeMasterDossier,
@@ -718,27 +782,36 @@ export async function inspectAcroFormAndHeuristicMap(
           }
           const page = pages[pageIdx];
           if (!page) continue;
-          const pW = page.getWidth() || 595.28;
-          const pH = page.getHeight() || 841.89;
+          const vbox = getVisiblePageBox(page);
+          const pW = vbox.width || 595.28;
+          const pH = vbox.height || 841.89;
 
           const xmin = Math.max(
             0,
-            Math.min(1000, Math.round((rect.x / pW) * 1000)),
+            Math.min(1000, Math.round(((rect.x - vbox.x0) / pW) * 1000)),
           );
           const xmax = Math.max(
             xmin + 30,
-            Math.min(1000, Math.round(((rect.x + rect.width) / pW) * 1000)),
+            Math.min(
+              1000,
+              Math.round(((rect.x - vbox.x0 + rect.width) / pW) * 1000),
+            ),
           );
           const ymin = Math.max(
             0,
             Math.min(
               1000,
-              Math.round(((pH - (rect.y + rect.height)) / pH) * 1000),
+              Math.round(
+                ((pH - (rect.y - vbox.y0 + rect.height)) / pH) * 1000,
+              ),
             ),
           );
           const ymax = Math.max(
             ymin + 20,
-            Math.min(1000, Math.round(((pH - rect.y) / pH) * 1000)),
+            Math.min(
+              1000,
+              Math.round(((pH - (rect.y - vbox.y0)) / pH) * 1000),
+            ),
           );
 
           const role = inferSignatureRoleFromText(name);
@@ -826,8 +899,10 @@ export async function inspectAcroFormAndHeuristicMap(
 
 /**
  * Rendering deterministico ultra-rapido (< 200ms, zero AI):
- * Compila SOLO gli spazi e le crocette abilitati dall'operatore (`enabled !== false`),
- * e appone le firme PNG trasparenti proporzionate (Richiedente, Cointestatario, Garante) sopra le righe firma abilitate.
+ * - Allineato al CropBox reale della pagina PDF
+ * - Gestione nativa delle griglie a quadretti ("comb" + `boxCount`: 1 carattere centrato in ogni quadretto!)
+ * - Auto-fit larghezza testo nei riquadri chiusi ("box") per evitare sbordature
+ * - Crocette [X] centrate nel quadratino e firme PNG trasparenti proporzionate.
  */
 export async function renderPdfWithFieldsAndSignatures(params: {
   pdfBytes: Uint8Array | Buffer;
@@ -856,7 +931,6 @@ export async function renderPdfWithFieldsAndSignatures(params: {
   const acroFields = params.fields.filter((f) => f.source === "acroform");
   if (acroFields.length > 0) {
     for (const item of acroFields) {
-      // Se l'operatore ha disattivato lo spazio, lascialo completamente vuoto/intatto
       if (item.enabled === false) continue;
 
       const val = item.value?.trim() ?? "";
@@ -909,7 +983,7 @@ export async function renderPdfWithFieldsAndSignatures(params: {
     }
   }
 
-  // 2. Campi Overlay su PDF statico / scansione (Testo + Crocette [X])
+  // 2. Campi Overlay su PDF statico / scansione (Quadretti "comb" + Riquadri "box" + Righe "line" + Crocette [X])
   const overlayFields = params.fields.filter((f) => f.source === "overlay");
   for (const item of overlayFields) {
     if (item.enabled === false) continue;
@@ -925,57 +999,143 @@ export async function renderPdfWithFieldsAndSignatures(params: {
     const targetPage = pages[pageIndex];
     if (!targetPage) continue;
 
-    const { width: pWidth, height: pHeight } = targetPage.getSize();
-    const xmin = Math.max(0, Math.min(1000, item.xmin ?? 0));
-    const ymin = Math.max(0, Math.min(1000, item.ymin ?? 0));
-    const xmax = Math.max(xmin, Math.min(1000, item.xmax ?? xmin + 40));
-    const ymax = Math.max(ymin, Math.min(1000, item.ymax ?? ymin + 14));
+    const { x0, y0, width: pWidth, height: pHeight } =
+      getVisiblePageBox(targetPage);
+    const xmin = Math.max(0, Math.min(998, item.xmin ?? 0));
+    const ymin = Math.max(0, Math.min(998, item.ymin ?? 0));
+    const xmax = Math.max(xmin + 4, Math.min(1000, item.xmax ?? xmin + 40));
+    const ymax = Math.max(ymin + 4, Math.min(1000, item.ymax ?? ymin + 14));
 
+    const boxLeftX = x0 + (xmin / 1000) * pWidth;
+    const boxRightX = x0 + (xmax / 1000) * pWidth;
+    const boxTopY = y0 + pHeight - (ymin / 1000) * pHeight;
+    const boxBottomY = y0 + pHeight - (ymax / 1000) * pHeight;
+    const boxW = Math.max(6, boxRightX - boxLeftX);
+    const boxH = Math.max(6, boxTopY - boxBottomY);
+
+    // 2A. Crocetta [X] centrata esattamente nel quadratino
     if (item.kind === "checkbox") {
-      const centerX = ((xmin + xmax) / 2 / 1000) * pWidth;
-      const centerY = pHeight - ((ymin + ymax) / 2 / 1000) * pHeight;
-      const boxSize = Math.max(
-        8,
-        Math.min(13, ((ymax - ymin) / 1000) * pHeight * 0.9),
-      );
+      const centerX = (boxLeftX + boxRightX) / 2;
+      const centerY = (boxBottomY + boxTopY) / 2;
+      const markSize =
+        item.fontSize && item.fontSize >= 6 && item.fontSize <= 18
+          ? item.fontSize
+          : Math.max(7.5, Math.min(13, Math.min(boxW, boxH) * 0.88));
+      const xGlyphW = fontBold.widthOfTextAtSize("X", markSize);
       targetPage.drawText("X", {
-        x: Math.max(0, centerX - boxSize * 0.33),
-        y: Math.max(0, centerY - boxSize * 0.36),
-        size: boxSize,
+        x: Math.max(x0, centerX - xGlyphW / 2),
+        y: Math.max(y0, centerY - markSize * 0.36),
+        size: markSize,
         font: fontBold,
-        color: rgb(0.07, 0.1, 0.2),
+        color: rgb(0.06, 0.09, 0.18),
       });
       filledFieldsCount += 1;
       continue;
     }
 
-    const x = Math.max(0, (xmin / 1000) * pWidth);
-    const y = Math.max(0, pHeight - (ymax / 1000) * pHeight + 1.5);
-    const size =
-      item.fontSize && item.fontSize >= 6.5 && item.fontSize <= 15
-        ? item.fontSize
-        : 9.2;
-    const textToDraw = sanitizeWinAnsiText(val);
+    // 2B. Griglia a QUADRETTI ("comb" oppure `charPositions` rilevati per |__|__| / |__|__| / |__|__|__|__)
+    const hasCustomCharPositions = Boolean(
+      item.charPositions && item.charPositions.length >= 2,
+    );
+    const isComb =
+      hasCustomCharPositions ||
+      item.layout === "comb" ||
+      Boolean(item.boxCount && item.boxCount >= 2);
+    if (isComb) {
+      const count = hasCustomCharPositions
+        ? item.charPositions!.length
+        : Math.max(
+            2,
+            Math.min(50, Math.round(item.boxCount || val.length || 16)),
+          );
+      const normalized = normalizeValueForCombBoxes(val, count, item.label);
+      const chars = Array.from(normalized).slice(0, count);
+      if (chars.length === 0) continue;
 
-    try {
-      targetPage.drawText(textToDraw, {
-        x,
-        y,
-        size,
-        font,
-        color: rgb(0.08, 0.11, 0.18),
-      });
+      const cellW = boxW / count;
+      const combSize =
+        item.fontSize && item.fontSize >= 5.5 && item.fontSize <= 16
+          ? item.fontSize
+          : Math.max(6.8, Math.min(10.8, Math.min(cellW * 0.72, boxH * 0.68)));
+      // Se agganciato a riga aperta |__|__|, appoggia 1.8pt sopra la riga; se box chiuso centra verticalmente
+      const baselineY = Math.max(
+        y0,
+        item.snappedToBaseline
+          ? boxBottomY + 1.8
+          : boxBottomY + Math.max(1.8, (boxH - combSize * 0.72) / 2),
+      );
+
+      for (let i = 0; i < chars.length; i++) {
+        const rawCh = chars[i]!;
+        if (!rawCh.trim()) continue;
+        let ch = sanitizeWinAnsiText(rawCh);
+        let chW = 0;
+        try {
+          chW = font.widthOfTextAtSize(ch, combSize);
+        } catch {
+          ch = stripAccentsAscii(ch);
+          if (!ch) continue;
+          chW = font.widthOfTextAtSize(ch, combSize);
+        }
+        const cellCenterX = hasCustomCharPositions
+          ? x0 + (item.charPositions![i]! / 1000) * pWidth
+          : boxLeftX + (i + 0.5) * cellW;
+        const drawX = Math.max(x0, cellCenterX - chW / 2);
+        targetPage.drawText(ch, {
+          x: drawX,
+          y: baselineY,
+          size: combSize,
+          font,
+          color: rgb(0.07, 0.1, 0.18),
+        });
+      }
       filledFieldsCount += 1;
-    } catch {
-      targetPage.drawText(stripAccentsAscii(textToDraw), {
-        x,
-        y,
-        size,
-        font,
-        color: rgb(0.08, 0.11, 0.18),
-      });
-      filledFieldsCount += 1;
+      continue;
     }
+
+    // 2C. Campo Testo Standard ("box" chiuso o "line" puntinata) con auto-fit per non sbordare
+    let size =
+      item.fontSize && item.fontSize >= 5.5 && item.fontSize <= 16
+        ? item.fontSize
+        : Math.max(7.5, Math.min(10, boxH * 0.62));
+    let textToDraw = sanitizeWinAnsiText(val);
+    let safeFontCheck = true;
+    try {
+      font.widthOfTextAtSize(textToDraw, size);
+    } catch {
+      textToDraw = stripAccentsAscii(textToDraw);
+      safeFontCheck = Boolean(textToDraw);
+    }
+    if (!safeFontCheck || !textToDraw) continue;
+
+    const padLeft = item.layout === "box" ? 2.5 : 1.0;
+    const maxAvailW = Math.max(18, boxW - padLeft - 1.5);
+    if (!item.fontSize) {
+      while (
+        size > 6.2 &&
+        font.widthOfTextAtSize(textToDraw, size) > maxAvailW
+      ) {
+        size -= 0.35;
+      }
+    }
+
+    const drawX = Math.max(x0, boxLeftX + padLeft);
+    const drawY =
+      item.layout === "box" && !item.snappedToBaseline
+        ? Math.max(
+            y0,
+            boxBottomY + Math.max(2.0, (boxH - size * 0.72) * 0.38),
+          )
+        : Math.max(y0, boxBottomY + (item.snappedToBaseline ? 1.2 : 2.0));
+
+    targetPage.drawText(textToDraw, {
+      x: drawX,
+      y: drawY,
+      size,
+      font,
+      color: rgb(0.08, 0.11, 0.18),
+    });
+    filledFieldsCount += 1;
   }
 
   // 3. Stampa Firme PNG Trasparenti negli slot abilitati (Richiedente, Cointestatario, Garante)
@@ -1013,15 +1173,16 @@ export async function renderPdfWithFieldsAndSignatures(params: {
       const targetPage = pages[pageIndex];
       if (!targetPage) continue;
 
-      const { width: pWidth, height: pHeight } = targetPage.getSize();
+      const { x0, y0, width: pWidth, height: pHeight } =
+        getVisiblePageBox(targetPage);
       const xmin = Math.max(0, Math.min(980, slot.xmin));
       const xmax = Math.max(xmin + 35, Math.min(1000, slot.xmax));
       const ymin = Math.max(0, Math.min(980, slot.ymin));
       const ymax = Math.max(ymin + 18, Math.min(1000, slot.ymax));
 
-      const boxX = (xmin / 1000) * pWidth;
+      const boxX = x0 + (xmin / 1000) * pWidth;
       const boxW = Math.max(48, ((xmax - xmin) / 1000) * pWidth);
-      const boxBottomY = pHeight - (ymax / 1000) * pHeight;
+      const boxBottomY = y0 + pHeight - (ymax / 1000) * pHeight;
       const boxH = Math.max(22, ((ymax - ymin) / 1000) * pHeight);
 
       const scaleFactor = Math.max(
@@ -1039,8 +1200,8 @@ export async function renderPdfWithFieldsAndSignatures(params: {
         (slot.offsetYPt ?? 0);
 
       targetPage.drawImage(img, {
-        x: Math.max(4, Math.min(pWidth - 12, drawX)),
-        y: Math.max(4, Math.min(pHeight - 12, drawY)),
+        x: Math.max(x0 + 2, Math.min(x0 + pWidth - 10, drawX)),
+        y: Math.max(y0 + 2, Math.min(y0 + pHeight - 10, drawY)),
         width: drawW,
         height: drawH,
       });

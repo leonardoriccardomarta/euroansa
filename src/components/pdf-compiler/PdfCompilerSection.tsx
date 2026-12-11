@@ -9,16 +9,19 @@ import {
   CheckSquare,
   ChevronDown,
   Download,
+  Eye,
   FileBadge,
   FileCheck,
   FilePenLine,
   FileText,
   FolderCheck,
   FolderOpen,
+  Grid,
   Home,
   ImagePlus,
   Landmark,
   Loader2,
+  Move,
   PenTool,
   Phone,
   Plus,
@@ -51,6 +54,12 @@ import {
   type PracticeExistingPdfItem,
   type SignatureRole,
 } from "@/actions/pdf-compiler";
+import { InteractivePdfCanvasEditor } from "@/components/pdf-compiler/InteractivePdfCanvasEditor";
+import {
+  rasterizePdfToPages,
+  snapAllFieldsWithRasterizedPages,
+  type RasterizedPdfPage,
+} from "@/lib/pdf/browser-pdf-rasterizer";
 import type { PracticeMasterDossier } from "@/lib/pdf/dossier-aggregator";
 import {
   processSignaturePhotoToPng,
@@ -224,6 +233,15 @@ export function PdfCompilerSection({
   const [expandedSlotId, setExpandedSlotId] = useState<string | null>(null);
   const [fieldFilter, setFieldFilter] = useState<FieldFilterTab>("ALL");
   const [hasDirtyEdits, setHasDirtyEdits] = useState(false);
+
+  // Pagine rasterizzate 1:1 (pdf.js) per AI Vision precisa + Editor Visuale Drag & Quadretti
+  const [rasterizedPages, setRasterizedPages] = useState<RasterizedPdfPage[]>(
+    [],
+  );
+  const [viewerTab, setViewerTab] = useState<"canvas" | "pdf">("pdf");
+  const [selectedCanvasItemId, setSelectedCanvasItemId] = useState<
+    string | null
+  >(null);
 
   // Foto firme (Richiedente, Cointestatario, eventuale Garante)
   const [applicantSig, setApplicantSig] = useState<SignaturePhotoState>(
@@ -464,10 +482,70 @@ export function PdfCompilerSection({
     setSignatureSlots([]);
     setCompileMethod(null);
     setHasDirtyEdits(false);
+    setSelectedCanvasItemId(null);
+    setViewerTab("pdf");
+    setRasterizedPages([]);
 
     const blobUrl = URL.createObjectURL(file);
     setPdfPreviewUrl(blobUrl);
     toast.success(`Modulo PDF caricato: ${name}`);
+
+    // Pre-renderizza in background le pagine con pdf.js per coordinate 1:1 e posizionamento interattivo
+    void rasterizePdfToPages(file)
+      .then((pages) => {
+        setRasterizedPages(pages);
+      })
+      .catch(() => {
+        // Fallback silenzioso se pdf.js non riesce su un file esotico
+      });
+  }
+
+  async function renderPdfNowPromise(): Promise<string | null> {
+    if (!selectedPdfBlob) return compiledPdfBase64 || null;
+    const fd = new FormData();
+    fd.append("file", selectedPdfBlob, pdfFileName || "modulo.pdf");
+    fd.append("fields", JSON.stringify(fields));
+    fd.append("signatureSlots", JSON.stringify(signatureSlots));
+    if (applicantSig.cleanedPngBase64) {
+      fd.append("applicantSignaturePngBase64", applicantSig.cleanedPngBase64);
+    }
+    if (coApplicantSig.cleanedPngBase64) {
+      fd.append(
+        "coApplicantSignaturePngBase64",
+        coApplicantSig.cleanedPngBase64,
+      );
+    }
+    if (guarantorSig.cleanedPngBase64) {
+      fd.append("guarantorSignaturePngBase64", guarantorSig.cleanedPngBase64);
+    }
+
+    const res = await renderCompiledPdfAction(fd);
+    if (!res.ok) {
+      toast.error(res.error);
+      return null;
+    }
+    setCompiledPdfBase64(res.pdfBase64);
+    setCompiledPdfUrl(base64ToPdfBlobUrl(res.pdfBase64));
+    setHasDirtyEdits(false);
+    return res.pdfBase64;
+  }
+
+  async function handleDownloadFinalPdf() {
+    let targetB64 = compiledPdfBase64;
+    if (hasDirtyEdits || !targetB64) {
+      const fresh = await renderPdfNowPromise();
+      if (!fresh) return;
+      targetB64 = fresh;
+    }
+    const url = base64ToPdfBlobUrl(targetB64);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = pdfFileName
+      ? `${pdfFileName.replace(/\.pdf$/i, "")}_compilato.pdf`
+      : "modulo_compilato.pdf";
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
   }
 
   async function handleLoadExistingPracticePdf(item: PracticeExistingPdfItem) {
@@ -495,12 +573,22 @@ export function PdfCompilerSection({
   }
 
   async function handleSaveToPracticeFolder() {
-    if (!selectedClientId || !compiledPdfBase64) {
+    if (!selectedClientId || (!compiledPdfBase64 && !selectedPdfBlob)) {
       toast.error("Compila prima il modulo PDF per salvarlo nella pratica.");
       return;
     }
     setIsSavingToPractice(true);
     try {
+      let targetB64 = compiledPdfBase64;
+      if (hasDirtyEdits || !targetB64) {
+        const fresh = await renderPdfNowPromise();
+        if (!fresh) {
+          setIsSavingToPractice(false);
+          return;
+        }
+        targetB64 = fresh;
+      }
+
       const cleanBase = pdfFileName
         ? pdfFileName.replace(/\.pdf$/i, "")
         : "Modulo";
@@ -513,7 +601,7 @@ export function PdfCompilerSection({
         targetSubfolder: selectedTargetFolder || "EUROANSA",
         fileName: outName,
         customLabel: `${cleanBase} (Compilato)`,
-        pdfBase64: compiledPdfBase64,
+        pdfBase64: targetB64,
       });
 
       if (!res.ok) {
@@ -529,7 +617,6 @@ export function PdfCompilerSection({
         `Salvato nella pratica! Cartella "${res.subfolder}" → ${res.savedFileName}`,
       );
 
-      // Aggiorna elenco PDF della pratica
       const refreshed = await getPracticePdfTemplatesAction(selectedClientId);
       if (refreshed.ok) {
         setPracticePdfs(refreshed.existingPdfs);
@@ -576,6 +663,7 @@ export function PdfCompilerSection({
     overrideApplicantPng?: string;
     overrideCoApplicantPng?: string;
     overrideGuarantorPng?: string;
+    switchToPdfPreview?: boolean;
     silent?: boolean;
   }) {
     if (!selectedPdfBlob) return;
@@ -613,6 +701,9 @@ export function PdfCompilerSection({
         setCompiledPdfUrl(base64ToPdfBlobUrl(res.pdfBase64));
         setHasDirtyEdits(false);
         setLastSavedInfo(null);
+        if (params?.switchToPdfPreview) {
+          setViewerTab("pdf");
+        }
         if (!params?.silent) {
           toast.success(
             res.stampedSignaturesCount > 0
@@ -708,10 +799,31 @@ export function PdfCompilerSection({
 
     startAnalyzeTransition(async () => {
       try {
+        // Assicuriamoci di avere le immagini 2D nitide per pagina (pdf.js) per coordinate 0..1000 e quadretti precisi
+        let pages = rasterizedPages;
+        if (pages.length === 0) {
+          try {
+            pages = await rasterizePdfToPages(selectedPdfBlob);
+            setRasterizedPages(pages);
+          } catch {
+            pages = [];
+          }
+        }
+
         const fd = new FormData();
         fd.append("applicationId", selectedClientId);
         fd.append("fileName", pdfFileName || "modulo.pdf");
         fd.append("file", selectedPdfBlob, pdfFileName || "modulo.pdf");
+
+        // Allega le pagine JPEG fino a un budget totale sicuro di 3.8 MB (sotto il limite body Vercel di 4.5 MB)
+        let payloadBytes = selectedPdfBlob.size;
+        const MAX_SAFE_BODY_BYTES = 3.8 * 1024 * 1024;
+        for (const p of pages.slice(0, 10)) {
+          if (payloadBytes + p.jpegBlob.size > MAX_SAFE_BODY_BYTES) break;
+          fd.append("pageImages", p.jpegBlob, `page-${p.pageNumber}.jpg`);
+          payloadBytes += p.jpegBlob.size;
+        }
+
         if (applicantSig.cleanedPngBase64) {
           fd.append(
             "applicantSignaturePngBase64",
@@ -737,15 +849,61 @@ export function PdfCompilerSection({
           return;
         }
 
-        setCompiledPdfBase64(res.pdfBase64);
-        setCompiledPdfUrl(base64ToPdfBlobUrl(res.pdfBase64));
+        // Aggancio sub-millimetrico alle tacche |__|__|, date |__|__| / |__|__| / |__|__|__|__ e righe reali del PDF!
+        let alignedFields = res.fields;
+        let finalPdfB64 = res.pdfBase64;
+
+        if (res.method === "overlay" && pages.length > 0) {
+          try {
+            alignedFields = snapAllFieldsWithRasterizedPages(res.fields, pages);
+            const snapFd = new FormData();
+            snapFd.append("file", selectedPdfBlob, pdfFileName || "modulo.pdf");
+            snapFd.append("fields", JSON.stringify(alignedFields));
+            snapFd.append("signatureSlots", JSON.stringify(res.signatureSlots));
+            if (applicantSig.cleanedPngBase64) {
+              snapFd.append(
+                "applicantSignaturePngBase64",
+                applicantSig.cleanedPngBase64,
+              );
+            }
+            if (coApplicantSig.cleanedPngBase64) {
+              snapFd.append(
+                "coApplicantSignaturePngBase64",
+                coApplicantSig.cleanedPngBase64,
+              );
+            }
+            if (guarantorSig.cleanedPngBase64) {
+              snapFd.append(
+                "guarantorSignaturePngBase64",
+                guarantorSig.cleanedPngBase64,
+              );
+            }
+            const snappedRender = await renderCompiledPdfAction(snapFd);
+            if (snappedRender.ok) {
+              finalPdfB64 = snappedRender.pdfBase64;
+            }
+          } catch {
+            // fallback ai campi AI originali
+          }
+        }
+
+        setCompiledPdfBase64(finalPdfB64);
+        setCompiledPdfUrl(base64ToPdfBlobUrl(finalPdfB64));
         setCompileMethod(res.method);
         setPageCount(res.pageCount);
-        setFields(res.fields);
+        setFields(alignedFields);
         setSignatureSlots(res.signatureSlots);
         setHasAnalyzed(true);
         setHasDirtyEdits(false);
         setLastSavedInfo(null);
+        setSelectedCanvasItemId(null);
+
+        // Sui PDF statici/scansioni apri subito l'editor visivo Drag & Quadretti così puoi verificare e rifinire al volo qualsiasi campo!
+        if (res.method === "overlay" && pages.length > 0) {
+          setViewerTab("canvas");
+        } else {
+          setViewerTab("pdf");
+        }
 
         if (res.manualReviewCount > 0) {
           setFieldFilter("MANUAL_REVIEW");
@@ -2222,19 +2380,30 @@ export function PdfCompilerSection({
                   filteredFields.map((field) => {
                     const isEnabled = field.enabled !== false;
                     const checked = isCheckboxChecked(field);
+                    const isOverlay = field.source === "overlay";
+                    const isComb =
+                      field.kind !== "checkbox" &&
+                      (field.layout === "comb" ||
+                        Boolean(field.boxCount && field.boxCount >= 2));
+                    const isSelectedOnCanvas =
+                      selectedCanvasItemId === field.id &&
+                      viewerTab === "canvas";
+
                     return (
                       <div
                         key={field.id}
                         className={cn(
                           "rounded-xl border p-2.5 transition",
-                          !isEnabled
-                            ? "border-slate-200 bg-slate-100/70 opacity-65"
-                            : field.needsManualReview
-                              ? "border-amber-200 bg-amber-50/40"
-                              : "border-slate-100 bg-slate-50/70",
+                          isSelectedOnCanvas
+                            ? "border-primary-500 bg-primary-50/50 ring-1 ring-primary-400"
+                            : !isEnabled
+                              ? "border-slate-200 bg-slate-100/70 opacity-65"
+                              : field.needsManualReview
+                                ? "border-amber-200 bg-amber-50/40"
+                                : "border-slate-100 bg-slate-50/70",
                         )}
                       >
-                        <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <div className="mb-1.5 flex items-center justify-between gap-1.5">
                           <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
                             <input
                               type="checkbox"
@@ -2260,10 +2429,73 @@ export function PdfCompilerSection({
                             </span>
                           </label>
 
-                          <span className="shrink-0 text-[10px] text-slate-400">
-                            {isEnabled ? field.category : "Lasciato vuoto"}
-                            {field.page ? ` · Pag. ${field.page}` : ""}
-                          </span>
+                          <div className="flex shrink-0 items-center gap-1">
+                            {isOverlay && field.kind === "text" && isEnabled ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  const nextFields = fields.map((f) => {
+                                    if (f.id !== field.id) return f;
+                                    if (isComb) {
+                                      return {
+                                        ...f,
+                                        layout: "line" as const,
+                                        boxCount: undefined,
+                                        charPositions: undefined,
+                                      };
+                                    }
+                                    return {
+                                      ...f,
+                                      layout: "comb" as const,
+                                      boxCount: Math.max(
+                                        2,
+                                        Math.min(
+                                          35,
+                                          f.value.trim().length || 16,
+                                        ),
+                                      ),
+                                      charPositions: undefined,
+                                    };
+                                  });
+                                  setFields(nextFields);
+                                  setHasDirtyEdits(true);
+                                }}
+                                title="Attiva/disattiva modalità Quadretti (1 lettera centrata per ogni casella)"
+                                className={cn(
+                                  "inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-bold transition",
+                                  isComb
+                                    ? "bg-indigo-600 text-white"
+                                    : "border border-slate-200 bg-white text-slate-600 hover:border-indigo-400",
+                                )}
+                              >
+                                <Grid className="h-2.5 w-2.5" />
+                                {isComb
+                                  ? `${field.boxCount || 16} caselle`
+                                  : "Quadretti"}
+                              </button>
+                            ) : null}
+
+                            {isOverlay &&
+                            isEnabled &&
+                            rasterizedPages.length > 0 ? (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setViewerTab("canvas");
+                                  setSelectedCanvasItemId(field.id);
+                                }}
+                                title="Evidenzia e trascina questo campo direttamente sopra la pagina PDF"
+                                className="inline-flex items-center gap-0.5 rounded border border-primary-200 bg-white px-1.5 py-0.5 text-[10px] font-bold text-primary-700 hover:bg-primary-50"
+                              >
+                                <Move className="h-2.5 w-2.5" />
+                                Sposta
+                              </button>
+                            ) : null}
+
+                            <span className="text-[10px] text-slate-400">
+                              {field.page ? `P.${field.page}` : field.category}
+                            </span>
+                          </div>
                         </div>
 
                         {field.reviewReason && isEnabled ? (
@@ -2316,20 +2548,50 @@ export function PdfCompilerSection({
                             ))}
                           </select>
                         ) : (
-                          <input
-                            type="text"
-                            value={field.value}
-                            disabled={!isEnabled}
-                            placeholder={
-                              isEnabled
-                                ? `Scrivi qui per riempire "${field.label}" (o lascia vuoto)...`
-                                : "Spazio disattivato — rimarrà vuoto sul PDF"
-                            }
-                            onChange={(e) =>
-                              handleFieldValueChange(field.id, e.target.value)
-                            }
-                            className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 focus:border-primary-500 focus:outline-none disabled:bg-slate-100"
-                          />
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="text"
+                              value={field.value}
+                              disabled={!isEnabled}
+                              placeholder={
+                                isEnabled
+                                  ? `Scrivi qui per riempire "${field.label}"...`
+                                  : "Spazio disattivato — rimarrà vuoto sul PDF"
+                              }
+                              onChange={(e) =>
+                                handleFieldValueChange(field.id, e.target.value)
+                              }
+                              className="h-8 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 focus:border-primary-500 focus:outline-none disabled:bg-slate-100"
+                            />
+                            {isComb && isEnabled ? (
+                              <input
+                                type="number"
+                                min={2}
+                                max={50}
+                                value={field.boxCount || 16}
+                                title="Numero esatto di quadretti stampati sul modulo"
+                                onChange={(e) => {
+                                  const cnt = Math.max(
+                                    2,
+                                    Math.min(50, Number(e.target.value) || 2),
+                                  );
+                                  const nextFields = fields.map((f) =>
+                                    f.id === field.id
+                                      ? {
+                                          ...f,
+                                          layout: "comb" as const,
+                                          boxCount: cnt,
+                                          charPositions: undefined,
+                                        }
+                                      : f,
+                                  );
+                                  setFields(nextFields);
+                                  setHasDirtyEdits(true);
+                                }}
+                                className="h-8 w-14 rounded-lg border border-indigo-200 bg-indigo-50 px-1.5 text-center text-xs font-bold text-indigo-900"
+                              />
+                            ) : null}
+                          </div>
                         )}
                       </div>
                     );
@@ -2365,22 +2627,64 @@ export function PdfCompilerSection({
           ) : null}
         </div>
 
-        {/* Colonna Destra: Anteprima PDF Live, Salvataggio nella Cartella Pratica & Download */}
+        {/* Colonna Destra: Editor Interattivo Drag & Quadretti + Anteprima PDF Finale + Salva in Pratica */}
         <div className="flex flex-col gap-4 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
-            <div className="flex items-center gap-2 truncate">
-              <FileCheck className="h-4 w-4 shrink-0 text-primary-600" />
-              <span className="truncate text-xs font-bold text-slate-800">
-                {compiledPdfUrl
-                  ? `Compilato (${compileMethod === "acroform" ? "AcroForm" : "Overlay AI"}): ${pdfFileName}`
-                  : pdfFileName
-                    ? `Originale: ${pdfFileName}`
-                    : "Nessun documento aperto"}
-              </span>
+            <div className="flex flex-wrap items-center gap-2">
+              {hasAnalyzed && rasterizedPages.length > 0 ? (
+                <div className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100 p-1">
+                  <button
+                    type="button"
+                    onClick={() => setViewerTab("canvas")}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition",
+                      viewerTab === "canvas"
+                        ? "bg-white text-primary-700 shadow-xs"
+                        : "text-slate-600 hover:text-slate-900",
+                    )}
+                  >
+                    <Move className="h-3.5 w-3.5" />
+                    Allinea sul PDF & Quadretti
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (hasDirtyEdits) {
+                        triggerInstantRender({
+                          switchToPdfPreview: true,
+                          silent: true,
+                        });
+                      } else {
+                        setViewerTab("pdf");
+                      }
+                    }}
+                    className={cn(
+                      "inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-bold transition",
+                      viewerTab === "pdf"
+                        ? "bg-white text-emerald-700 shadow-xs"
+                        : "text-slate-600 hover:text-slate-900",
+                    )}
+                  >
+                    <Eye className="h-3.5 w-3.5" />
+                    Anteprima PDF Finale
+                  </button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2 truncate">
+                  <FileCheck className="h-4 w-4 shrink-0 text-primary-600" />
+                  <span className="truncate text-xs font-bold text-slate-800">
+                    {compiledPdfUrl
+                      ? `Compilato (${compileMethod === "acroform" ? "AcroForm" : "Statico"}): ${pdfFileName}`
+                      : pdfFileName
+                        ? `Originale: ${pdfFileName}`
+                        : "Nessun documento aperto"}
+                  </span>
+                </div>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {hasDirtyEdits ? (
+              {hasDirtyEdits && viewerTab === "pdf" ? (
                 <Button
                   type="button"
                   size="sm"
@@ -2394,7 +2698,7 @@ export function PdfCompilerSection({
               ) : null}
 
               {/* Salvataggio diretto nella cartella della Pratica su Cloudflare R2 + DB */}
-              {compiledPdfUrl && selectedClientId ? (
+              {hasAnalyzed && selectedClientId ? (
                 <div className="flex items-center gap-1 rounded-xl border border-primary-200 bg-primary-50/70 p-1">
                   <select
                     value={selectedTargetFolder}
@@ -2412,13 +2716,9 @@ export function PdfCompilerSection({
                   <Button
                     type="button"
                     size="sm"
-                    disabled={isSavingToPractice || isBusy || hasDirtyEdits}
+                    disabled={isSavingToPractice || isBusy}
                     onClick={() => void handleSaveToPracticeFolder()}
-                    title={
-                      hasDirtyEdits
-                        ? "Clicca prima 'Applica modifiche' per aggiornare il PDF"
-                        : "Salva il PDF compilato e firmato direttamente nella cartella cliente su ProntoPratica"
-                    }
+                    title="Rigenera il PDF con le posizioni attuali e lo salva direttamente nella cartella cliente su ProntoPratica"
                     className="h-7 gap-1.5 rounded-lg bg-primary-600 px-3 text-[11px] font-bold text-white hover:bg-primary-700"
                   >
                     {isSavingToPractice ? (
@@ -2436,19 +2736,16 @@ export function PdfCompilerSection({
                 </div>
               ) : null}
 
-              {compiledPdfUrl ? (
-                <a
-                  href={compiledPdfUrl}
-                  download={
-                    pdfFileName
-                      ? `${pdfFileName.replace(/\.pdf$/i, "")}_compilato.pdf`
-                      : "modulo_compilato.pdf"
-                  }
-                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-500 active:scale-95"
+              {hasAnalyzed ? (
+                <button
+                  type="button"
+                  disabled={isBusy}
+                  onClick={() => void handleDownloadFinalPdf()}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-500 active:scale-95 disabled:opacity-50"
                 >
                   <Download className="h-4 w-4" />
                   <span>Scarica PDF</span>
-                </a>
+                </button>
               ) : null}
             </div>
           </div>
@@ -2472,45 +2769,90 @@ export function PdfCompilerSection({
             </div>
           ) : null}
 
-          <div
-            onDragOver={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              if (!isDraggingOverViewer) setIsDraggingOverViewer(true);
-            }}
-            onDragLeave={(e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              setIsDraggingOverViewer(false);
-            }}
-            onDrop={handleViewerDrop}
-            className={cn(
-              "relative flex min-h-[680px] w-full items-center justify-center overflow-hidden rounded-2xl border bg-slate-900 shadow-sm transition-all duration-200",
-              isDraggingOverViewer
-                ? "border-2 border-dashed border-primary-400 bg-primary-950/40 ring-4 ring-primary-500/20"
-                : "border-slate-200",
-            )}
-          >
-            {isDraggingOverViewer ? (
-              <div className="pointer-events-none absolute inset-0 z-50 flex flex-col items-center justify-center bg-slate-900/80 p-6 text-white backdrop-blur-xs">
-                <Upload className="mb-3 h-16 w-16 animate-bounce text-primary-400" />
-                <p className="text-base font-bold text-white">
-                  Rilascia qui qualsiasi modulo PDF
-                </p>
-                <p className="mt-1 max-w-sm text-center text-xs text-slate-300">
-                  Verranno rilevati tutti gli spazi, tutte le crocette [X], eventuali sezioni Garante e le righe firma
-                </p>
-              </div>
-            ) : null}
+          {hasAnalyzed &&
+          viewerTab === "canvas" &&
+          rasterizedPages.length > 0 ? (
+            <InteractivePdfCanvasEditor
+              pages={rasterizedPages}
+              fields={fields}
+              signatureSlots={signatureSlots}
+              selectedItemId={selectedCanvasItemId}
+              onSelectItem={setSelectedCanvasItemId}
+              onFieldsChange={(nextFields, immediate) => {
+                setFields(nextFields);
+                if (immediate) {
+                  triggerInstantRender({
+                    overrideFields: nextFields,
+                    silent: true,
+                  });
+                } else {
+                  setHasDirtyEdits(true);
+                }
+              }}
+              onSignatureSlotsChange={(nextSlots, immediate) => {
+                setSignatureSlots(nextSlots);
+                if (immediate) {
+                  triggerInstantRender({
+                    overrideSlots: nextSlots,
+                    silent: true,
+                  });
+                } else {
+                  setHasDirtyEdits(true);
+                }
+              }}
+              onApplyAndPreviewPdf={() =>
+                triggerInstantRender({
+                  switchToPdfPreview: true,
+                  silent: false,
+                })
+              }
+              isRendering={isRendering}
+              signaturePreviews={{
+                applicant: applicantSig.previewDataUrl || undefined,
+                co_applicant: coApplicantSig.previewDataUrl || undefined,
+                guarantor: guarantorSig.previewDataUrl || undefined,
+              }}
+            />
+          ) : (
+            <div
+              onDragOver={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (!isDraggingOverViewer) setIsDraggingOverViewer(true);
+              }}
+              onDragLeave={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setIsDraggingOverViewer(false);
+              }}
+              onDrop={handleViewerDrop}
+              className={cn(
+                "relative flex min-h-[680px] w-full items-center justify-center overflow-hidden rounded-2xl border bg-slate-900 shadow-sm transition-all duration-200",
+                isDraggingOverViewer
+                  ? "border-2 border-dashed border-primary-400 bg-primary-950/40 ring-4 ring-primary-500/20"
+                  : "border-slate-200",
+              )}
+            >
+              {isDraggingOverViewer ? (
+                <div className="pointer-events-none absolute inset-0 z-50 flex flex-col items-center justify-center bg-slate-900/80 p-6 text-white backdrop-blur-xs">
+                  <Upload className="mb-3 h-16 w-16 animate-bounce text-primary-400" />
+                  <p className="text-base font-bold text-white">
+                    Rilascia qui qualsiasi modulo PDF
+                  </p>
+                  <p className="mt-1 max-w-sm text-center text-xs text-slate-300">
+                    Verranno rilevati tutti gli spazi, i campi a quadretti, tutte le crocette [X], eventuali sezioni Garante e le righe firma
+                  </p>
+                </div>
+              ) : null}
 
-            {currentIframeSrc ? (
-              <iframe
-                key={currentIframeSrc}
-                title="Anteprima PDF Compilatore"
-                src={currentIframeSrc}
-                className="h-[780px] w-full bg-white"
-              />
-            ) : (
+              {currentIframeSrc ? (
+                <iframe
+                  key={currentIframeSrc}
+                  title="Anteprima PDF Compilatore"
+                  src={currentIframeSrc}
+                  className="h-[780px] w-full bg-white"
+                />
+              ) : (
               <div
                 onClick={() => fileInputRef.current?.click()}
                 className="group flex cursor-pointer flex-col items-center justify-center p-8 text-center text-slate-400"
@@ -2531,6 +2873,7 @@ export function PdfCompilerSection({
               </div>
             )}
           </div>
+          )}
         </div>
       </div>
     </div>
