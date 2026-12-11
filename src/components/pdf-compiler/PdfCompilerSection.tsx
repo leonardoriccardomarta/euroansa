@@ -1,151 +1,314 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import {
-  FileText,
-  Sparkles,
-  Upload,
-  Download,
-  User,
-  Search,
-  CheckCircle2,
-  AlertCircle,
-  Loader2,
-  ChevronDown,
-  RefreshCw,
-  FileCheck,
-  Building,
-  CreditCard,
-  Percent,
-  Check,
-  Edit3,
-  Phone,
-  Mail,
-  Home,
-  FileBadge,
-  Calendar,
-  MapPin,
-  Landmark,
+  AlertTriangle,
   BadgeCheck,
+  Check,
+  CheckCircle2,
+  CheckSquare,
+  ChevronDown,
+  Download,
+  FileBadge,
+  FileCheck,
+  FilePenLine,
+  FileText,
+  FolderCheck,
+  FolderOpen,
+  Home,
+  ImagePlus,
+  Landmark,
+  Loader2,
+  PenTool,
+  Phone,
+  Plus,
+  RefreshCw,
+  RotateCw,
+  Save,
+  Search,
+  ShieldAlert,
+  SlidersHorizontal,
+  Sparkles,
+  Square,
+  Trash2,
+  Upload,
+  User,
+  UserCheck,
+  Users,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
+  analyzePdfForCompilationAction,
   getClientFoldersForCompilerAction,
   getPracticeDossierAction,
-  compilePdfUniversalAction,
+  getPracticePdfTemplatesAction,
+  loadPracticeDocumentPdfAction,
+  renderCompiledPdfAction,
+  saveCompiledPdfToPracticeAction,
   type ClientFolderSummary,
+  type DetectedPdfField,
+  type DetectedSignatureSlot,
+  type PracticeExistingPdfItem,
+  type SignatureRole,
 } from "@/actions/pdf-compiler";
 import type { PracticeMasterDossier } from "@/lib/pdf/dossier-aggregator";
+import {
+  processSignaturePhotoToPng,
+  type SignatureInkMode,
+} from "@/lib/pdf/signature-cleaner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
-// Template mock / predefiniti pronti per test immediato
 const PRESET_TEMPLATES = [
   {
     id: "idd_euroansa",
-    name: "Allegato 3/4 IDD Euroansa (AcroForm)",
-    description: "Modulo informativo intermediario assicurativo con campi compilabili nativi",
+    name: "Allegato 3/4 IDD Euroansa (AcroForm + Crocette + Firme)",
+    description:
+      "Modulo informativo intermediario con campi AcroForm, crocette consenso, sezione Garante opzionale e riquadri firma",
     type: "acroform",
   },
   {
     id: "consap_prima_casa",
-    name: "Modulo CONSAP Fondo Prima Casa (AcroForm)",
-    description: "Accesso al fondo di garanzia statale per giovani under 36 e acquisto prima casa",
+    name: "Modulo CONSAP Fondo Prima Casa (AcroForm + Crocette + Firma)",
+    description:
+      "Domanda accesso Fondo Prima Casa under 36 con caselle priorità e spazio firma richiedente",
     type: "acroform",
   },
   {
     id: "banca_questionario",
-    name: "Questionario Anagrafico & Reddituale Mutuo",
-    description: "Modulo statico/scansione compilato con overlay coordinate cartesiane 72pt",
+    name: "Questionario Bancario Mutuo (PDF Statico + Crocette + Firma)",
+    description:
+      "Modulo cartaceo/scansione compilato via coordinate AI con crocette e rilevamento riga firma",
     type: "static",
   },
 ];
 
+type FieldFilterTab =
+  | "ALL"
+  | "MANUAL_REVIEW"
+  | "CHECKBOXES"
+  | "Richiedente"
+  | "Cointestatario"
+  | "Garante & Terzi"
+  | "IMMOBILE_MUTUO";
+
+interface SignaturePhotoState {
+  rawFile: File | null;
+  cleanedPngBase64: string;
+  previewDataUrl: string;
+  sensitivity: number;
+  contrast: number;
+  inkMode: SignatureInkMode;
+  rotationDeg: 0 | 90 | 180 | 270;
+  isProcessing: boolean;
+}
+
+function createInitialSignatureState(): SignaturePhotoState {
+  return {
+    rawFile: null,
+    cleanedPngBase64: "",
+    previewDataUrl: "",
+    sensitivity: 55,
+    contrast: 68,
+    inkMode: "original",
+    rotationDeg: 0,
+    isProcessing: false,
+  };
+}
+
+function base64ToPdfBlob(b64: string): Blob {
+  const byteChars = atob(b64);
+  const byteArray = new Uint8Array(byteChars.length);
+  for (let i = 0; i < byteChars.length; i++) {
+    byteArray[i] = byteChars.charCodeAt(i);
+  }
+  return new Blob([byteArray], { type: "application/pdf" });
+}
+
+function base64ToPdfBlobUrl(b64: string): string {
+  return URL.createObjectURL(base64ToPdfBlob(b64));
+}
+
+function isCheckboxChecked(f: DetectedPdfField): boolean {
+  const v = (f.value ?? "").trim().toLowerCase();
+  return (
+    v === "true" ||
+    v === "1" ||
+    v === "si" ||
+    v === "sì" ||
+    v === "x" ||
+    v === "yes"
+  );
+}
+
+function isFieldFilled(f: DetectedPdfField): boolean {
+  if (f.enabled === false) return false;
+  if (f.kind === "checkbox") {
+    return isCheckboxChecked(f);
+  }
+  return (f.value ?? "").trim().length > 0;
+}
+
 export function PdfCompilerSection({
   initialApplicationId,
+  initialClients = [],
+  initialDossier = null,
 }: {
   initialApplicationId?: string;
+  initialClients?: ClientFolderSummary[];
+  initialDossier?: PracticeMasterDossier | null;
 }) {
-  const [clients, setClients] = useState<ClientFolderSummary[]>([]);
-  const [loadingClients, setLoadingClients] = useState(true);
-  const [selectedClientId, setSelectedClientId] = useState<string>(initialApplicationId || "");
+  const defaultSelectedId =
+    (initialApplicationId &&
+      initialClients.find((c) => c.id === initialApplicationId)?.id) ||
+    initialClients[0]?.id ||
+    initialApplicationId ||
+    "";
+
+  const [clients, setClients] = useState<ClientFolderSummary[]>(initialClients);
+  const [loadingClients, setLoadingClients] = useState(
+    initialClients.length === 0,
+  );
+  const [selectedClientId, setSelectedClientId] =
+    useState<string>(defaultSelectedId);
   const [clientSearch, setClientSearch] = useState("");
   const [dropdownOpen, setDropdownOpen] = useState(false);
 
-  // Dossier Master Pratica caricato istantaneamente da Postgres
-  const [dossier, setDossier] = useState<PracticeMasterDossier | null>(null);
-  const [loadingDossier, setLoadingDossier] = useState(false);
+  const [dossier, setDossier] = useState<PracticeMasterDossier | null>(
+    initialDossier,
+  );
+  const [loadingDossier, setLoadingDossier] = useState(
+    Boolean(defaultSelectedId && !initialDossier),
+  );
+  const [refreshingDossier, setRefreshingDossier] = useState(false);
 
-  // File PDF caricato (Blob o File per streaming diretto)
+  // PDF già presenti nelle cartelle della pratica + cartella destinazione salvataggio
+  const [practicePdfs, setPracticePdfs] = useState<PracticeExistingPdfItem[]>(
+    [],
+  );
+  const [targetFolders, setTargetFolders] = useState<string[]>([
+    "EUROANSA",
+    "BANCA",
+  ]);
+  const [selectedTargetFolder, setSelectedTargetFolder] =
+    useState<string>("EUROANSA");
+  const [loadingPracticePdfId, setLoadingPracticePdfId] = useState<
+    string | null
+  >(null);
+  const [isSavingToPractice, setIsSavingToPractice] = useState(false);
+  const [lastSavedInfo, setLastSavedInfo] = useState<{
+    fileName: string;
+    subfolder: string;
+  } | null>(null);
+
+  // PDF sorgente
   const [pdfFileName, setPdfFileName] = useState<string>("");
-  const [selectedPdfBlob, setSelectedPdfBlob] = useState<Blob | File | null>(null);
+  const [selectedPdfBlob, setSelectedPdfBlob] = useState<Blob | File | null>(
+    null,
+  );
   const [pdfPreviewUrl, setPdfPreviewUrl] = useState<string | null>(null);
+  const [isDraggingOverViewer, setIsDraggingOverViewer] = useState(false);
 
-  // Esito compilazione
+  // Risultato Analisi & Rendering
+  const [hasAnalyzed, setHasAnalyzed] = useState(false);
+  const [compiledPdfBase64, setCompiledPdfBase64] = useState<string>("");
   const [compiledPdfUrl, setCompiledPdfUrl] = useState<string | null>(null);
-  const [compiledFields, setCompiledFields] = useState<Record<string, string>>({});
-  const [compileMethod, setCompileMethod] = useState<"acroform" | "overlay" | null>(null);
-  const [compileCount, setCompileCount] = useState<number>(0);
+  const [compileMethod, setCompileMethod] = useState<
+    "acroform" | "overlay" | null
+  >(null);
+  const [pageCount, setPageCount] = useState<number>(1);
+  const [fields, setFields] = useState<DetectedPdfField[]>([]);
+  const [signatureSlots, setSignatureSlots] = useState<DetectedSignatureSlot[]>(
+    [],
+  );
+  const [expandedSlotId, setExpandedSlotId] = useState<string | null>(null);
+  const [fieldFilter, setFieldFilter] = useState<FieldFilterTab>("ALL");
+  const [hasDirtyEdits, setHasDirtyEdits] = useState(false);
 
-  // Override manuali sui campi compilati
-  const [manualOverrides, setManualOverrides] = useState<Record<string, string>>({});
-  const [isEditingOverrides, setIsEditingOverrides] = useState(false);
+  // Foto firme (Richiedente, Cointestatario, eventuale Garante)
+  const [applicantSig, setApplicantSig] = useState<SignaturePhotoState>(
+    createInitialSignatureState,
+  );
+  const [coApplicantSig, setCoApplicantSig] = useState<SignaturePhotoState>(
+    createInitialSignatureState,
+  );
+  const [guarantorSig, setGuarantorSig] = useState<SignaturePhotoState>(
+    createInitialSignatureState,
+  );
+  const [showManualGuarantorSig, setShowManualGuarantorSig] = useState(false);
 
-  const [isPending, startTransition] = useTransition();
+  const [isAnalyzing, startAnalyzeTransition] = useTransition();
+  const [isRendering, startRenderTransition] = useTransition();
+
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const applicantSigInputRef = useRef<HTMLInputElement>(null);
+  const coApplicantSigInputRef = useRef<HTMLInputElement>(null);
+  const guarantorSigInputRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
-  // 1. Carica lista cartelle clienti
+  // Carica lista PDF già presenti nelle cartelle della pratica selezionata
   useEffect(() => {
+    if (!selectedClientId) return;
     let mounted = true;
-    getClientFoldersForCompilerAction()
-      .then((data) => {
-        if (!mounted) return;
-        setClients(data);
-        setLoadingClients(false);
-        if (!selectedClientId && data.length > 0) {
-          if (initialApplicationId && data.some((c) => c.id === initialApplicationId)) {
-            setSelectedClientId(initialApplicationId);
-          } else {
-            setSelectedClientId(data[0].id);
-          }
+    getPracticePdfTemplatesAction(selectedClientId)
+      .then((res) => {
+        if (!mounted || !res.ok) return;
+        setPracticePdfs(res.existingPdfs);
+        if (res.targetFolders.length > 0) {
+          setTargetFolders(res.targetFolders);
+          setSelectedTargetFolder((prev) =>
+            res.targetFolders.includes(prev) ? prev : res.targetFolders[0]!,
+          );
         }
       })
-      .catch((err) => {
-        console.error("Failed to load client folders:", err);
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, [selectedClientId]);
+
+  // Fallback load se il componente viene montato senza initialClients
+  useEffect(() => {
+    if (initialClients.length > 0) return;
+    let mounted = true;
+    getClientFoldersForCompilerAction()
+      .then((list) => {
+        if (!mounted) return;
+        setClients(list);
+        setLoadingClients(false);
+        const targetId =
+          (initialApplicationId &&
+            list.find((c) => c.id === initialApplicationId)?.id) ||
+          list[0]?.id ||
+          "";
+        if (targetId) {
+          setSelectedClientId(targetId);
+          setLoadingDossier(true);
+          getPracticeDossierAction(targetId)
+            .then((res) => {
+              if (!mounted) return;
+              setLoadingDossier(false);
+              if (res.ok) setDossier(res.dossier);
+            })
+            .catch(() => {
+              if (mounted) setLoadingDossier(false);
+            });
+        }
+      })
+      .catch(() => {
         if (mounted) setLoadingClients(false);
       });
     return () => {
       mounted = false;
     };
-  }, [initialApplicationId]);
+  }, [initialClients.length, initialApplicationId]);
 
-  // 2. Recupero istantaneo PracticeMasterDossier quando cambia cliente
-  useEffect(() => {
-    if (!selectedClientId) {
-      setDossier(null);
-      return;
-    }
-    setLoadingDossier(true);
-    getPracticeDossierAction(selectedClientId)
-      .then((res) => {
-        setLoadingDossier(false);
-        if (res.ok) {
-          setDossier(res.dossier);
-        } else {
-          toast.error(res.error || "Errore recupero dossier pratica");
-        }
-      })
-      .catch((err) => {
-        setLoadingDossier(false);
-        console.error("Failed to load master dossier:", err);
-      });
-  }, [selectedClientId]);
-
-  // Chiudi dropdown al click esterno
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+      if (
+        dropdownRef.current &&
+        !dropdownRef.current.contains(e.target as Node)
+      ) {
         setDropdownOpen(false);
       }
     }
@@ -153,346 +316,1174 @@ export function PdfCompilerSection({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const selectedClient = useMemo(() => {
-    return clients.find((c) => c.id === selectedClientId);
-  }, [clients, selectedClientId]);
+  const selectedClient = clients.find((c) => c.id === selectedClientId);
+  const normalizedQuery = clientSearch.toLowerCase().trim();
+  const filteredClients = normalizedQuery
+    ? clients.filter(
+        (c) =>
+          c.clientName.toLowerCase().includes(normalizedQuery) ||
+          Boolean(
+            c.clientFiscalCode &&
+              c.clientFiscalCode.toLowerCase().includes(normalizedQuery),
+          ) ||
+          Boolean(
+            c.coApplicantName &&
+              c.coApplicantName.toLowerCase().includes(normalizedQuery),
+          ),
+      )
+    : clients;
 
-  const filteredClients = useMemo(() => {
-    if (!clientSearch.trim()) return clients;
-    const q = clientSearch.toLowerCase().trim();
-    return clients.filter(
-      (c) =>
-        c.clientName.toLowerCase().includes(q) ||
-        (c.clientFiscalCode && c.clientFiscalCode.toLowerCase().includes(q)) ||
-        (c.coApplicantName && c.coApplicantName.toLowerCase().includes(q)),
-    );
-  }, [clients, clientSearch]);
+  const activeTextFields = fields.filter(
+    (f) => f.kind !== "checkbox" && f.enabled !== false,
+  );
+  const filledActiveTextCount = activeTextFields.filter(isFieldFilled).length;
+  const checkboxFields = fields.filter((f) => f.kind === "checkbox");
+  const checkedCheckboxCount = checkboxFields.filter(
+    (f) => f.enabled !== false && isCheckboxChecked(f),
+  ).length;
+  const manualReviewFieldsCount = fields.filter(
+    (f) => f.needsManualReview,
+  ).length;
+  const guarantorFields = fields.filter(
+    (f) => f.category === "Garante & Terzi",
+  );
+  const anyGuarantorFieldEnabled = guarantorFields.some(
+    (f) => f.enabled !== false,
+  );
 
-  // Drag & drop sul viewer di destra
-  const [isDraggingOverViewer, setIsDraggingOverViewer] = useState(false);
+  const completionPercent =
+    activeTextFields.length > 0
+      ? Math.round((filledActiveTextCount / activeTextFields.length) * 100)
+      : 100;
 
-  const processSelectedPdf = (file: File | Blob, name: string) => {
+  const filteredFields = fields.filter((f) => {
+    if (fieldFilter === "ALL") return true;
+    if (fieldFilter === "MANUAL_REVIEW") {
+      return Boolean(f.needsManualReview) || (!isFieldFilled(f) && f.kind !== "checkbox" && f.enabled !== false);
+    }
+    if (fieldFilter === "CHECKBOXES") {
+      return f.kind === "checkbox";
+    }
+    if (fieldFilter === "Richiedente") {
+      return f.category === "Richiedente" || f.category === "Firma & Data";
+    }
+    if (fieldFilter === "Cointestatario") {
+      return f.category === "Cointestatario";
+    }
+    if (fieldFilter === "Garante & Terzi") {
+      return f.category === "Garante & Terzi";
+    }
+    if (fieldFilter === "IMMOBILE_MUTUO") {
+      return (
+        f.category === "Immobile" ||
+        f.category === "Mutuo & Reddito" ||
+        (f.category === "Crocette & Consensi" && f.kind !== "checkbox")
+      );
+    }
+    return true;
+  });
+
+  const needsCoApplicantSignature =
+    Boolean(dossier?.coApplicant) ||
+    Boolean(selectedClient?.isCouple) ||
+    signatureSlots.some((s) => s.role === "co_applicant");
+
+  const needsGuarantorSignature =
+    showManualGuarantorSig ||
+    Boolean(dossier?.guarantor) ||
+    signatureSlots.some((s) => s.role === "guarantor");
+
+  const activeApplicantSlotsCount = signatureSlots.filter(
+    (s) => s.enabled && s.role === "applicant",
+  ).length;
+  const activeCoApplicantSlotsCount = signatureSlots.filter(
+    (s) => s.enabled && s.role === "co_applicant",
+  ).length;
+  const activeGuarantorSlotsCount = signatureSlots.filter(
+    (s) => s.enabled && s.role === "guarantor",
+  ).length;
+
+  async function handleSelectClient(nextId: string) {
+    setSelectedClientId(nextId);
+    setDropdownOpen(false);
+    setCompiledPdfUrl(null);
+    setCompiledPdfBase64("");
+    setLastSavedInfo(null);
+    setHasAnalyzed(false);
+    setFields([]);
+    setSignatureSlots([]);
+    setHasDirtyEdits(false);
+    setLoadingDossier(true);
+    try {
+      const res = await getPracticeDossierAction(nextId, false);
+      if (res.ok) {
+        setDossier(res.dossier);
+      } else {
+        setDossier(null);
+        toast.error(res.error || "Errore caricamento Dossier Master");
+      }
+    } catch {
+      toast.error("Errore di rete nel caricamento del Dossier Master");
+    } finally {
+      setLoadingDossier(false);
+    }
+  }
+
+  async function handleForceRefreshDossier() {
+    if (!selectedClientId || refreshingDossier) return;
+    setRefreshingDossier(true);
+    try {
+      const res = await getPracticeDossierAction(selectedClientId, true);
+      if (res.ok) {
+        setDossier(res.dossier);
+        const foldersCount =
+          res.dossier.sourcesSummary?.foldersRead.length ?? 0;
+        const docsCount =
+          res.dossier.sourcesSummary?.totalDocumentsRead ?? 0;
+        toast.success(
+          `Riletti ${docsCount} documenti in ${foldersCount} cartelle${res.dossier.sourcesSummary?.hasRelazione ? " + Relazione Broker" : ""}!`,
+        );
+      } else {
+        toast.error(res.error || "Impossibile rileggere le cartelle della pratica.");
+      }
+    } catch {
+      toast.error("Errore durante la rilettura di cartelle e relazione.");
+    } finally {
+      setRefreshingDossier(false);
+    }
+  }
+
+  function processSelectedPdf(file: File | Blob, name: string) {
     setSelectedPdfBlob(file);
     setPdfFileName(name);
     setCompiledPdfUrl(null);
-    setCompiledFields({});
+    setCompiledPdfBase64("");
+    setLastSavedInfo(null);
+    setHasAnalyzed(false);
+    setFields([]);
+    setSignatureSlots([]);
     setCompileMethod(null);
-    setCompileCount(0);
+    setHasDirtyEdits(false);
 
     const blobUrl = URL.createObjectURL(file);
     setPdfPreviewUrl(blobUrl);
     toast.success(`Modulo PDF caricato: ${name}`);
-  };
+  }
 
-  // Upload file PDF dall'utente (memorizza il File direttamente senza overhead base64)
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  async function handleLoadExistingPracticePdf(item: PracticeExistingPdfItem) {
+    if (!selectedClientId) return;
+    setLoadingPracticePdfId(item.id);
+    try {
+      const res = await loadPracticeDocumentPdfAction(
+        selectedClientId,
+        item.id,
+      );
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+      const blob = base64ToPdfBlob(res.pdfBase64);
+      if (targetFolders.includes(res.subfolder)) {
+        setSelectedTargetFolder(res.subfolder);
+      }
+      processSelectedPdf(blob, res.fileName);
+    } catch {
+      toast.error("Impossibile aprire il PDF dalla cartella della pratica.");
+    } finally {
+      setLoadingPracticePdfId(null);
+    }
+  }
+
+  async function handleSaveToPracticeFolder() {
+    if (!selectedClientId || !compiledPdfBase64) {
+      toast.error("Compila prima il modulo PDF per salvarlo nella pratica.");
+      return;
+    }
+    setIsSavingToPractice(true);
+    try {
+      const cleanBase = pdfFileName
+        ? pdfFileName.replace(/\.pdf$/i, "")
+        : "Modulo";
+      const outName = cleanBase.toLowerCase().includes("compilat")
+        ? `${cleanBase}.pdf`
+        : `${cleanBase}_Compilato.pdf`;
+
+      const res = await saveCompiledPdfToPracticeAction({
+        applicationId: selectedClientId,
+        targetSubfolder: selectedTargetFolder || "EUROANSA",
+        fileName: outName,
+        customLabel: `${cleanBase} (Compilato)`,
+        pdfBase64: compiledPdfBase64,
+      });
+
+      if (!res.ok) {
+        toast.error(res.error);
+        return;
+      }
+
+      setLastSavedInfo({
+        fileName: res.savedFileName,
+        subfolder: res.subfolder,
+      });
+      toast.success(
+        `Salvato nella pratica! Cartella "${res.subfolder}" → ${res.savedFileName}`,
+      );
+
+      // Aggiorna elenco PDF della pratica
+      const refreshed = await getPracticePdfTemplatesAction(selectedClientId);
+      if (refreshed.ok) {
+        setPracticePdfs(refreshed.existingPdfs);
+      }
+    } catch {
+      toast.error("Errore durante il salvataggio nella cartella della pratica.");
+    } finally {
+      setIsSavingToPractice(false);
+    }
+  }
+
+  function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (!file.name.toLowerCase().endsWith(".pdf")) {
-      toast.error("Seleziona un file PDF valido");
+    if (
+      !file.name.toLowerCase().endsWith(".pdf") &&
+      file.type !== "application/pdf"
+    ) {
+      toast.error("Seleziona un file PDF valido.");
       return;
     }
     processSelectedPdf(file, file.name);
-  };
+  }
 
-  const handleViewerDrop = (e: React.DragEvent<HTMLDivElement>) => {
+  function handleViewerDrop(e: React.DragEvent<HTMLDivElement>) {
     e.preventDefault();
     e.stopPropagation();
     setIsDraggingOverViewer(false);
-
     const file = e.dataTransfer.files?.[0];
     if (!file) return;
-    if (!file.name.toLowerCase().endsWith(".pdf") && file.type !== "application/pdf") {
-      toast.error("Trascina un file PDF valido (AcroForm o modulo compilabile)");
+    if (
+      !file.name.toLowerCase().endsWith(".pdf") &&
+      file.type !== "application/pdf"
+    ) {
+      toast.error("Trascina un file PDF valido.");
       return;
     }
     processSelectedPdf(file, file.name);
-  };
+  }
 
-  const handleViewerDragOver = (e: React.DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (!isDraggingOverViewer) setIsDraggingOverViewer(true);
-  };
+  function triggerInstantRender(params?: {
+    overrideFields?: DetectedPdfField[];
+    overrideSlots?: DetectedSignatureSlot[];
+    overrideApplicantPng?: string;
+    overrideCoApplicantPng?: string;
+    overrideGuarantorPng?: string;
+    silent?: boolean;
+  }) {
+    if (!selectedPdfBlob) return;
+    const targetFields = params?.overrideFields ?? fields;
+    const targetSlots = params?.overrideSlots ?? signatureSlots;
+    const appPng =
+      params?.overrideApplicantPng !== undefined
+        ? params.overrideApplicantPng
+        : applicantSig.cleanedPngBase64;
+    const coPng =
+      params?.overrideCoApplicantPng !== undefined
+        ? params.overrideCoApplicantPng
+        : coApplicantSig.cleanedPngBase64;
+    const guarPng =
+      params?.overrideGuarantorPng !== undefined
+        ? params.overrideGuarantorPng
+        : guarantorSig.cleanedPngBase64;
 
-  const handleViewerDragLeave = (e: React.DragEvent<HTMLDivElement>) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDraggingOverViewer(false);
-  };
-
-  // Creazione di un PDF di esempio al volo se l'utente sceglie un preset
-  const handleSelectPreset = async (presetId: string) => {
-    startTransition(async () => {
+    startRenderTransition(async () => {
       try {
-        const { PDFDocument, rgb, StandardFonts } = await import("pdf-lib");
-        const doc = await PDFDocument.create();
-        const page = doc.addPage([595.28, 841.89]); // A4
-        const font = await doc.embedFont(StandardFonts.Helvetica);
-        const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
+        const fd = new FormData();
+        fd.append("file", selectedPdfBlob, pdfFileName || "modulo.pdf");
+        fd.append("fields", JSON.stringify(targetFields));
+        fd.append("signatureSlots", JSON.stringify(targetSlots));
+        if (appPng) fd.append("applicantSignaturePngBase64", appPng);
+        if (coPng) fd.append("coApplicantSignaturePngBase64", coPng);
+        if (guarPng) fd.append("guarantorSignaturePngBase64", guarPng);
 
-        if (presetId === "idd_euroansa") {
-          // Template AcroForm nativo IDD
-          page.drawText("EUROANSA - MODULO IDD / INFORMATIVA INTERMEDIARIO", {
-            x: 50,
-            y: 790,
-            size: 13,
-            font: fontBold,
-            color: rgb(0.1, 0.2, 0.4),
-          });
-          page.drawText("Compilazione automatica dati richiedente e operazione creditizia:", {
-            x: 50,
-            y: 765,
-            size: 9,
-            font,
-            color: rgb(0.3, 0.3, 0.3),
-          });
-
-          const form = doc.getForm();
-
-          page.drawText("Nome e Cognome:", { x: 50, y: 720, size: 9, font });
-          form.createTextField("richiedente_nome_cognome").addToPage(page, { x: 170, y: 710, width: 360, height: 20 });
-
-          page.drawText("Codice Fiscale:", { x: 50, y: 680, size: 9, font });
-          form.createTextField("codice_fiscale").addToPage(page, { x: 170, y: 670, width: 180, height: 20 });
-
-          page.drawText("Cellulare (reale):", { x: 50, y: 640, size: 9, font });
-          form.createTextField("telefono").addToPage(page, { x: 170, y: 630, width: 180, height: 20 });
-
-          page.drawText("Email verificata:", { x: 50, y: 600, size: 9, font });
-          form.createTextField("email").addToPage(page, { x: 170, y: 590, width: 250, height: 20 });
-
-          page.drawText("Comune Residenza:", { x: 50, y: 560, size: 9, font });
-          form.createTextField("comune_residenza").addToPage(page, { x: 170, y: 550, width: 180, height: 20 });
-
-          page.drawText("Importo Mutuo (€):", { x: 50, y: 520, size: 9, font });
-          form.createTextField("importo_mutuo").addToPage(page, { x: 170, y: 510, width: 140, height: 20 });
-
-          page.drawText("Luogo e Data Firma:", { x: 50, y: 480, size: 9, font });
-          form.createTextField("luogo_firma").addToPage(page, { x: 170, y: 470, width: 140, height: 20 });
-          form.createTextField("data_firma").addToPage(page, { x: 320, y: 470, width: 120, height: 20 });
-
-          setPdfFileName("Modulo_IDD_Euroansa_AcroForm.pdf");
-        } else if (presetId === "consap_prima_casa") {
-          // Template CONSAP Fondo Prima Casa
-          page.drawText("FONDO DI GARANZIA PRIMA CASA (CONSAP) - DOMANDA DI ACCESSO", {
-            x: 50,
-            y: 790,
-            size: 12,
-            font: fontBold,
-            color: rgb(0.1, 0.3, 0.2),
-          });
-          page.drawText("Modulo per l'accesso prioritario Fondo Prima Casa (under 36 / giovani coppie)", {
-            x: 50,
-            y: 765,
-            size: 9,
-            font,
-            color: rgb(0.3, 0.3, 0.3),
-          });
-
-          const form = doc.getForm();
-
-          page.drawText("Richiedente:", { x: 50, y: 720, size: 9, font });
-          form.createTextField("richiedente_nome_cognome").addToPage(page, { x: 170, y: 710, width: 360, height: 20 });
-
-          page.drawText("Codice Fiscale:", { x: 50, y: 680, size: 9, font });
-          form.createTextField("codice_fiscale").addToPage(page, { x: 170, y: 670, width: 180, height: 20 });
-
-          page.drawText("Finalità: Acquistare", { x: 50, y: 640, size: 9, font });
-          const cbAcquisto = form.createCheckBox("finalita_acquistare");
-          cbAcquisto.addToPage(page, { x: 170, y: 638, width: 14, height: 14 });
-
-          page.drawText("Categoria Prioritaria: Under 36", { x: 50, y: 600, size: 9, font });
-          const cbUnder36 = form.createCheckBox("giovane_under_36");
-          cbUnder36.addToPage(page, { x: 220, y: 598, width: 14, height: 14 });
-
-          page.drawText("Prezzo Acquisto Imm.:", { x: 50, y: 560, size: 9, font });
-          form.createTextField("prezzo_acquisto").addToPage(page, { x: 170, y: 550, width: 140, height: 20 });
-
-          page.drawText("Luogo e Data Firma:", { x: 50, y: 520, size: 9, font });
-          form.createTextField("luogo_firma").addToPage(page, { x: 170, y: 510, width: 120, height: 20 });
-          form.createTextField("data_firma").addToPage(page, { x: 300, y: 510, width: 120, height: 20 });
-
-          setPdfFileName("Domanda_Fondo_Prima_Casa_CONSAP.pdf");
-        } else {
-          // Template Statico con righe di puntini
-          page.drawText("QUESTIONARIO MUTUO & REDDITO (PDF STATICO SCANSIONE)", {
-            x: 50,
-            y: 790,
-            size: 13,
-            font: fontBold,
-            color: rgb(0.1, 0.1, 0.2),
-          });
-          page.drawText("Modulo cartaceo compilato con intelligenza multimodale gemini-3.8-flash:", {
-            x: 50,
-            y: 765,
-            size: 9,
-            font,
-            color: rgb(0.4, 0.4, 0.4),
-          });
-
-          page.drawText("Nome e Cognome: ..........................................................................................", { x: 50, y: 710, size: 10, font });
-          page.drawText("Codice Fiscale: ........................................... Data Nascita: .............................", { x: 50, y: 670, size: 10, font });
-          page.drawText("Telefono: .................................................... Email: .............................................", { x: 50, y: 630, size: 10, font });
-          page.drawText("Netto Mensile Stimato: .............................. Rata Max 35%: ............................", { x: 50, y: 590, size: 10, font });
-          page.drawText("Importo Mutuo: ........................................ Valore Immobile: ........................", { x: 50, y: 550, size: 10, font });
-
-          setPdfFileName("Questionario_Bancario_Statico.pdf");
+        const res = await renderCompiledPdfAction(fd);
+        if (!res.ok) {
+          toast.error(res.error);
+          return;
         }
-
-        const bytes = await doc.save();
-        const blob = new Blob([bytes as unknown as BlobPart], { type: "application/pdf" });
-        setSelectedPdfBlob(blob);
-        setPdfPreviewUrl(URL.createObjectURL(blob));
-        setCompiledPdfUrl(null);
-        setCompiledFields({});
-        setCompileMethod(null);
-        setCompileCount(0);
-        toast.success(`Caricato template: ${presetId}`);
-      } catch (err) {
-        console.error("Preset creation failed:", err);
-        toast.error("Impossibile caricare il template");
+        setCompiledPdfBase64(res.pdfBase64);
+        setCompiledPdfUrl(base64ToPdfBlobUrl(res.pdfBase64));
+        setHasDirtyEdits(false);
+        setLastSavedInfo(null);
+        if (!params?.silent) {
+          toast.success(
+            res.stampedSignaturesCount > 0
+              ? `PDF aggiornato (${res.filledFieldsCount} spazi/crocette e ${res.stampedSignaturesCount} firme applicate).`
+              : `PDF aggiornato (${res.filledFieldsCount} spazi/crocette compilati).`,
+          );
+        }
+      } catch {
+        toast.error("Errore durante l'aggiornamento dell'anteprima PDF.");
       }
     });
-  };
+  }
 
-  // Esecuzione Compilazione Universale con FormData
-  const handleCompile = () => {
+  function getSignatureSetter(target: SignatureRole) {
+    if (target === "applicant") return setApplicantSig;
+    if (target === "co_applicant") return setCoApplicantSig;
+    return setGuarantorSig;
+  }
+
+  async function runSignatureCleanup(
+    target: SignatureRole,
+    file: File,
+    opts: {
+      sensitivity: number;
+      contrast: number;
+      inkMode: SignatureInkMode;
+      rotationDeg: 0 | 90 | 180 | 270;
+    },
+  ) {
+    const setter = getSignatureSetter(target);
+    setter((prev) => ({ ...prev, isProcessing: true }));
+
+    try {
+      const cleaned = await processSignaturePhotoToPng(file, {
+        sensitivity: opts.sensitivity,
+        contrast: opts.contrast,
+        inkMode: opts.inkMode,
+        rotationDeg: opts.rotationDeg,
+      });
+
+      if (!cleaned.hasInk) {
+        toast.warning(
+          "Firma molto chiara: prova ad abbassare lo slider 'Pulizia sfondo' per catturare meglio il tratto.",
+        );
+      }
+
+      setter({
+        rawFile: file,
+        cleanedPngBase64: cleaned.pngBase64,
+        previewDataUrl: cleaned.dataUrl,
+        sensitivity: opts.sensitivity,
+        contrast: opts.contrast,
+        inkMode: opts.inkMode,
+        rotationDeg: opts.rotationDeg,
+        isProcessing: false,
+      });
+
+      if (hasAnalyzed && selectedPdfBlob) {
+        triggerInstantRender({
+          ...(target === "applicant"
+            ? { overrideApplicantPng: cleaned.pngBase64 }
+            : target === "co_applicant"
+              ? { overrideCoApplicantPng: cleaned.pngBase64 }
+              : { overrideGuarantorPng: cleaned.pngBase64 }),
+          silent: false,
+        });
+      } else {
+        toast.success(
+          "Firma scontornata! Verrà inserita automaticamente appena compili il PDF.",
+        );
+      }
+    } catch (err) {
+      setter((prev) => ({ ...prev, isProcessing: false }));
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : "Impossibile elaborare la foto della firma.",
+      );
+    }
+  }
+
+  function handleAnalyzeAndCompile() {
     if (!selectedClientId) {
-      toast.error("Seleziona una cartella cliente");
+      toast.error("Seleziona una pratica cliente.");
       return;
     }
     if (!selectedPdfBlob) {
-      toast.error("Carica un file PDF da compilare o scegli un template");
+      toast.error(
+        "Carica un modulo PDF, sceglilo dalle cartelle pratica o usa un template rapido.",
+      );
       return;
     }
 
-    startTransition(async () => {
+    startAnalyzeTransition(async () => {
       try {
         const fd = new FormData();
         fd.append("applicationId", selectedClientId);
         fd.append("fileName", pdfFileName || "modulo.pdf");
         fd.append("file", selectedPdfBlob, pdfFileName || "modulo.pdf");
-        if (Object.keys(manualOverrides).length > 0) {
-          fd.append("manualOverrides", JSON.stringify(manualOverrides));
+        if (applicantSig.cleanedPngBase64) {
+          fd.append(
+            "applicantSignaturePngBase64",
+            applicantSig.cleanedPngBase64,
+          );
+        }
+        if (coApplicantSig.cleanedPngBase64) {
+          fd.append(
+            "coApplicantSignaturePngBase64",
+            coApplicantSig.cleanedPngBase64,
+          );
+        }
+        if (guarantorSig.cleanedPngBase64) {
+          fd.append(
+            "guarantorSignaturePngBase64",
+            guarantorSig.cleanedPngBase64,
+          );
         }
 
-        const res = await compilePdfUniversalAction(fd);
-
+        const res = await analyzePdfForCompilationAction(fd);
         if (!res.ok) {
-          toast.error(res.message || "Errore durante la compilazione");
+          toast.error(res.error);
           return;
         }
 
-        const byteChars = atob(res.pdfBase64);
-        const byteNumbers = new Array(byteChars.length);
-        for (let i = 0; i < byteChars.length; i++) {
-          byteNumbers[i] = byteChars.charCodeAt(i);
-        }
-        const byteArray = new Uint8Array(byteNumbers);
-        const blob = new Blob([byteArray], { type: "application/pdf" });
-        const blobUrl = URL.createObjectURL(blob);
-
-        setCompiledPdfUrl(blobUrl);
-        setCompiledFields(res.filledFields);
+        setCompiledPdfBase64(res.pdfBase64);
+        setCompiledPdfUrl(base64ToPdfBlobUrl(res.pdfBase64));
         setCompileMethod(res.method);
-        setCompileCount(res.count);
+        setPageCount(res.pageCount);
+        setFields(res.fields);
+        setSignatureSlots(res.signatureSlots);
+        setHasAnalyzed(true);
+        setHasDirtyEdits(false);
+        setLastSavedInfo(null);
 
-        toast.success(
-          res.method === "acroform"
-            ? `Compilati ${res.count} campi interattivi nativi con flatten()`
-            : `Posizionati ${res.count} campi via overlay coordinate!`,
-        );
-      } catch (err) {
-        console.error("Compilation error:", err);
-        toast.error("Errore durante l'elaborazione del PDF");
+        if (res.manualReviewCount > 0) {
+          setFieldFilter("MANUAL_REVIEW");
+        } else {
+          setFieldFilter("ALL");
+        }
+
+        toast.success(res.message);
+      } catch {
+        toast.error("Errore imprevisto durante l'analisi del PDF.");
       }
     });
-  };
+  }
+
+  function handleSelectPreset(presetId: string) {
+    startAnalyzeTransition(async () => {
+      try {
+        const { PDFDocument, rgb, StandardFonts } = await import("pdf-lib");
+        const doc = await PDFDocument.create();
+        const page = doc.addPage([595.28, 841.89]);
+        const font = await doc.embedFont(StandardFonts.Helvetica);
+        const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
+
+        if (presetId === "idd_euroansa") {
+          page.drawText("EUROANSA - MODULO IDD / INFORMATIVA INTERMEDIARIO", {
+            x: 50,
+            y: 795,
+            size: 13,
+            font: fontBold,
+            color: rgb(0.1, 0.2, 0.4),
+          });
+          page.drawText(
+            "Dati richiedente, crocette consenso, eventuale Garante e spazi firma:",
+            { x: 50, y: 775, size: 9, font, color: rgb(0.3, 0.3, 0.3) },
+          );
+
+          const form = doc.getForm();
+          page.drawText("Nome e Cognome:", { x: 50, y: 740, size: 9, font });
+          form
+            .createTextField("richiedente_nome_cognome")
+            .addToPage(page, { x: 170, y: 732, width: 360, height: 18 });
+
+          page.drawText("Codice Fiscale:", { x: 50, y: 708, size: 9, font });
+          form
+            .createTextField("codice_fiscale")
+            .addToPage(page, { x: 170, y: 700, width: 180, height: 18 });
+
+          page.drawText("Cellulare & Email:", { x: 50, y: 676, size: 9, font });
+          form
+            .createTextField("telefono")
+            .addToPage(page, { x: 170, y: 668, width: 145, height: 18 });
+          form
+            .createTextField("email")
+            .addToPage(page, { x: 325, y: 668, width: 205, height: 18 });
+
+          page.drawText("Residenza & Importo:", {
+            x: 50,
+            y: 644,
+            size: 9,
+            font,
+          });
+          form
+            .createTextField("comune_residenza")
+            .addToPage(page, { x: 170, y: 636, width: 180, height: 18 });
+          form
+            .createTextField("importo_mutuo")
+            .addToPage(page, { x: 360, y: 636, width: 170, height: 18 });
+
+          // Crocette consenso
+          page.drawText("Crocetta Finalità Acquisto Prima Casa:", {
+            x: 50,
+            y: 606,
+            size: 9,
+            font,
+          });
+          form
+            .createCheckBox("finalita_acquisto_prima_casa")
+            .addToPage(page, { x: 255, y: 604, width: 13, height: 13 });
+
+          page.drawText("Crocetta Consenso Marketing Facoltativo:", {
+            x: 295,
+            y: 606,
+            size: 9,
+            font,
+          });
+          form
+            .createCheckBox("consenso_marketing_facoltativo")
+            .addToPage(page, { x: 505, y: 604, width: 13, height: 13 });
+
+          // Sezione Garante opzionale (per testare scelta manuale operatore)
+          page.drawText("Eventuale Garante (compilare solo se presente):", {
+            x: 50,
+            y: 568,
+            size: 9,
+            font: fontBold,
+          });
+          form
+            .createTextField("garante_nome_cognome")
+            .addToPage(page, { x: 50, y: 544, width: 250, height: 18 });
+          form
+            .createTextField("garante_codice_fiscale")
+            .addToPage(page, { x: 315, y: 544, width: 215, height: 18 });
+
+          page.drawText("Luogo e Data:", { x: 50, y: 504, size: 9, font });
+          form
+            .createTextField("luogo_firma")
+            .addToPage(page, { x: 170, y: 496, width: 140, height: 18 });
+          form
+            .createTextField("data_firma")
+            .addToPage(page, { x: 320, y: 496, width: 120, height: 18 });
+
+          page.drawText("Firma del Richiedente (presa visione IDD):", {
+            x: 50,
+            y: 410,
+            size: 9,
+            font: fontBold,
+          });
+          page.drawText("__________________________________________", {
+            x: 50,
+            y: 362,
+            size: 10,
+            font,
+          });
+          form
+            .createTextField("firma_richiedente_idd")
+            .addToPage(page, { x: 52, y: 365, width: 220, height: 38 });
+
+          page.drawText("Firma per Consenso Trattamento Privacy:", {
+            x: 315,
+            y: 410,
+            size: 9,
+            font: fontBold,
+          });
+          page.drawText("__________________________________________", {
+            x: 315,
+            y: 362,
+            size: 10,
+            font,
+          });
+          form
+            .createTextField("firma_richiedente_privacy")
+            .addToPage(page, { x: 317, y: 365, width: 220, height: 38 });
+        } else if (presetId === "consap_prima_casa") {
+          page.drawText(
+            "FONDO DI GARANZIA PRIMA CASA (CONSAP) - DOMANDA DI ACCESSO",
+            {
+              x: 50,
+              y: 790,
+              size: 12,
+              font: fontBold,
+              color: rgb(0.1, 0.3, 0.2),
+            },
+          );
+
+          const form = doc.getForm();
+          page.drawText("Richiedente:", { x: 50, y: 730, size: 9, font });
+          form
+            .createTextField("richiedente_nome_cognome")
+            .addToPage(page, { x: 170, y: 720, width: 360, height: 20 });
+
+          page.drawText("Codice Fiscale:", { x: 50, y: 690, size: 9, font });
+          form
+            .createTextField("codice_fiscale")
+            .addToPage(page, { x: 170, y: 680, width: 180, height: 20 });
+
+          page.drawText("Finalità: Acquistare Prima Casa", {
+            x: 50,
+            y: 650,
+            size: 9,
+            font,
+          });
+          form
+            .createCheckBox("finalita_acquistare")
+            .addToPage(page, { x: 220, y: 648, width: 14, height: 14 });
+
+          page.drawText("Categoria Prioritaria: Under 36", {
+            x: 50,
+            y: 615,
+            size: 9,
+            font,
+          });
+          form
+            .createCheckBox("giovane_under_36")
+            .addToPage(page, { x: 220, y: 613, width: 14, height: 14 });
+
+          page.drawText("Prezzo Acquisto Imm.:", {
+            x: 50,
+            y: 575,
+            size: 9,
+            font,
+          });
+          form
+            .createTextField("prezzo_acquisto")
+            .addToPage(page, { x: 170, y: 565, width: 140, height: 20 });
+
+          page.drawText("Luogo e Data Firma:", {
+            x: 50,
+            y: 535,
+            size: 9,
+            font,
+          });
+          form
+            .createTextField("luogo_firma")
+            .addToPage(page, { x: 170, y: 525, width: 120, height: 20 });
+          form
+            .createTextField("data_firma")
+            .addToPage(page, { x: 300, y: 525, width: 120, height: 20 });
+
+          page.drawText("Firma del Richiedente:", {
+            x: 50,
+            y: 440,
+            size: 9,
+            font: fontBold,
+          });
+          page.drawText("__________________________________________", {
+            x: 50,
+            y: 392,
+            size: 10,
+            font,
+          });
+          form
+            .createTextField("firma_richiedente")
+            .addToPage(page, { x: 52, y: 395, width: 230, height: 40 });
+        } else {
+          page.drawText(
+            "QUESTIONARIO ANAGRAFICO & REDDITUALE MUTUO (PDF STATICO)",
+            {
+              x: 50,
+              y: 790,
+              size: 13,
+              font: fontBold,
+              color: rgb(0.1, 0.1, 0.2),
+            },
+          );
+          page.drawText(
+            "Modulo statico compilato con coordinate visive AI, crocette e rilevamento spazio firma:",
+            { x: 50, y: 768, size: 9, font, color: rgb(0.4, 0.4, 0.4) },
+          );
+          page.drawText(
+            "Nome e Cognome: ..........................................................................................",
+            { x: 50, y: 715, size: 10, font },
+          );
+          page.drawText(
+            "Codice Fiscale: ........................................... Data Nascita: .............................",
+            { x: 50, y: 675, size: 10, font },
+          );
+          page.drawText(
+            "Telefono: .................................................... Email: .............................................",
+            { x: 50, y: 635, size: 10, font },
+          );
+          page.drawText(
+            "[  ] Acquisto Prima Casa      [  ] Surroga Mutuo      [  ] Consenso Marketing",
+            { x: 50, y: 595, size: 10, font },
+          );
+          page.drawText(
+            "Eventuale Garante (Nome e CF): .....................................................................",
+            { x: 50, y: 555, size: 10, font },
+          );
+          page.drawText(
+            "Luogo: ........................................................ Data: ...............................................",
+            { x: 50, y: 515, size: 10, font },
+          );
+          page.drawText("Firma del Richiedente:", {
+            x: 320,
+            y: 440,
+            size: 10,
+            font: fontBold,
+          });
+          page.drawText("_________________________________________", {
+            x: 320,
+            y: 390,
+            size: 10,
+            font,
+          });
+        }
+
+        const bytes = await doc.save();
+        const blob = new Blob([bytes as unknown as BlobPart], {
+          type: "application/pdf",
+        });
+        processSelectedPdf(
+          blob,
+          presetId === "idd_euroansa"
+            ? "Modulo_IDD_Euroansa_AcroForm.pdf"
+            : presetId === "consap_prima_casa"
+              ? "Domanda_Fondo_Prima_Casa_CONSAP.pdf"
+              : "Questionario_Bancario_Statico.pdf",
+        );
+      } catch {
+        toast.error("Impossibile generare il template di prova.");
+      }
+    });
+  }
+
+  function handleFieldValueChange(fieldId: string, nextValue: string) {
+    const nextFields = fields.map((f) =>
+      f.id === fieldId
+        ? {
+            ...f,
+            value: nextValue,
+            // Se l'operatore scrive manualmente in uno spazio disattivato (es. Garante), lo attiva subito!
+            enabled: nextValue.trim().length > 0 ? true : f.enabled,
+          }
+        : f,
+    );
+    setFields(nextFields);
+    setHasDirtyEdits(true);
+  }
+
+  function handleFieldEnabledToggle(fieldId: string, enabled: boolean) {
+    const nextFields = fields.map((f) =>
+      f.id === fieldId ? { ...f, enabled } : f,
+    );
+    setFields(nextFields);
+    triggerInstantRender({ overrideFields: nextFields, silent: true });
+  }
+
+  function handleToggleAllGuarantorFields(enableGuarantor: boolean) {
+    const nextFields = fields.map((f) =>
+      f.category === "Garante & Terzi" ? { ...f, enabled: enableGuarantor } : f,
+    );
+    const nextSlots = signatureSlots.map((s) =>
+      s.role === "guarantor" ? { ...s, enabled: enableGuarantor } : s,
+    );
+    setFields(nextFields);
+    setSignatureSlots(nextSlots);
+    triggerInstantRender({
+      overrideFields: nextFields,
+      overrideSlots: nextSlots,
+      silent: false,
+    });
+  }
+
+  function handleFieldCheckboxToggle(fieldId: string, checked: boolean) {
+    const nextFields = fields.map((f) =>
+      f.id === fieldId
+        ? {
+            ...f,
+            enabled: true,
+            value: checked ? "true" : "false",
+            needsManualReview: false,
+          }
+        : f,
+    );
+    setFields(nextFields);
+    triggerInstantRender({ overrideFields: nextFields, silent: true });
+  }
+
+  function handleUpdateSignatureSlot(
+    slotId: string,
+    patch: Partial<DetectedSignatureSlot>,
+    autoRender = true,
+  ) {
+    const nextSlots = signatureSlots.map((s) =>
+      s.id === slotId ? { ...s, ...patch } : s,
+    );
+    setSignatureSlots(nextSlots);
+    if (autoRender) {
+      triggerInstantRender({ overrideSlots: nextSlots, silent: true });
+    } else {
+      setHasDirtyEdits(true);
+    }
+  }
+
+  function handleAddManualSignatureSlot() {
+    const newSlot: DetectedSignatureSlot = {
+      id: `manual_sig_${Date.now()}`,
+      label: `Firma Richiedente (Pag. ${pageCount})`,
+      role: "applicant",
+      page: pageCount,
+      xmin: 560,
+      ymin: 760,
+      xmax: 880,
+      ymax: 830,
+      enabled: true,
+      scalePercent: 100,
+      offsetXPt: 0,
+      offsetYPt: 0,
+    };
+    const nextSlots = [...signatureSlots, newSlot];
+    setSignatureSlots(nextSlots);
+    setExpandedSlotId(newSlot.id);
+    if (applicantSig.cleanedPngBase64) {
+      triggerInstantRender({ overrideSlots: nextSlots, silent: false });
+    } else {
+      toast.info(
+        "Spazio firma aggiunto! Carica la foto della firma su sfondo bianco per visualizzarla.",
+      );
+    }
+  }
+
+  function handleRemoveSignatureSlot(slotId: string) {
+    const nextSlots = signatureSlots.filter((s) => s.id !== slotId);
+    setSignatureSlots(nextSlots);
+    triggerInstantRender({ overrideSlots: nextSlots, silent: true });
+  }
 
   const currentIframeSrc = compiledPdfUrl || pdfPreviewUrl;
+  const isBusy = isAnalyzing || isRendering;
+
+  function renderSignaturePhotoUploader(
+    target: SignatureRole,
+    title: string,
+    subtitle: string,
+    state: SignaturePhotoState,
+    inputRef: React.RefObject<HTMLInputElement | null>,
+  ) {
+    const setter = getSignatureSetter(target);
+    return (
+      <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5">
+        <div className="flex items-start justify-between gap-2">
+          <div>
+            <p className="text-xs font-bold text-slate-900">{title}</p>
+            <p className="text-[11px] text-slate-500">{subtitle}</p>
+          </div>
+          {state.cleanedPngBase64 ? (
+            <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
+              <CheckCircle2 className="h-3 w-3" />
+              Scontornata
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
+              Da caricare
+            </span>
+          )}
+        </div>
+
+        <input
+          ref={inputRef}
+          type="file"
+          accept="image/*"
+          className="hidden"
+          onChange={(e) => {
+            const f = e.target.files?.[0];
+            if (!f) return;
+            void runSignatureCleanup(target, f, {
+              sensitivity: state.sensitivity,
+              contrast: state.contrast,
+              inkMode: state.inkMode,
+              rotationDeg: 0,
+            });
+          }}
+        />
+
+        {state.previewDataUrl ? (
+          <div className="space-y-2.5">
+            <div
+              className="relative flex min-h-[84px] items-center justify-center rounded-lg border border-slate-200 p-3"
+              style={{
+                backgroundImage:
+                  "linear-gradient(45deg, #e2e8f0 25%, transparent 25%), linear-gradient(-45deg, #e2e8f0 25%, transparent 25%), linear-gradient(45deg, transparent 75%, #e2e8f0 75%), linear-gradient(-45deg, transparent 75%, #e2e8f0 75%)",
+                backgroundSize: "14px 14px",
+                backgroundPosition: "0 0, 0 7px, 7px -7px, -7px 0px",
+                backgroundColor: "#ffffff",
+              }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={state.previewDataUrl}
+                alt={title}
+                className="max-h-16 max-w-full object-contain"
+              />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={state.isProcessing || isBusy}
+                onClick={() => inputRef.current?.click()}
+                className="h-7 px-2.5 text-[11px]"
+              >
+                <ImagePlus className="mr-1 h-3 w-3" />
+                Cambia foto
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={state.isProcessing || !state.rawFile || isBusy}
+                onClick={() => {
+                  if (!state.rawFile) return;
+                  const nextRot = ((state.rotationDeg + 90) % 360) as
+                    | 0
+                    | 90
+                    | 180
+                    | 270;
+                  void runSignatureCleanup(target, state.rawFile, {
+                    sensitivity: state.sensitivity,
+                    contrast: state.contrast,
+                    inkMode: state.inkMode,
+                    rotationDeg: nextRot,
+                  });
+                }}
+                className="h-7 px-2.5 text-[11px]"
+              >
+                <RotateCw className="mr-1 h-3 w-3" />
+                Ruota 90°
+              </Button>
+
+              <div className="ml-auto flex items-center gap-1 rounded-md border border-slate-200 bg-white p-0.5">
+                {(
+                  [
+                    ["original", "Originale"],
+                    ["blue_pen", "Biro Blu"],
+                    ["black_pen", "Nero"],
+                  ] as const
+                ).map(([mode, lbl]) => (
+                  <button
+                    key={mode}
+                    type="button"
+                    disabled={state.isProcessing || !state.rawFile}
+                    onClick={() => {
+                      if (!state.rawFile) return;
+                      void runSignatureCleanup(target, state.rawFile, {
+                        sensitivity: state.sensitivity,
+                        contrast: state.contrast,
+                        inkMode: mode,
+                        rotationDeg: state.rotationDeg,
+                      });
+                    }}
+                    className={cn(
+                      "rounded px-1.5 py-0.5 text-[10px] font-semibold transition",
+                      state.inkMode === mode
+                        ? "bg-primary-600 text-white"
+                        : "text-slate-600 hover:bg-slate-100",
+                    )}
+                  >
+                    {lbl}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 pt-1 text-[10px] text-slate-600">
+              <label className="flex flex-col gap-1">
+                <span>Pulizia sfondo ({state.sensitivity}%)</span>
+                <input
+                  type="range"
+                  min={15}
+                  max={90}
+                  value={state.sensitivity}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    setter((prev) => ({ ...prev, sensitivity: val }));
+                  }}
+                  onMouseUp={() => {
+                    if (!state.rawFile) return;
+                    void runSignatureCleanup(target, state.rawFile, {
+                      sensitivity: state.sensitivity,
+                      contrast: state.contrast,
+                      inkMode: state.inkMode,
+                      rotationDeg: state.rotationDeg,
+                    });
+                  }}
+                  onTouchEnd={() => {
+                    if (!state.rawFile) return;
+                    void runSignatureCleanup(target, state.rawFile, {
+                      sensitivity: state.sensitivity,
+                      contrast: state.contrast,
+                      inkMode: state.inkMode,
+                      rotationDeg: state.rotationDeg,
+                    });
+                  }}
+                  className="accent-primary-600"
+                />
+              </label>
+
+              <label className="flex flex-col gap-1">
+                <span>Intensità tratto ({state.contrast}%)</span>
+                <input
+                  type="range"
+                  min={20}
+                  max={95}
+                  value={state.contrast}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    setter((prev) => ({ ...prev, contrast: val }));
+                  }}
+                  onMouseUp={() => {
+                    if (!state.rawFile) return;
+                    void runSignatureCleanup(target, state.rawFile, {
+                      sensitivity: state.sensitivity,
+                      contrast: state.contrast,
+                      inkMode: state.inkMode,
+                      rotationDeg: state.rotationDeg,
+                    });
+                  }}
+                  onTouchEnd={() => {
+                    if (!state.rawFile) return;
+                    void runSignatureCleanup(target, state.rawFile, {
+                      sensitivity: state.sensitivity,
+                      contrast: state.contrast,
+                      inkMode: state.inkMode,
+                      rotationDeg: state.rotationDeg,
+                    });
+                  }}
+                  className="accent-primary-600"
+                />
+              </label>
+            </div>
+          </div>
+        ) : (
+          <button
+            type="button"
+            disabled={state.isProcessing}
+            onClick={() => inputRef.current?.click()}
+            className="flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed border-primary-300 bg-white px-4 py-3.5 text-xs font-bold text-primary-700 transition hover:border-primary-500 hover:bg-primary-50/40"
+          >
+            {state.isProcessing ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Rimozione sfondo bianco in corso...
+              </>
+            ) : (
+              <>
+                <ImagePlus className="h-4 w-4" />
+                Carica Foto Firma su Sfondo Bianco
+              </>
+            )}
+          </button>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-6">
       {/* Header Workspace */}
       <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm md:flex-row md:items-center md:justify-between">
-        <div>
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary-50 text-primary-600 border border-primary-100">
-              <Sparkles className="h-5 w-5 animate-pulse" />
-            </div>
-            <div>
-              <h1 className="text-2xl font-black text-slate-900 tracking-tight">
-                Compilatore Moduli PDF & Dossier Master
-              </h1>
-              <p className="text-xs text-slate-500">
-                Aggregatore multi-fonte Postgres con motore di compilazione resiliente gemini-3.8-flash (CONSAP, IDD, Polizze).
-              </p>
-            </div>
+        <div className="flex items-center gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-primary-100 bg-primary-50 text-primary-600">
+            <FilePenLine className="h-5 w-5" />
+          </div>
+          <div>
+            <h1 className="text-2xl font-black tracking-tight text-slate-900">
+              Compila Moduli PDF, Crocette & Firme Autografe
+            </h1>
+            <p className="text-xs text-slate-500">
+              Legge tutte le cartelle della pratica + la sezione Relazione Broker (sia pratiche nuove che già caricate), mostra tutti gli spazi e le crocette per farti decidere dove riempire, scontorna le foto firma e salva il PDF compilato direttamente nella cartella cliente.
+            </p>
           </div>
         </div>
 
-        {/* Status Pill Badge */}
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5 font-medium text-slate-700">
-            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
-            PostgreSQL Multi-Source Cache (Zero R2 a caldo)
+          <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 font-medium text-emerald-800">
+            <FolderCheck className="h-3.5 w-3.5 text-emerald-600" />
+            Multi-Cartella + Relazione + Salvataggio R2
           </span>
           <span className="inline-flex items-center gap-1.5 rounded-lg border border-primary-200 bg-primary-50 px-3 py-1.5 font-medium text-primary-800">
-            <Sparkles className="h-3.5 w-3.5 text-primary-600" />
-            gemini-3.8-flash: AcroForms & 72pt Overlay
+            <PenTool className="h-3.5 w-3.5 text-primary-600" />
+            Foto Firma Scontornata
           </span>
         </div>
       </div>
 
-      {/* Controlli Operativi Principali */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Sezione Sinistra: Selettore Cliente & Dossier Master Estratto */}
+        {/* Colonna Sinistra: Step 1..4 */}
         <div className="flex flex-col gap-5 lg:col-span-5">
-          {/* Card Selettore Cartella Cliente */}
+          {/* STEP 1: Pratica Cliente, Cartelle & Relazione Broker */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
-              1. Seleziona Cartella Cliente
-            </label>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">
+                1. Pratica, Cartelle & Relazione
+              </label>
+              {selectedClientId ? (
+                <button
+                  type="button"
+                  disabled={loadingDossier || refreshingDossier || isBusy}
+                  onClick={() => void handleForceRefreshDossier()}
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:border-primary-300 hover:bg-primary-50 hover:text-primary-700 disabled:opacity-50"
+                  title="Rilegge tutti i file nelle cartelle e la sezione Relazione da R2 (funziona anche sulle pratiche già esistenti)"
+                >
+                  <RefreshCw
+                    className={cn(
+                      "h-3 w-3",
+                      refreshingDossier ? "animate-spin text-primary-600" : "",
+                    )}
+                  />
+                  {refreshingDossier
+                    ? "Lettura cartelle..."
+                    : "Rileggi Cartelle & Relazione"}
+                </button>
+              ) : null}
+            </div>
+
             <div className="relative" ref={dropdownRef}>
               <button
                 type="button"
-                disabled={loadingClients || isPending}
+                disabled={loadingClients || isBusy}
                 onClick={() => setDropdownOpen((prev) => !prev)}
                 className="flex h-11 w-full items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-800 shadow-xs transition hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-primary-500"
               >
                 <div className="flex items-center gap-2.5 truncate">
-                  <User className="h-4 w-4 shrink-0 text-primary-600" />
+                  {selectedClient?.isCouple ? (
+                    <Users className="h-4 w-4 shrink-0 text-primary-600" />
+                  ) : (
+                    <User className="h-4 w-4 shrink-0 text-primary-600" />
+                  )}
                   {loadingClients ? (
-                    <span className="text-slate-400">Caricamento pratiche...</span>
+                    <span className="text-slate-400">
+                      Caricamento pratiche...
+                    </span>
                   ) : selectedClient ? (
                     <span className="truncate">
                       {selectedClient.clientName}
-                      {selectedClient.clientFiscalCode ? ` · ${selectedClient.clientFiscalCode}` : ""}
+                      {selectedClient.clientFiscalCode
+                        ? ` · ${selectedClient.clientFiscalCode}`
+                        : ""}
                     </span>
                   ) : (
-                    <span className="text-slate-400">Seleziona cartella...</span>
+                    <span className="text-slate-400">
+                      Seleziona pratica cliente...
+                    </span>
                   )}
                 </div>
                 <ChevronDown className="h-4 w-4 shrink-0 text-slate-400" />
               </button>
 
-              {dropdownOpen && (
-                <div className="absolute left-0 top-full z-50 mt-1.5 w-full rounded-xl border border-slate-200 bg-white p-2 shadow-xl animate-in fade-in-0 zoom-in-95">
+              {dropdownOpen ? (
+                <div className="absolute left-0 top-full z-50 mt-1.5 w-full rounded-xl border border-slate-200 bg-white p-2 shadow-xl">
                   <div className="relative mb-2">
                     <Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
                     <input
                       type="text"
-                      placeholder="Cerca cliente per nome o CF..."
+                      placeholder="Cerca pratica nuova o storica per nome, cointestatario o CF..."
                       value={clientSearch}
                       onChange={(e) => setClientSearch(e.target.value)}
                       className="h-10 w-full rounded-lg border border-slate-200 bg-slate-50 pl-9 pr-3 text-sm text-slate-900 placeholder-slate-400 focus:border-primary-500 focus:bg-white focus:outline-none"
                       autoFocus
                     />
                   </div>
-                  <div className="max-h-60 overflow-y-auto space-y-1">
+                  <div className="max-h-60 space-y-1 overflow-y-auto">
                     {filteredClients.length === 0 ? (
-                      <p className="p-3 text-center text-xs text-slate-500">Nessun cliente trovato</p>
+                      <p className="p-3 text-center text-xs text-slate-500">
+                        Nessuna pratica trovata
+                      </p>
                     ) : (
                       filteredClients.map((c) => {
                         const isSel = c.id === selectedClientId;
@@ -500,12 +1491,7 @@ export function PdfCompilerSection({
                           <button
                             key={c.id}
                             type="button"
-                            onClick={() => {
-                              setSelectedClientId(c.id);
-                              setDropdownOpen(false);
-                              setCompiledPdfUrl(null);
-                              setCompiledFields({});
-                            }}
+                            onClick={() => void handleSelectClient(c.id)}
                             className={cn(
                               "flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition",
                               isSel
@@ -514,198 +1500,184 @@ export function PdfCompilerSection({
                             )}
                           >
                             <div className="truncate">
-                              <p className="truncate font-semibold text-slate-900">{c.clientName}</p>
+                              <p className="truncate font-semibold text-slate-900">
+                                {c.clientName}
+                                {c.isCouple ? " (Coppia)" : ""}
+                              </p>
                               <p className="text-xs text-slate-500">
-                                {c.clientFiscalCode || "Senza CF"} · {c.statusLabel}
+                                {c.clientFiscalCode || "Senza CF"} ·{" "}
+                                {c.statusLabel}
+                                {c.hasRelazione ? " · Relazione ✓" : ""}
                               </p>
                             </div>
-                            {isSel ? <Check className="h-4 w-4 shrink-0 text-primary-600" /> : null}
+                            {isSel ? (
+                              <Check className="h-4 w-4 shrink-0 text-primary-600" />
+                            ) : null}
                           </button>
                         );
                       })
                     )}
                   </div>
                 </div>
-              )}
+              ) : null}
             </div>
 
-            {/* Dossier Master Contextual Summary */}
             {loadingDossier ? (
-              <div className="mt-4 flex items-center justify-center p-6 text-xs text-slate-500">
+              <div className="mt-4 flex items-center justify-center p-5 text-xs text-slate-500">
                 <Loader2 className="mr-2 h-4 w-4 animate-spin text-primary-600" />
-                Aggregazione Dossier Master da PostgreSQL in corso...
+                Incrocio documenti da tutte le cartelle e dalla Relazione Broker...
               </div>
             ) : dossier ? (
-              <div className="mt-4 space-y-3 rounded-xl border border-slate-200 bg-slate-50/80 p-4 text-xs">
+              <div className="mt-4 space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 text-xs">
                 <div className="flex items-center justify-between border-b border-slate-200/80 pb-2">
                   <div className="flex items-center gap-1.5 font-bold text-slate-900">
                     <BadgeCheck className="h-4 w-4 text-emerald-600" />
-                    <span>Dossier Master Pratica</span>
+                    <span>Dossier Incrociato dalla Pratica</span>
                   </div>
                   <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
-                    {dossier.loan.isUnder36 ? "Under 36 (Fondo Prima Casa)" : "Standard"}
+                    {dossier.loan.isUnder36
+                      ? "Under 36 (Fondo Prima Casa)"
+                      : "Standard"}
                   </span>
                 </div>
 
-                {/* Sezione Contatti Verificati */}
-                <div className="space-y-1.5 rounded-lg bg-white p-2.5 border border-slate-100">
-                  <div className="flex items-center gap-1 font-semibold text-slate-800 text-[11px]">
-                    <Phone className="h-3 w-3 text-primary-600" />
-                    <span>Contatti Verificati:</span>
+                {/* Riepilogo visivo delle cartelle e della sezione Relazione effettivamente lette */}
+                {dossier.sourcesSummary ? (
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold",
+                        dossier.sourcesSummary.hasRelazione
+                          ? "border border-emerald-200 bg-emerald-100/80 text-emerald-900"
+                          : "border border-amber-200 bg-amber-50 text-amber-900",
+                      )}
+                    >
+                      <FileText className="h-2.5 w-2.5" />
+                      {dossier.sourcesSummary.hasRelazione
+                        ? `Relazione letta${dossier.sourcesSummary.relazioneFileName ? ` (${dossier.sourcesSummary.relazioneFileName})` : ""}`
+                        : "Nessuna Relazione caricata"}
+                    </span>
+                    {dossier.sourcesSummary.foldersRead.map((f) => (
+                      <span
+                        key={f.folderName}
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700"
+                      >
+                        <FolderOpen className="h-2.5 w-2.5 text-primary-600" />
+                        {f.folderName} ({f.fileCount})
+                      </span>
+                    ))}
                   </div>
-                  <div className="grid grid-cols-2 gap-2 text-slate-600 text-[11px]">
-                    <div>
-                      <span className="text-[10px] text-slate-400 block">Cellulare:</span>
-                      <p className="font-mono font-bold text-slate-800">
-                        {dossier.applicant.phone || (selectedClient?.phone && selectedClient.phone.trim() ? selectedClient.phone : "Non presente")}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-slate-400 block">Email reale:</span>
-                      <p className="font-medium text-slate-800 truncate" title={dossier.applicant.email || selectedClient?.clientEmail}>
-                        {dossier.applicant.email && !dossier.applicant.email.toLowerCase().includes("prontopratica.local")
-                          ? dossier.applicant.email
-                          : selectedClient?.clientEmail && !selectedClient.clientEmail.toLowerCase().includes("prontopratica.local")
-                            ? selectedClient.clientEmail
-                            : "Non presente"}
-                      </p>
-                    </div>
+                ) : null}
+
+                <div className="grid grid-cols-2 gap-2 rounded-lg border border-slate-100 bg-white p-2.5 text-[11px]">
+                  <div>
+                    <span className="block text-[10px] text-slate-400">
+                      Richiedente & CF:
+                    </span>
+                    <p className="truncate font-bold text-slate-800">
+                      {dossier.applicant.fullName}
+                    </p>
+                    <p className="font-mono text-[10px] text-slate-600">
+                      {dossier.applicant.fiscalCode || "-"}
+                    </p>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] text-slate-400">
+                      <Phone className="mr-1 inline h-2.5 w-2.5 text-primary-600" />
+                      Contatti reali:
+                    </span>
+                    <p className="font-mono font-semibold text-slate-800">
+                      {dossier.applicant.phone || "Non presente"}
+                    </p>
+                    <p className="truncate text-[10px] text-slate-600">
+                      {dossier.applicant.email &&
+                      !dossier.applicant.email
+                        .toLowerCase()
+                        .includes("prontopratica.local")
+                        ? dossier.applicant.email
+                        : "Email non presente"}
+                    </p>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] text-slate-400">
+                      <FileBadge className="mr-1 inline h-2.5 w-2.5 text-indigo-600" />
+                      Documento & Residenza:
+                    </span>
+                    <p className="truncate text-slate-700">
+                      {dossier.applicant.identityDocument.number || "Doc. N/D"}
+                    </p>
+                    <p className="truncate text-[10px] text-slate-500">
+                      {dossier.applicant.residence.fullAddress ||
+                        "Residenza N/D"}
+                    </p>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] text-slate-400">
+                      <Landmark className="mr-1 inline h-2.5 w-2.5 text-emerald-600" />
+                      Mutuo &{" "}
+                      <Home className="inline h-2.5 w-2.5 text-amber-600" />{" "}
+                      Immobile:
+                    </span>
+                    <p className="font-bold text-emerald-800">
+                      {dossier.loan.requestedAmount > 0
+                        ? `€ ${dossier.loan.requestedAmount.toLocaleString("it-IT")}`
+                        : "Mutuo da definire"}
+                    </p>
+                    <p className="truncate text-[10px] text-slate-500">
+                      {dossier.property.city || "Immobile in definizione"}
+                    </p>
                   </div>
                 </div>
 
-                {/* Sezione Anagrafica & Documento */}
-                <div className="space-y-1.5 rounded-lg bg-white p-2.5 border border-slate-100 text-[11px]">
-                  <div className="flex items-center gap-1 font-semibold text-slate-800">
-                    <FileBadge className="h-3 w-3 text-indigo-600" />
-                    <span>Anagrafica & Documento:</span>
+                {dossier.coApplicant ? (
+                  <div className="flex items-center justify-between rounded-lg border border-indigo-100 bg-indigo-50/70 px-2.5 py-2 text-[11px] text-indigo-950">
+                    <div className="truncate">
+                      <span className="font-bold">Cointestatario:</span>{" "}
+                      {dossier.coApplicant.fullName}
+                    </div>
+                    <span className="shrink-0 font-mono text-[10px] font-semibold">
+                      {dossier.coApplicant.fiscalCode || ""}
+                    </span>
                   </div>
-                  <div className="grid grid-cols-2 gap-2 text-slate-600">
-                    <div>
-                      <span className="text-[10px] text-slate-400 block">CF / Nascita:</span>
-                      <p className="font-mono font-bold text-slate-800">{dossier.applicant.fiscalCode || selectedClient?.clientFiscalCode || "-"}</p>
-                      <p className="text-[10px] text-slate-500">
-                        {dossier.applicant.birthDate} {dossier.applicant.birthPlace ? `(${dossier.applicant.birthPlace})` : ""}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-slate-400 block">Documento Identità:</span>
-                      <p className="font-medium text-slate-800">
-                        {dossier.applicant.identityDocument.number
-                          ? `${dossier.applicant.identityDocument.type} ${dossier.applicant.identityDocument.number}`
-                          : "Non allegato"}
-                      </p>
-                      <p className="text-[10px] text-slate-500">
-                        {dossier.applicant.identityDocument.issuedBy ? `Ril: ${dossier.applicant.identityDocument.issuedBy}` : ""}
-                        {dossier.applicant.identityDocument.expiryDate ? ` · Scad: ${dossier.applicant.identityDocument.expiryDate}` : ""}
-                      </p>
-                    </div>
-                    <div className="col-span-2">
-                      <span className="text-[10px] text-slate-400 block">Residenza Anagrafica:</span>
-                      <p className="font-medium text-slate-800">{dossier.applicant.residence.fullAddress || "Da documento/dichiarazione"}</p>
-                    </div>
-                  </div>
-                </div>
+                ) : null}
 
-                {/* Sezione Immobile & Catasto */}
-                <div className="space-y-1.5 rounded-lg bg-white p-2.5 border border-slate-100 text-[11px]">
-                  <div className="flex items-center gap-1 font-semibold text-slate-800">
-                    <Home className="h-3 w-3 text-amber-600" />
-                    <span>Immobile & Dati Catastali:</span>
+                {dossier.guarantor ? (
+                  <div className="flex items-center justify-between rounded-lg border border-amber-200 bg-amber-50/80 px-2.5 py-2 text-[11px] text-amber-950">
+                    <div className="truncate">
+                      <UserCheck className="mr-1 inline h-3.5 w-3.5 text-amber-700" />
+                      <span className="font-bold">
+                        Garante rilevato
+                        {dossier.guarantor.relationship
+                          ? ` (${dossier.guarantor.relationship})`
+                          : ""}
+                        :
+                      </span>{" "}
+                      {dossier.guarantor.fullName}
+                    </div>
+                    <span className="shrink-0 font-mono text-[10px] font-semibold">
+                      {dossier.guarantor.fiscalCode || ""}
+                    </span>
                   </div>
-                  <div className="grid grid-cols-2 gap-2 text-slate-600">
-                    <div className="col-span-2">
-                      <span className="text-[10px] text-slate-400 block">Indirizzo Acquisto:</span>
-                      <p className="font-medium text-slate-800">
-                        {dossier.property.address
-                          ? `${dossier.property.address} ${dossier.property.civicNumber}, ${dossier.property.city} (${dossier.property.province})`.trim()
-                          : "In attesa proposta/rogito"}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-slate-400 block">Prezzo / Valore Immobile:</span>
-                      <p className="font-bold text-slate-900">
-                        {dossier.property.purchasePrice > 0
-                          ? `€ ${dossier.property.purchasePrice.toLocaleString("it-IT")}`
-                          : "In valutazione"}
-                      </p>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-slate-400 block">Catasto:</span>
-                      <p className="text-[10px] text-slate-700">
-                        {dossier.property.cadastralData.foglio
-                          ? `Fg. ${dossier.property.cadastralData.foglio} · Part. ${dossier.property.cadastralData.particella || "-"} · Sub. ${dossier.property.cadastralData.subalterno || "-"} (${dossier.property.cadastralData.category})`
-                          : "Visura in corso"}
-                      </p>
-                    </div>
-                  </div>
-                </div>
+                ) : null}
 
-                {/* Sezione Mutuo & Operazione */}
-                <div className="space-y-1.5 rounded-lg bg-white p-2.5 border border-slate-100 text-[11px]">
-                  <div className="flex items-center gap-1 font-semibold text-slate-800">
-                    <Landmark className="h-3 w-3 text-emerald-600" />
-                    <span>Dati Mutuo & Operazione:</span>
+                {dossier.extraNotesFromRelazione ? (
+                  <div className="rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-[11px] text-slate-700">
+                    <span className="font-bold text-slate-900">
+                      Note da Relazione:
+                    </span>{" "}
+                    {dossier.extraNotesFromRelazione}
                   </div>
-                  <div className="grid grid-cols-2 gap-2 text-slate-600">
-                    <div>
-                      <span className="text-[10px] text-slate-400 block">Importo Mutuo / LTV:</span>
-                      <p className="font-bold text-emerald-800">
-                        {dossier.loan.requestedAmount > 0
-                          ? `€ ${dossier.loan.requestedAmount.toLocaleString("it-IT")}${dossier.loan.ltvPercentage > 0 ? ` (${dossier.loan.ltvPercentage}%)` : ""}`
-                          : "Richiesta da definire"}
-                      </p>
-                      <p className="text-[10px] text-slate-500">Banca: {dossier.loan.targetBank}</p>
-                    </div>
-                    <div>
-                      <span className="text-[10px] text-slate-400 block">Netto Mensile / Rata Max:</span>
-                      <p className="font-medium text-slate-800">
-                        {dossier.loan.netMonthlyIncome ? `€ ${dossier.loan.netMonthlyIncome.toFixed(2)}/m` : "Calcolo buste"}
-                      </p>
-                      <p className="font-bold text-primary-700">
-                        {dossier.loan.maxInstallment ? `Rata: € ${dossier.loan.maxInstallment.toFixed(2)}` : "-"}
-                      </p>
-                    </div>
-                    <div className="col-span-2 border-t border-slate-100 pt-1 text-[10px] text-slate-500 flex justify-between">
-                      <span>Firma: {dossier.operation.signLocation} - {dossier.operation.signDate}</span>
-                      <span>Broker: {dossier.operation.brokerName}</span>
-                    </div>
-                  </div>
-                </div>
-
-                {dossier.coApplicant && (
-                  <div className="rounded-lg bg-slate-100/70 p-2 text-[11px] text-slate-700">
-                    <span className="font-semibold">Cointestatario:</span> {dossier.coApplicant.fullName} ({dossier.coApplicant.fiscalCode})
-                  </div>
-                )}
+                ) : null}
               </div>
             ) : null}
           </div>
 
-          {/* Card Selezione o Caricamento PDF */}
+          {/* STEP 2: Modulo PDF Target (da PC oppure già presente nelle cartelle della pratica) */}
           <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
-            <label className="block text-xs font-bold uppercase tracking-wider text-slate-500 mb-2">
-              2. Documento PDF Target
+            <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-500">
+              2. Scegli o Carica il Modulo PDF da Compilare
             </label>
 
-            {/* Template pronti */}
-            <div className="space-y-2 mb-3">
-              <span className="text-[11px] font-semibold text-slate-600">Template Rapidi Predefiniti:</span>
-              <div className="grid grid-cols-1 gap-2">
-                {PRESET_TEMPLATES.map((tmpl) => (
-                  <button
-                    key={tmpl.id}
-                    type="button"
-                    onClick={() => handleSelectPreset(tmpl.id)}
-                    className="flex flex-col items-start p-3 text-left rounded-xl border border-slate-200 hover:border-primary-400 hover:bg-primary-50/40 transition active:scale-[0.98]"
-                  >
-                    <span className="font-semibold text-xs text-slate-900">{tmpl.name}</span>
-                    <span className="text-[10px] text-slate-500 mt-0.5">{tmpl.description}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Drag & drop o Carica PDF da file */}
             <input
               ref={fileInputRef}
               type="file"
@@ -716,166 +1688,843 @@ export function PdfCompilerSection({
 
             <div
               onClick={() => fileInputRef.current?.click()}
-              className="flex flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 p-5 text-center cursor-pointer hover:border-primary-500 hover:bg-slate-50 transition"
+              className="flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-slate-300 p-5 text-center transition hover:border-primary-500 hover:bg-slate-50"
             >
-              <Upload className="h-6 w-6 text-slate-400" />
+              <Upload className="h-6 w-6 text-primary-600" />
               <div>
                 <p className="text-xs font-bold text-slate-800">
-                  {pdfFileName ? pdfFileName : "Carica un PDF dal tuo computer"}
+                  {pdfFileName || "Seleziona o trascina qui un modulo PDF dal PC"}
                 </p>
                 <p className="text-[11px] text-slate-500">
-                  Trascina qui o clicca per sfogliare (polizze, questionari, moduli interni)
+                  Moduli bancari, CONSAP, IDD Euroansa, Privacy, Adeguata Verifica o scansioni
                 </p>
               </div>
             </div>
 
-            {/* Pulsante di Compilazione */}
+            {/* Scelta rapida di un PDF già presente nelle cartelle della pratica (es. BANCA / EUROANSA) */}
+            {practicePdfs.length > 0 ? (
+              <details className="mt-3 rounded-xl border border-primary-200 bg-primary-50/40 px-3 py-2 text-xs">
+                <summary className="cursor-pointer font-semibold text-primary-900">
+                  Oppure apri un PDF già presente nelle cartelle della pratica (
+                  {practicePdfs.length})
+                </summary>
+                <div className="mt-2 max-h-44 space-y-1.5 overflow-y-auto">
+                  {practicePdfs.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      disabled={Boolean(loadingPracticePdfId) || isBusy}
+                      onClick={() => void handleLoadExistingPracticePdf(item)}
+                      className="flex w-full items-center justify-between gap-2 rounded-lg border border-slate-200 bg-white px-2.5 py-2 text-left transition hover:border-primary-400 hover:bg-primary-50/50"
+                    >
+                      <div className="min-w-0 truncate">
+                        <p className="truncate text-xs font-semibold text-slate-900">
+                          {item.fileName}
+                        </p>
+                        <p className="text-[10px] text-slate-500">
+                          Cartella: <strong>{item.subfolder}</strong>
+                          {item.customLabel ? ` · ${item.customLabel}` : ""}
+                        </p>
+                      </div>
+                      {loadingPracticePdfId === item.id ? (
+                        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-primary-600" />
+                      ) : (
+                        <span className="shrink-0 rounded bg-primary-100 px-2 py-0.5 text-[10px] font-bold text-primary-800">
+                          Usa PDF
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              </details>
+            ) : null}
+
+            <details className="mt-2.5 rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2 text-xs">
+              <summary className="cursor-pointer font-semibold text-slate-700">
+                Oppure prova subito con un modulo predefinito
+              </summary>
+              <div className="mt-2 grid grid-cols-1 gap-1.5">
+                {PRESET_TEMPLATES.map((tmpl) => (
+                  <button
+                    key={tmpl.id}
+                    type="button"
+                    onClick={() => handleSelectPreset(tmpl.id)}
+                    className="flex flex-col items-start rounded-lg border border-slate-200 bg-white p-2.5 text-left transition hover:border-primary-400 hover:bg-primary-50/40"
+                  >
+                    <span className="text-xs font-semibold text-slate-900">
+                      {tmpl.name}
+                    </span>
+                    <span className="mt-0.5 text-[10px] text-slate-500">
+                      {tmpl.description}
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </details>
+
             <div className="mt-4">
               <Button
                 type="button"
-                disabled={isPending || !selectedClientId || !selectedPdfBlob}
-                onClick={handleCompile}
-                className="w-full h-11 gap-2 bg-gradient-to-r from-primary-600 to-indigo-600 text-sm font-bold text-white shadow-md hover:from-primary-500 hover:to-indigo-500 disabled:opacity-50"
+                disabled={isBusy || !selectedClientId || !selectedPdfBlob}
+                onClick={handleAnalyzeAndCompile}
+                className="h-11 w-full gap-2 bg-gradient-to-r from-primary-600 to-indigo-600 text-sm font-bold text-white shadow-md hover:from-primary-500 hover:to-indigo-500 disabled:opacity-50"
               >
-                {isPending ? (
+                {isAnalyzing ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin text-white" />
-                    <span>Compilazione con gemini-3.8-flash in corso...</span>
+                    <span>Rilevamento spazi, crocette e righe firma...</span>
                   </>
                 ) : (
                   <>
                     <Sparkles className="h-4 w-4 text-amber-300" />
-                    <span>Compila Documento PDF</span>
+                    <span>
+                      {hasAnalyzed
+                        ? "Rianalizza Tutti gli Spazi & Crocette"
+                        : "Rileva Spazi, Crocette & Pre-Compila PDF"}
+                    </span>
                   </>
                 )}
               </Button>
             </div>
           </div>
 
-          {/* Riepilogo Campi Valorizzati & Override Manuali */}
-          {compileCount > 0 && (
-            <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-200/60 pb-2">
-                <div className="flex items-center gap-1.5">
-                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
-                  <span className="font-bold text-xs text-slate-900">
-                    {compileCount} Campi Compilati ({compileMethod === "acroform" ? "AcroForm Nativo con flatten()" : "Overlay Coordinate 72pt"})
-                  </span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsEditingOverrides((prev) => !prev)}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-primary-700 hover:underline"
-                >
-                  <Edit3 className="h-3 w-3" />
-                  {isEditingOverrides ? "Chiudi Modifiche" : "Modifica Valori"}
-                </button>
-              </div>
-
-              <div className="max-h-56 overflow-y-auto space-y-2 pr-1 text-xs">
-                {Object.entries(compiledFields).map(([fKey, fVal]) => (
-                  <div key={fKey} className="flex flex-col gap-1 rounded-lg bg-slate-50 p-2 border border-slate-100">
-                    <span className="font-mono text-[10px] text-slate-500 truncate">{fKey}</span>
-                    {isEditingOverrides ? (
-                      <input
-                        type="text"
-                        value={manualOverrides[fKey] ?? fVal}
-                        onChange={(e) =>
-                          setManualOverrides((prev) => ({
-                            ...prev,
-                            [fKey]: e.target.value,
-                          }))
-                        }
-                        className="h-7 w-full rounded border border-slate-300 bg-white px-2 text-xs text-slate-900 focus:border-primary-500 focus:outline-none"
-                      />
-                    ) : (
-                      <span className="font-semibold text-slate-800">{manualOverrides[fKey] ?? fVal}</span>
-                    )}
+          {/* STEP 3: FIRME RILEVATE & FOTO FIRMA SU SFONDO BIANCO */}
+          {hasAnalyzed ? (
+            <div className="space-y-4 rounded-2xl border border-primary-200 bg-white p-5 shadow-sm">
+              <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <PenTool className="h-4 w-4 text-primary-600" />
+                    <h2 className="text-sm font-bold text-slate-900">
+                      3. Foto Firme su Sfondo Bianco ({signatureSlots.length}{" "}
+                      spazi)
+                    </h2>
                   </div>
-                ))}
-              </div>
-
-              {isEditingOverrides && (
+                  <p className="mt-0.5 text-[11px] text-slate-500">
+                    Carica la foto della firma fatta su carta bianca: sfondo e ombre vengono rimossi in automatico.
+                  </p>
+                </div>
                 <Button
                   type="button"
                   variant="outline"
                   size="sm"
-                  onClick={handleCompile}
-                  disabled={isPending}
-                  className="w-full text-xs font-semibold gap-1.5"
+                  onClick={handleAddManualSignatureSlot}
+                  className="h-8 shrink-0 gap-1 px-2.5 text-[11px]"
                 >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                  Riapplica Modifiche al PDF
+                  <Plus className="h-3.5 w-3.5" />
+                  Spazio firma
                 </Button>
+              </div>
+
+              {activeApplicantSlotsCount > 0 &&
+              !applicantSig.cleanedPngBase64 ? (
+                <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                  <span>
+                    Rilevati{" "}
+                    <strong>
+                      {activeApplicantSlotsCount}{" "}
+                      {activeApplicantSlotsCount === 1
+                        ? "spazio firma"
+                        : "spazi firma"}
+                    </strong>{" "}
+                    per{" "}
+                    <strong>
+                      {dossier?.applicant.fullName || "il Richiedente"}
+                    </strong>
+                    : carica la foto della firma per apporla automaticamente!
+                  </span>
+                </div>
+              ) : null}
+
+              {/* Uploader Firma Richiedente */}
+              {renderSignaturePhotoUploader(
+                "applicant",
+                `Firma Richiedente${dossier?.applicant.fullName ? ` — ${dossier.applicant.fullName}` : ""}`,
+                "Foto o scansione della firma su carta bianca (JPG/PNG)",
+                applicantSig,
+                applicantSigInputRef,
+              )}
+
+              {/* Uploader Firma Cointestatario */}
+              {needsCoApplicantSignature ? (
+                <>
+                  {activeCoApplicantSlotsCount > 0 &&
+                  !coApplicantSig.cleanedPngBase64 ? (
+                    <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                      <span>
+                        Rilevato spazio per la{" "}
+                        <strong>Firma del Cointestatario</strong>: carica la seconda foto firma.
+                      </span>
+                    </div>
+                  ) : null}
+                  {renderSignaturePhotoUploader(
+                    "co_applicant",
+                    `Firma Cointestatario${dossier?.coApplicant?.fullName ? ` — ${dossier.coApplicant.fullName}` : ""}`,
+                    "Foto della firma del secondo richiedente / coniuge",
+                    coApplicantSig,
+                    coApplicantSigInputRef,
+                  )}
+                </>
+              ) : null}
+
+              {/* Uploader Firma Garante (se rilevato o attivato manualmente) */}
+              {needsGuarantorSignature ? (
+                <>
+                  {activeGuarantorSlotsCount > 0 &&
+                  !guarantorSig.cleanedPngBase64 ? (
+                    <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
+                      <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                      <span>
+                        Spazio <strong>Firma Garante</strong> attivo: carica la foto della firma del garante.
+                      </span>
+                    </div>
+                  ) : null}
+                  {renderSignaturePhotoUploader(
+                    "guarantor",
+                    `Firma Garante${dossier?.guarantor?.fullName ? ` — ${dossier.guarantor.fullName}` : ""}`,
+                    "Foto della firma del garante / fideiussore su foglio bianco",
+                    guarantorSig,
+                    guarantorSigInputRef,
+                  )}
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setShowManualGuarantorSig(true)}
+                  className="text-left text-[11px] font-semibold text-primary-700 hover:underline"
+                >
+                  + Aggiungi anche foto firma per un Garante / Terzo firmatario
+                </button>
+              )}
+
+              {/* Lista degli slot firma rilevati con toggle e micro-regolazione */}
+              {signatureSlots.length === 0 ? (
+                <p className="rounded-lg bg-slate-50 p-3 text-center text-xs text-slate-500">
+                  Nessuna riga firma cliente rilevata automaticamente su questo PDF. Clicca{" "}
+                  <strong>+ Spazio firma</strong> in alto a destra per posizionarla manualmente.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                    Punti firma sul PDF (spunta dove apporre la firma):
+                  </p>
+                  {signatureSlots.map((slot) => {
+                    const isExpanded = expandedSlotId === slot.id;
+                    return (
+                      <div
+                        key={slot.id}
+                        className={cn(
+                          "rounded-xl border p-3 text-xs transition",
+                          slot.enabled
+                            ? "border-slate-200 bg-white"
+                            : "border-slate-100 bg-slate-50 opacity-60",
+                        )}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={slot.enabled}
+                              onChange={(e) =>
+                                handleUpdateSignatureSlot(slot.id, {
+                                  enabled: e.target.checked,
+                                })
+                              }
+                              className="h-4 w-4 rounded accent-primary-600"
+                            />
+                            <span className="truncate font-semibold text-slate-900">
+                              {slot.label}
+                            </span>
+                            <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                              Pag. {slot.page}
+                            </span>
+                          </label>
+
+                          <div className="flex shrink-0 items-center gap-1">
+                            <select
+                              value={slot.role}
+                              onChange={(e) => {
+                                const val = e.target.value as SignatureRole;
+                                if (val === "guarantor") {
+                                  setShowManualGuarantorSig(true);
+                                }
+                                handleUpdateSignatureSlot(slot.id, {
+                                  role: val,
+                                });
+                              }}
+                              className="h-7 rounded-md border border-slate-200 bg-slate-50 px-1.5 text-[10px] font-semibold text-slate-700"
+                            >
+                              <option value="applicant">Richiedente</option>
+                              <option value="co_applicant">
+                                Cointestatario
+                              </option>
+                              <option value="guarantor">Garante</option>
+                            </select>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setExpandedSlotId(isExpanded ? null : slot.id)
+                              }
+                              title="Regola posizione e grandezza firma"
+                              className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-slate-200 text-slate-600 hover:bg-slate-100"
+                            >
+                              <SlidersHorizontal className="h-3.5 w-3.5" />
+                            </button>
+
+                            {slot.id.startsWith("manual_") ? (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleRemoveSignatureSlot(slot.id)
+                                }
+                                title="Rimuovi spazio firma"
+                                className="inline-flex h-7 w-7 items-center justify-center rounded-md border border-red-200 text-red-600 hover:bg-red-50"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
+
+                        {isExpanded ? (
+                          <div className="mt-3 grid grid-cols-2 gap-2.5 border-t border-slate-100 pt-2.5 text-[10px] text-slate-600">
+                            <label className="flex flex-col gap-1">
+                              <span>
+                                Dimensione ({slot.scalePercent ?? 100}%)
+                              </span>
+                              <input
+                                type="range"
+                                min={50}
+                                max={180}
+                                value={slot.scalePercent ?? 100}
+                                onChange={(e) =>
+                                  handleUpdateSignatureSlot(
+                                    slot.id,
+                                    { scalePercent: Number(e.target.value) },
+                                    false,
+                                  )
+                                }
+                                onMouseUp={() =>
+                                  triggerInstantRender({ silent: true })
+                                }
+                                onTouchEnd={() =>
+                                  triggerInstantRender({ silent: true })
+                                }
+                                className="accent-primary-600"
+                              />
+                            </label>
+
+                            <label className="flex flex-col gap-1">
+                              <span>Pagina PDF (1..{pageCount})</span>
+                              <input
+                                type="number"
+                                min={1}
+                                max={Math.max(1, pageCount)}
+                                value={slot.page}
+                                onChange={(e) =>
+                                  handleUpdateSignatureSlot(slot.id, {
+                                    page: Math.max(
+                                      1,
+                                      Math.min(
+                                        pageCount,
+                                        Number(e.target.value) || 1,
+                                      ),
+                                    ),
+                                  })
+                                }
+                                className="h-6 rounded border border-slate-200 px-2 text-xs"
+                              />
+                            </label>
+
+                            <label className="flex flex-col gap-1">
+                              <span>
+                                Sposta Orizzontale ({slot.offsetXPt ?? 0} pt)
+                              </span>
+                              <input
+                                type="range"
+                                min={-160}
+                                max={160}
+                                value={slot.offsetXPt ?? 0}
+                                onChange={(e) =>
+                                  handleUpdateSignatureSlot(
+                                    slot.id,
+                                    { offsetXPt: Number(e.target.value) },
+                                    false,
+                                  )
+                                }
+                                onMouseUp={() =>
+                                  triggerInstantRender({ silent: true })
+                                }
+                                onTouchEnd={() =>
+                                  triggerInstantRender({ silent: true })
+                                }
+                                className="accent-primary-600"
+                              />
+                            </label>
+
+                            <label className="flex flex-col gap-1">
+                              <span>
+                                Sposta Verticale ({slot.offsetYPt ?? 0} pt)
+                              </span>
+                              <input
+                                type="range"
+                                min={-160}
+                                max={160}
+                                value={slot.offsetYPt ?? 0}
+                                onChange={(e) =>
+                                  handleUpdateSignatureSlot(
+                                    slot.id,
+                                    { offsetYPt: Number(e.target.value) },
+                                    false,
+                                  )
+                                }
+                                onMouseUp={() =>
+                                  triggerInstantRender({ silent: true })
+                                }
+                                onTouchEnd={() =>
+                                  triggerInstantRender({ silent: true })
+                                }
+                                className="accent-primary-600"
+                              />
+                            </label>
+                          </div>
+                        ) : null}
+                      </div>
+                    );
+                  })}
+                </div>
               )}
             </div>
-          )}
+          ) : null}
+
+          {/* STEP 4: TUTTI GLI SPAZI & TUTTE LE CROCETTE — TU DECIDI DOVE RIEMPIRE */}
+          {hasAnalyzed && fields.length > 0 ? (
+            <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                    <h2 className="text-sm font-bold text-slate-900">
+                      4. Spazi & Crocette Rilevati (Tu scegli dove riempire)
+                    </h2>
+                  </div>
+                  <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                    {filledActiveTextCount}/{activeTextFields.length} spazi ·{" "}
+                    {checkedCheckboxCount}/{checkboxFields.length} crocette [X]
+                  </span>
+                </div>
+
+                <div className="h-2 w-full overflow-hidden rounded-full bg-slate-100">
+                  <div
+                    className={cn(
+                      "h-full transition-all duration-300",
+                      completionPercent === 100
+                        ? "bg-emerald-500"
+                        : "bg-primary-500",
+                    )}
+                    style={{ width: `${completionPercent}%` }}
+                  />
+                </div>
+              </div>
+
+              {/* Banner rapido Garante se il PDF presenta spazi Garante / Terzi */}
+              {guarantorFields.length > 0 ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/90 p-3 text-xs text-amber-950">
+                  <div className="flex items-center gap-2">
+                    <ShieldAlert className="h-4 w-4 shrink-0 text-amber-700" />
+                    <span>
+                      Rilevati <strong>{guarantorFields.length} spazi Garante/Terzi</strong> sul modulo. Vuoi compilarli?
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleAllGuarantorFields(true)}
+                      className={cn(
+                        "rounded-lg px-2.5 py-1 text-[11px] font-bold transition",
+                        anyGuarantorFieldEnabled
+                          ? "bg-amber-700 text-white"
+                          : "border border-amber-300 bg-white text-amber-900 hover:bg-amber-100",
+                      )}
+                    >
+                      Sì, compila Garante
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleToggleAllGuarantorFields(false)}
+                      className={cn(
+                        "rounded-lg px-2.5 py-1 text-[11px] font-bold transition",
+                        !anyGuarantorFieldEnabled
+                          ? "bg-slate-800 text-white"
+                          : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-100",
+                      )}
+                    >
+                      No, lascia vuoti
+                    </button>
+                  </div>
+                </div>
+              ) : null}
+
+              {/* Tab filtro spazi e crocette */}
+              <div className="flex flex-wrap gap-1.5">
+                {(
+                  [
+                    ["ALL", `Tutti (${fields.length})`],
+                    [
+                      "MANUAL_REVIEW",
+                      `A tua scelta (${manualReviewFieldsCount})`,
+                    ],
+                    ["CHECKBOXES", `Crocette [X] (${checkboxFields.length})`],
+                    ["Richiedente", "Richiedente"],
+                    ...(fields.some((f) => f.category === "Cointestatario")
+                      ? ([["Cointestatario", "Cointestatario"]] as const)
+                      : []),
+                    ...(guarantorFields.length > 0
+                      ? ([
+                          [
+                            "Garante & Terzi",
+                            `Garante (${guarantorFields.length})`,
+                          ],
+                        ] as const)
+                      : []),
+                    ["IMMOBILE_MUTUO", "Mutuo & Immobile"],
+                  ] as const
+                ).map(([tab, label]) => (
+                  <button
+                    key={tab}
+                    type="button"
+                    onClick={() => setFieldFilter(tab)}
+                    className={cn(
+                      "rounded-lg px-2.5 py-1 text-[11px] font-semibold transition",
+                      fieldFilter === tab
+                        ? tab === "MANUAL_REVIEW"
+                          ? "bg-amber-600 text-white"
+                          : "bg-primary-600 text-white"
+                        : tab === "MANUAL_REVIEW" && manualReviewFieldsCount > 0
+                          ? "border border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100"
+                          : "bg-slate-100 text-slate-700 hover:bg-slate-200",
+                    )}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="max-h-96 space-y-2 overflow-y-auto pr-1 text-xs">
+                {filteredFields.length === 0 ? (
+                  <p className="py-4 text-center text-xs text-slate-500">
+                    Nessuno spazio o crocetta in questo filtro.
+                  </p>
+                ) : (
+                  filteredFields.map((field) => {
+                    const isEnabled = field.enabled !== false;
+                    const checked = isCheckboxChecked(field);
+                    return (
+                      <div
+                        key={field.id}
+                        className={cn(
+                          "rounded-xl border p-2.5 transition",
+                          !isEnabled
+                            ? "border-slate-200 bg-slate-100/70 opacity-65"
+                            : field.needsManualReview
+                              ? "border-amber-200 bg-amber-50/40"
+                              : "border-slate-100 bg-slate-50/70",
+                        )}
+                      >
+                        <div className="mb-1.5 flex items-center justify-between gap-2">
+                          <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
+                            <input
+                              type="checkbox"
+                              checked={isEnabled}
+                              onChange={(e) =>
+                                handleFieldEnabledToggle(
+                                  field.id,
+                                  e.target.checked,
+                                )
+                              }
+                              title="Spunta per compilare questo spazio sul PDF, togli la spunta per lasciarlo in bianco"
+                              className="h-3.5 w-3.5 rounded accent-emerald-600"
+                            />
+                            <span
+                              className={cn(
+                                "truncate font-semibold",
+                                isEnabled
+                                  ? "text-slate-900"
+                                  : "text-slate-500 line-through",
+                              )}
+                            >
+                              {field.label}
+                            </span>
+                          </label>
+
+                          <span className="shrink-0 text-[10px] text-slate-400">
+                            {isEnabled ? field.category : "Lasciato vuoto"}
+                            {field.page ? ` · Pag. ${field.page}` : ""}
+                          </span>
+                        </div>
+
+                        {field.reviewReason && isEnabled ? (
+                          <p className="mb-1.5 text-[10px] font-medium text-amber-800">
+                            • {field.reviewReason}
+                          </p>
+                        ) : null}
+
+                        {field.kind === "checkbox" ? (
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleFieldCheckboxToggle(field.id, !checked)
+                              }
+                              className={cn(
+                                "inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-bold transition",
+                                isEnabled && checked
+                                  ? "border-primary-600 bg-primary-600 text-white shadow-xs"
+                                  : "border-slate-300 bg-white text-slate-700 hover:border-primary-400",
+                              )}
+                            >
+                              {isEnabled && checked ? (
+                                <>
+                                  <CheckSquare className="h-3.5 w-3.5" />
+                                  Crocetta Barrata [X]
+                                </>
+                              ) : (
+                                <>
+                                  <Square className="h-3.5 w-3.5 text-slate-400" />
+                                  Lascia casella vuota [ ]
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        ) : field.options && field.options.length > 0 ? (
+                          <select
+                            value={field.value}
+                            disabled={!isEnabled}
+                            onChange={(e) =>
+                              handleFieldValueChange(field.id, e.target.value)
+                            }
+                            className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2 text-xs text-slate-900 disabled:bg-slate-100"
+                          >
+                            <option value="">-- Lascia vuoto / Seleziona --</option>
+                            {field.options.map((opt) => (
+                              <option key={opt} value={opt}>
+                                {opt}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input
+                            type="text"
+                            value={field.value}
+                            disabled={!isEnabled}
+                            placeholder={
+                              isEnabled
+                                ? `Scrivi qui per riempire "${field.label}" (o lascia vuoto)...`
+                                : "Spazio disattivato — rimarrà vuoto sul PDF"
+                            }
+                            onChange={(e) =>
+                              handleFieldValueChange(field.id, e.target.value)
+                            }
+                            className="h-8 w-full rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 focus:border-primary-500 focus:outline-none disabled:bg-slate-100"
+                          />
+                        )}
+                      </div>
+                    );
+                  })
+                )}
+              </div>
+
+              <Button
+                type="button"
+                variant={hasDirtyEdits ? "default" : "outline"}
+                disabled={isBusy}
+                onClick={() => triggerInstantRender({ silent: false })}
+                className={cn(
+                  "h-10 w-full gap-1.5 text-xs font-bold",
+                  hasDirtyEdits
+                    ? "bg-primary-600 text-white hover:bg-primary-700"
+                    : "",
+                )}
+              >
+                {isRendering ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    Aggiornamento PDF...
+                  </>
+                ) : (
+                  <>
+                    <RefreshCw className="h-3.5 w-3.5" />
+                    Applica Scelte e Aggiorna PDF (Istantaneo)
+                  </>
+                )}
+              </Button>
+            </div>
+          ) : null}
         </div>
 
-        {/* Sezione Destra: Live Preview & Download Bar */}
+        {/* Colonna Destra: Anteprima PDF Live, Salvataggio nella Cartella Pratica & Download */}
         <div className="flex flex-col gap-4 lg:col-span-7">
-          <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
             <div className="flex items-center gap-2 truncate">
-              <FileCheck className="h-4 w-4 text-primary-600 shrink-0" />
-              <span className="text-xs font-bold text-slate-800 truncate">
-                {compiledPdfUrl ? `Compilato: ${pdfFileName}` : pdfFileName ? `Anteprima: ${pdfFileName}` : "Nessun documento aperto"}
+              <FileCheck className="h-4 w-4 shrink-0 text-primary-600" />
+              <span className="truncate text-xs font-bold text-slate-800">
+                {compiledPdfUrl
+                  ? `Compilato (${compileMethod === "acroform" ? "AcroForm" : "Overlay AI"}): ${pdfFileName}`
+                  : pdfFileName
+                    ? `Originale: ${pdfFileName}`
+                    : "Nessun documento aperto"}
               </span>
             </div>
 
-            {compiledPdfUrl && (
-              <a
-                href={compiledPdfUrl}
-                download={pdfFileName ? pdfFileName.replace(/\.pdf$/i, "") + "_compilato.pdf" : "documento_compilato.pdf"}
-                className="inline-flex h-9 items-center gap-2 rounded-xl bg-emerald-600 px-4 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-500 active:scale-95"
-              >
-                <Download className="h-4 w-4" />
-                <span>Scarica PDF Compilato</span>
-              </a>
-            )}
+            <div className="flex flex-wrap items-center gap-2">
+              {hasDirtyEdits ? (
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => triggerInstantRender({ silent: false })}
+                  disabled={isBusy}
+                  className="h-9 bg-amber-600 px-3 text-xs font-bold text-white hover:bg-amber-700"
+                >
+                  <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+                  Applica modifiche
+                </Button>
+              ) : null}
+
+              {/* Salvataggio diretto nella cartella della Pratica su Cloudflare R2 + DB */}
+              {compiledPdfUrl && selectedClientId ? (
+                <div className="flex items-center gap-1 rounded-xl border border-primary-200 bg-primary-50/70 p-1">
+                  <select
+                    value={selectedTargetFolder}
+                    onChange={(e) => setSelectedTargetFolder(e.target.value)}
+                    disabled={isSavingToPractice}
+                    title="Cartella della pratica in cui salvare il PDF compilato"
+                    className="h-7 rounded-lg border border-primary-200 bg-white px-2 text-[11px] font-bold text-slate-800 focus:outline-none"
+                  >
+                    {targetFolders.map((folder) => (
+                      <option key={folder} value={folder}>
+                        Cartella: {folder}
+                      </option>
+                    ))}
+                  </select>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={isSavingToPractice || isBusy || hasDirtyEdits}
+                    onClick={() => void handleSaveToPracticeFolder()}
+                    title={
+                      hasDirtyEdits
+                        ? "Clicca prima 'Applica modifiche' per aggiornare il PDF"
+                        : "Salva il PDF compilato e firmato direttamente nella cartella cliente su ProntoPratica"
+                    }
+                    className="h-7 gap-1.5 rounded-lg bg-primary-600 px-3 text-[11px] font-bold text-white hover:bg-primary-700"
+                  >
+                    {isSavingToPractice ? (
+                      <>
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        Salvataggio...
+                      </>
+                    ) : (
+                      <>
+                        <Save className="h-3.5 w-3.5" />
+                        Salva in Pratica
+                      </>
+                    )}
+                  </Button>
+                </div>
+              ) : null}
+
+              {compiledPdfUrl ? (
+                <a
+                  href={compiledPdfUrl}
+                  download={
+                    pdfFileName
+                      ? `${pdfFileName.replace(/\.pdf$/i, "")}_compilato.pdf`
+                      : "modulo_compilato.pdf"
+                  }
+                  className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-500 active:scale-95"
+                >
+                  <Download className="h-4 w-4" />
+                  <span>Scarica PDF</span>
+                </a>
+              ) : null}
+            </div>
           </div>
 
-          {/* Viewer PDF con Drag & Drop Universale */}
+          {lastSavedInfo ? (
+            <div className="flex items-center justify-between rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-900">
+              <div className="flex items-center gap-2">
+                <FolderCheck className="h-4 w-4 shrink-0 text-emerald-600" />
+                <span>
+                  Documento salvato permanentemente nella pratica:{" "}
+                  <strong>{lastSavedInfo.subfolder}</strong> /{" "}
+                  <strong>{lastSavedInfo.fileName}</strong>
+                </span>
+              </div>
+              <a
+                href={`/dashboard/files/${selectedClientId}`}
+                className="font-bold text-emerald-800 underline hover:text-emerald-950"
+              >
+                Apri cartella pratica →
+              </a>
+            </div>
+          ) : null}
+
           <div
-            onDragOver={handleViewerDragOver}
-            onDragLeave={handleViewerDragLeave}
+            onDragOver={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              if (!isDraggingOverViewer) setIsDraggingOverViewer(true);
+            }}
+            onDragLeave={(e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              setIsDraggingOverViewer(false);
+            }}
             onDrop={handleViewerDrop}
             className={cn(
-              "relative min-h-[650px] w-full rounded-2xl border bg-slate-900 shadow-sm overflow-hidden flex items-center justify-center transition-all duration-200",
+              "relative flex min-h-[680px] w-full items-center justify-center overflow-hidden rounded-2xl border bg-slate-900 shadow-sm transition-all duration-200",
               isDraggingOverViewer
                 ? "border-2 border-dashed border-primary-400 bg-primary-950/40 ring-4 ring-primary-500/20"
                 : "border-slate-200",
             )}
           >
-            {isDraggingOverViewer && (
-              <div className="absolute inset-0 z-50 flex flex-col items-center justify-center bg-slate-900/80 backdrop-blur-xs text-white p-6 pointer-events-none">
-                <Upload className="h-16 w-16 text-primary-400 animate-bounce mb-3" />
-                <p className="text-base font-bold text-white">Rilascia qui qualsiasi PDF</p>
-                <p className="text-xs text-slate-300 mt-1 text-center max-w-sm">
-                  Verranno analizzati i campi AcroForm o coordinate 72pt per la compilazione automatica con il Dossier Master
+            {isDraggingOverViewer ? (
+              <div className="pointer-events-none absolute inset-0 z-50 flex flex-col items-center justify-center bg-slate-900/80 p-6 text-white backdrop-blur-xs">
+                <Upload className="mb-3 h-16 w-16 animate-bounce text-primary-400" />
+                <p className="text-base font-bold text-white">
+                  Rilascia qui qualsiasi modulo PDF
+                </p>
+                <p className="mt-1 max-w-sm text-center text-xs text-slate-300">
+                  Verranno rilevati tutti gli spazi, tutte le crocette [X], eventuali sezioni Garante e le righe firma
                 </p>
               </div>
-            )}
+            ) : null}
 
             {currentIframeSrc ? (
               <iframe
                 key={currentIframeSrc}
                 title="Anteprima PDF Compilatore"
                 src={currentIframeSrc}
-                className="h-[750px] w-full bg-white"
+                className="h-[780px] w-full bg-white"
               />
             ) : (
               <div
                 onClick={() => fileInputRef.current?.click()}
-                className="flex flex-col items-center justify-center p-8 text-center text-slate-400 cursor-pointer group"
+                className="group flex cursor-pointer flex-col items-center justify-center p-8 text-center text-slate-400"
               >
-                <div className="h-16 w-16 rounded-2xl bg-slate-800 flex items-center justify-center mb-4 group-hover:bg-slate-700 transition">
-                  <FileText className="h-8 w-8 text-slate-400 group-hover:text-primary-400 transition" />
+                <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-800 transition group-hover:bg-slate-700">
+                  <FileText className="h-8 w-8 text-slate-400 transition group-hover:text-primary-400" />
                 </div>
-                <p className="text-sm font-semibold text-slate-200">Trascina qui qualsiasi modulo PDF</p>
-                <p className="text-xs text-slate-400 max-w-sm mt-1.5 leading-relaxed">
-                  Trascina qualsiasi documento arbitrario in quest&apos;area (o clicca per sfogliare). Il motore estrarrà tutti i campi AcroForm o cartacei e li compilerà istantaneamente dal Dossier Master.
+                <p className="text-sm font-semibold text-slate-200">
+                  Trascina qui qualsiasi modulo PDF o sceglilo dalle cartelle della pratica
                 </p>
-                <div className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-[11px] font-medium text-slate-300 group-hover:border-slate-600 transition">
+                <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-slate-400">
+                  Legge tutte le cartelle della pratica e la Relazione Broker (sia su pratiche nuove che già esistenti), elenca tutti gli spazi e le crocette per farti scegliere cosa compilare, applica le foto firma scontornate e salva il PDF direttamente nella pratica.
+                </p>
+                <div className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-[11px] font-medium text-slate-300 transition group-hover:border-slate-600">
                   <Upload className="h-3.5 w-3.5 text-primary-400" />
                   Sfoglia PDF dal computer
                 </div>

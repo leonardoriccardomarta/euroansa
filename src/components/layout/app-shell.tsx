@@ -7,6 +7,7 @@ import {
   Building2,
   CalendarDays,
   CircleDollarSign,
+  FilePenLine,
   FolderKanban,
   HardDrive,
   Landmark,
@@ -80,6 +81,12 @@ export function AppShell({
       label: "File",
       icon: HardDrive,
       tourId: "nav-files",
+    },
+    {
+      href: "/dashboard/pdf-compiler",
+      label: "Compila PDF",
+      icon: FilePenLine,
+      tourId: "nav-pdf-compiler",
     },
     {
       href: "/dashboard/risorse",

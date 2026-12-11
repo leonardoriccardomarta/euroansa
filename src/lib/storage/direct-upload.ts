@@ -121,67 +121,69 @@ export async function uploadFilesDirectToR2(params: {
     };
   }
 
-  let res: Response;
-  try {
-    res = await fetch("/api/documents/process-uploads", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        applicationId: params.applicationId,
-        files: uploaded,
-        subfolder: params.subfolder,
-        skipAi: params.skipAi === true,
-      }),
-    });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    return {
-      count: 0,
-      errors: [
-        ...errors,
-        `File su R2 ma elaborazione fallita (${msg}). Ricarica o riprova.`,
-      ],
-    };
-  }
+  const PROCESS_BATCH_SIZE = 3;
+  let totalProcessed = 0;
 
-  let data: {
-    ok?: boolean;
-    count?: number;
-    errors?: string[];
-    error?: string;
-  };
-  try {
-    data = (await res.json()) as typeof data;
-  } catch {
-    return {
-      count: 0,
-      errors: [
-        ...errors,
+  for (let i = 0; i < uploaded.length; i += PROCESS_BATCH_SIZE) {
+    const batch = uploaded.slice(i, i + PROCESS_BATCH_SIZE);
+    let res: Response;
+    try {
+      res = await fetch("/api/documents/process-uploads", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          applicationId: params.applicationId,
+          files: batch,
+          subfolder: params.subfolder,
+          skipAi: params.skipAi === true,
+        }),
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      errors.push(
+        `File su R2 ma elaborazione lotto fallita (${msg}). Ricarica o riprova.`,
+      );
+      continue;
+    }
+
+    type ProcessUploadsResponse = {
+      ok?: boolean;
+      count?: number;
+      errors?: string[];
+      error?: string;
+    };
+    let data: ProcessUploadsResponse;
+    try {
+      data = (await res.json()) as ProcessUploadsResponse;
+    } catch {
+      errors.push(
         `Elaborazione risposta non valida (HTTP ${res.status}). Riprova.`,
-      ],
-    };
+      );
+      continue;
+    }
+
+    if (!res.ok) {
+      errors.push(data.error || `Elaborazione fallita (HTTP ${res.status})`);
+      continue;
+    }
+
+    totalProcessed += data.count ?? 0;
+    if (Array.isArray(data.errors) && data.errors.length > 0) {
+      errors.push(...data.errors);
+    }
   }
 
-  if (!res.ok) {
-    return {
-      count: 0,
-      errors: [...errors, data.error || `Elaborazione fallita (HTTP ${res.status})`],
-    };
-  }
-
-  const processed = data.count ?? 0;
-  if (processed === 0 && (data.errors?.length ?? 0) === 0) {
+  if (totalProcessed === 0 && errors.length === 0) {
     return {
       count: 0,
       errors: [
-        ...errors,
         "Upload ok ma nessun documento nuovo (nome file già presente in pratica? Rinomina e riprova).",
       ],
     };
   }
 
   return {
-    count: processed,
-    errors: [...errors, ...(data.errors ?? [])],
+    count: totalProcessed,
+    errors,
   };
 }

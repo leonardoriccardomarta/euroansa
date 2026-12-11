@@ -1,8 +1,10 @@
 import zlib from "zlib";
+import JSZip from "jszip";
 import { and, eq, sql } from "drizzle-orm";
-import { GoogleGenAI, Type } from "@google/genai";
+import { GoogleGenAI, Type, type Part } from "@google/genai";
 import { db } from "@/db";
 import { applications, documents, users, type PreScoringData } from "@/db/schema";
+import { splitCoupleNames } from "@/lib/config/documents";
 import { calculateDeterministicIncome, type PayslipItem } from "@/lib/financial-calculations";
 import { downloadBlob } from "@/lib/storage/blob";
 
@@ -74,6 +76,45 @@ export function toMasterDossier(p: PracticeMasterDossier): MasterDossier {
   };
 }
 
+export interface DossierPersonGuarantor {
+  firstName: string;
+  lastName: string;
+  fullName: string;
+  fiscalCode: string;
+  gender: "M" | "F";
+  birthDate: string;
+  birthPlace?: string;
+  citizenship?: string;
+  phone?: string;
+  email?: string;
+  relationship?: string;
+  profession?: string;
+  netMonthlyIncome?: number;
+  residence?: {
+    fullAddress: string;
+    street: string;
+    civicNumber: string;
+    city: string;
+    province: string;
+    cap: string;
+  };
+  identityDocument?: {
+    type: string;
+    number: string;
+    issuedBy: string;
+    issueDate: string;
+    expiryDate: string;
+  };
+}
+
+export interface DossierSourcesSummary {
+  hasRelazione: boolean;
+  relazioneFileName: string | null;
+  foldersRead: Array<{ folderName: string; fileCount: number }>;
+  totalDocumentsRead: number;
+  refreshedAt: string;
+}
+
 export interface PracticeMasterDossier {
   applicant: {
     firstName: string;
@@ -102,6 +143,9 @@ export interface PracticeMasterDossier {
       expiryDate: string;
     };
     maritalStatus: string;
+    maritalRegime?: string; // es. "Separazione dei beni" | "Comunione dei beni"
+    profession?: string;
+    iban?: string;
     employment: {
       employer: string;
       contractType: string;
@@ -118,6 +162,8 @@ export interface PracticeMasterDossier {
     citizenship?: string;
     phone?: string;
     email?: string;
+    profession?: string;
+    netMonthlyIncome?: number;
     residence?: {
       fullAddress: string;
       street: string;
@@ -126,13 +172,27 @@ export interface PracticeMasterDossier {
       province: string;
       cap: string;
     };
+    identityDocument?: {
+      type: string;
+      number: string;
+      issuedBy: string;
+      issueDate: string;
+      expiryDate: string;
+    };
+    employment?: {
+      employer: string;
+      contractType: string;
+    };
   };
+  /** Eventuale Garante / Fideiussore / Terzo datore rilevato nella Relazione o nelle cartelle */
+  guarantor?: DossierPersonGuarantor;
   property: {
     address: string;
     civicNumber: string;
     floor?: string;
     city: string;
     province: string;
+    cap?: string;
     cadastralData: {
       foglio?: string;
       particella?: string;
@@ -147,6 +207,7 @@ export interface PracticeMasterDossier {
     ltvPercentage: number;
     durationYears: number;
     targetBank: string;
+    rateType?: string;
     purpose: string;
     isUnder36: boolean;
     hasIseeUnder40k: boolean;
@@ -159,6 +220,10 @@ export interface PracticeMasterDossier {
     signDate: string; // DD/MM/YYYY
     brokerName: string;
   };
+  /** Note chiave estratte dalla Relazione Broker e dalle cartelle (utili per crocette, garanti, regime patrimoniale, polizze) */
+  extraNotesFromRelazione?: string;
+  /** Riepilogo cartelle e relazione effettivamente lette */
+  sourcesSummary?: DossierSourcesSummary;
 }
 
 /**
@@ -251,12 +316,16 @@ export function decodeFiscalCodeDetails(cf: string | null | undefined): {
 
   const currentFullYear = new Date().getFullYear();
   const currentCenturyLastTwo = currentFullYear % 100;
-  const fullYear = numYear <= currentCenturyLastTwo ? 2000 + numYear : 1900 + numYear;
+  const fullYear =
+    numYear <= currentCenturyLastTwo ? 2000 + numYear : 1900 + numYear;
 
   const birthDateStr = `${dayStr}/${monthStr}/${fullYear}`;
 
-  // Calcolo età e under 36
-  const birthDateObj = new Date(fullYear, parseInt(monthStr, 10) - 1, actualDay);
+  const birthDateObj = new Date(
+    fullYear,
+    parseInt(monthStr, 10) - 1,
+    actualDay,
+  );
   const today = new Date();
   let age = today.getFullYear() - birthDateObj.getFullYear();
   const mDiff = today.getMonth() - birthDateObj.getMonth();
@@ -265,7 +334,6 @@ export function decodeFiscalCodeDetails(cf: string | null | undefined): {
   }
   const isUnder36 = age < 36;
 
-  // Luogo di nascita dal Belfiore
   let birthPlace: string | undefined;
   let birthProvince: string | undefined;
   if (belfioreCode.startsWith("Z")) {
@@ -290,9 +358,9 @@ export function decodeFiscalCodeDetails(cf: string | null | undefined): {
 }
 
 /**
- * Estrazione testo grezzo ultrarapida da buffer PDF in memoria (zero LLM token, 10ms)
+ * Estrazione testo grezzo ultrarapida da buffer PDF in memoria (fallback locale)
  */
-function extractRawTextFromPdfBuffer(buffer: Buffer, maxChars = 3500): string {
+function extractRawTextFromPdfBuffer(buffer: Buffer, maxChars = 4000): string {
   try {
     const content = buffer.toString("binary");
     const extractedPieces: string[] = [];
@@ -300,7 +368,7 @@ function extractRawTextFromPdfBuffer(buffer: Buffer, maxChars = 3500): string {
     let match: RegExpExecArray | null;
 
     while ((match = streamRegex.exec(content)) !== null) {
-      const rawData = match[1];
+      const rawData = match[1] ?? "";
       let textToScan = "";
 
       try {
@@ -310,11 +378,13 @@ function extractRawTextFromPdfBuffer(buffer: Buffer, maxChars = 3500): string {
         textToScan = rawData;
       }
 
-      // Estrai testi Tj / TJ
       const tjMatches = textToScan.match(/\(([^()]{1,200})\)\s*T[jd]/g);
       if (tjMatches) {
         for (const m of tjMatches) {
-          const clean = m.replace(/^\(/, "").replace(/\)\s*T[jd]$/, "").trim();
+          const clean = m
+            .replace(/^\(/, "")
+            .replace(/\)\s*T[jd]$/, "")
+            .trim();
           if (clean.length > 1 && !clean.startsWith("%%")) {
             extractedPieces.push(clean);
           }
@@ -334,8 +404,9 @@ function extractRawTextFromPdfBuffer(buffer: Buffer, maxChars = 3500): string {
         }
       }
 
-      // Regex veloci per contatti
-      const emails = textToScan.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g);
+      const emails = textToScan.match(
+        /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g,
+      );
       if (emails) extractedPieces.push(...emails);
 
       const phones = textToScan.match(/(?:\+39\s*)?(?:3\d{2}[-\s]?\d{6,7})/g);
@@ -351,33 +422,166 @@ function extractRawTextFromPdfBuffer(buffer: Buffer, maxChars = 3500): string {
 }
 
 /**
- * Schema JSON rigoroso per l'estrazione compatta dei fatti della pratica
+ * Estrae il testo da un file Word .docx (ZIP con word/document.xml) se la Relazione o un allegato è in formato Word
  */
+async function extractTextFromDocxBuffer(
+  buffer: Buffer,
+  maxChars = 8000,
+): Promise<string> {
+  try {
+    const zip = await JSZip.loadAsync(buffer);
+    const docXml = zip.file("word/document.xml");
+    if (!docXml) return "";
+    const xml = await docXml.async("string");
+    return xml
+      .replace(/<\/w:p>/g, "\n")
+      .replace(/<w:tab\/>/g, " ")
+      .replace(/<[^>]+>/g, "")
+      .replace(/&amp;/g, "&")
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'")
+      .replace(/[ \t]+/g, " ")
+      .replace(/\n{3,}/g, "\n\n")
+      .trim()
+      .slice(0, maxChars);
+  } catch {
+    return "";
+  }
+}
+
+function detectBlobMime(
+  buffer: Buffer,
+  fileNameOrKey: string,
+): "application/pdf" | "docx" | "image/jpeg" | "image/png" | "image/webp" | null {
+  if (buffer.length >= 4 && buffer.subarray(0, 4).toString("ascii") === "%PDF") {
+    return "application/pdf";
+  }
+  if (
+    buffer.length >= 4 &&
+    buffer[0] === 0x50 &&
+    buffer[1] === 0x4b &&
+    buffer[2] === 0x03 &&
+    buffer[3] === 0x04
+  ) {
+    return "docx";
+  }
+  if (
+    buffer.length >= 3 &&
+    buffer[0] === 0xff &&
+    buffer[1] === 0xd8 &&
+    buffer[2] === 0xff
+  ) {
+    return "image/jpeg";
+  }
+  if (
+    buffer.length >= 8 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47
+  ) {
+    return "image/png";
+  }
+  const lower = fileNameOrKey.toLowerCase();
+  if (lower.endsWith(".pdf")) return "application/pdf";
+  if (lower.endsWith(".docx")) return "docx";
+  if (lower.endsWith(".jpg") || lower.endsWith(".jpeg")) return "image/jpeg";
+  if (lower.endsWith(".png")) return "image/png";
+  if (lower.endsWith(".webp")) return "image/webp";
+  return null;
+}
+
+function resolveDossierModels(): string[] {
+  const preferred = process.env.GEMINI_MODEL?.trim();
+  const fallbacks = [
+    "gemini-3.8-flash",
+    "gemini-3.7-flash",
+    "gemini-3.5-flash",
+    "gemini-3.5-flash-lite",
+  ];
+  const list = preferred ? [preferred, ...fallbacks] : fallbacks;
+  return [...new Set(list)];
+}
+
+async function generateDossierWithFallback(
+  ai: GoogleGenAI,
+  buildReq: (
+    model: string,
+  ) => Parameters<GoogleGenAI["models"]["generateContent"]>[0],
+) {
+  const models = resolveDossierModels();
+  let lastErr: unknown;
+  for (const model of models) {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        return await ai.models.generateContent(buildReq(model));
+      } catch (err) {
+        lastErr = err;
+        const msg = err instanceof Error ? err.message : String(err);
+        if (
+          msg.includes("PerDay") ||
+          msg.includes("no longer available") ||
+          msg.includes("404") ||
+          msg.includes("NOT_FOUND")
+        ) {
+          break;
+        }
+        const transient =
+          msg.includes("503") ||
+          msg.includes("429") ||
+          msg.includes("UNAVAILABLE") ||
+          msg.includes("RESOURCE_EXHAUSTED");
+        if (!transient || attempt === 1) break;
+        await new Promise((r) => setTimeout(r, 1200));
+      }
+    }
+  }
+  throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
+}
+
+interface GeminiPersonExtract {
+  present?: boolean;
+  firstName: string;
+  lastName: string;
+  fiscalCode: string;
+  birthDate: string;
+  birthPlace: string;
+  gender: "M" | "F";
+  citizenship?: string;
+  email: string;
+  phone: string;
+  profession?: string;
+  employer?: string;
+  contractType?: string;
+  netMonthlyIncome?: number;
+  maritalStatus?: string;
+  maritalRegime?: string;
+  iban?: string;
+  relationship?: string;
+  residenceAddress: string;
+  residenceCivic?: string;
+  residenceCity: string;
+  residenceProvince: string;
+  residenceCap: string;
+  documentType: string;
+  documentNumber: string;
+  documentIssuedBy: string;
+  documentIssueDate: string;
+  documentExpiryDate: string;
+}
+
 interface GeminiExtractedFacts {
-  applicant: {
-    firstName: string;
-    lastName: string;
-    fiscalCode: string;
-    birthDate: string;
-    birthPlace: string;
-    gender: "M" | "F";
-    email: string;
-    phone: string;
-    residenceAddress: string;
-    residenceCity: string;
-    residenceProvince: string;
-    residenceCap: string;
-    documentType: string;
-    documentNumber: string;
-    documentIssuedBy: string;
-    documentIssueDate: string;
-    documentExpiryDate: string;
-  };
+  applicant: GeminiPersonExtract;
+  coApplicant: GeminiPersonExtract;
+  guarantor: GeminiPersonExtract;
   property: {
     address: string;
     civicNumber: string;
     city: string;
     province: string;
+    cap: string;
     foglio: string;
     particella: string;
     subalterno: string;
@@ -394,17 +598,92 @@ interface GeminiExtractedFacts {
     purpose: string;
     isUnder36: boolean;
   };
+  extraNotesFromRelazione: string;
+}
+
+const PERSON_SCHEMA_PROPERTIES = {
+  present: { type: Type.BOOLEAN },
+  firstName: { type: Type.STRING },
+  lastName: { type: Type.STRING },
+  fiscalCode: { type: Type.STRING },
+  birthDate: { type: Type.STRING },
+  birthPlace: { type: Type.STRING },
+  gender: { type: Type.STRING, enum: ["M", "F"] },
+  citizenship: { type: Type.STRING },
+  email: { type: Type.STRING },
+  phone: { type: Type.STRING },
+  profession: { type: Type.STRING },
+  employer: { type: Type.STRING },
+  contractType: { type: Type.STRING },
+  netMonthlyIncome: { type: Type.NUMBER },
+  maritalStatus: { type: Type.STRING },
+  maritalRegime: { type: Type.STRING },
+  iban: { type: Type.STRING },
+  relationship: { type: Type.STRING },
+  residenceAddress: { type: Type.STRING },
+  residenceCivic: { type: Type.STRING },
+  residenceCity: { type: Type.STRING },
+  residenceProvince: { type: Type.STRING },
+  residenceCap: { type: Type.STRING },
+  documentType: { type: Type.STRING },
+  documentNumber: { type: Type.STRING },
+  documentIssuedBy: { type: Type.STRING },
+  documentIssueDate: { type: Type.STRING },
+  documentExpiryDate: { type: Type.STRING },
+} as const;
+
+const PERSON_SCHEMA_REQUIRED = [
+  "present",
+  "firstName",
+  "lastName",
+  "fiscalCode",
+  "birthDate",
+  "birthPlace",
+  "gender",
+  "email",
+  "phone",
+  "residenceAddress",
+  "residenceCity",
+  "residenceProvince",
+  "residenceCap",
+  "documentType",
+  "documentNumber",
+  "documentIssuedBy",
+  "documentIssueDate",
+  "documentExpiryDate",
+];
+
+function buildFullAddress(
+  street?: string,
+  civic?: string,
+  cap?: string,
+  city?: string,
+  prov?: string,
+): string {
+  const s = (street ?? "").trim();
+  const cv = (civic ?? "").trim();
+  const cp = (cap ?? "").trim();
+  const ct = (city ?? "").trim();
+  const pv = (prov ?? "").trim();
+  const streetPart = s ? `${s}${cv && !s.endsWith(cv) ? ` ${cv}` : ""}` : "";
+  const cityPart = [cp, ct, pv ? `(${pv})` : ""].filter(Boolean).join(" ");
+  return [streetPart, cityPart].filter(Boolean).join(", ");
 }
 
 /**
- * Step 1: Master Dossier Aggregator
- * Costruisce l'oggetto PracticeMasterDossier interrogando PostgreSQL e usando gemini-3.8-flash su testo compatto (< 3k token).
- * Salva il risultato in cache Postgres su applications.preScoringData.master_dossier.
+ * Step 1: Master Dossier Aggregator Multi-Cartella + Sezione Relazione
+ * Funziona sia sulle pratiche NUOVE sia sulle pratiche GIÀ ESISTENTI / STORICHE:
+ * - Legge TUTTE le cartelle della pratica (es. ROSSI DOC, BIANCHI DOC, IMMOBILE, BANCA, EUROANSA, GARANTE...)
+ * - Legge direttamente il file della Relazione Broker caricato nella sezione dedicata (`relazioneStorageKey`, sia PDF nativo/scansione via Gemini Vision sia Word .docx)
+ * - Se su una pratica storica alcuni PDF chiave (Carta d'identità, Preliminare, Visura) non avevano dettagli completi in DB, li legge al volo da Cloudflare R2
+ * - Salva il risultato aggiornato in cache Postgres (`applications.preScoringData.master_dossier`).
  */
 export async function buildPracticeMasterDossier(
   applicationId: string,
-): Promise<{ ok: true; dossier: PracticeMasterDossier } | { ok: false; error: string }> {
-  // 1. Recupera la riga principale della pratica
+  options?: { forceRefresh?: boolean },
+): Promise<
+  { ok: true; dossier: PracticeMasterDossier } | { ok: false; error: string }
+> {
   const [app] = await db
     .select()
     .from(applications)
@@ -415,44 +694,110 @@ export async function buildPracticeMasterDossier(
     return { ok: false, error: "Pratica non trovata in archivio" };
   }
 
-  // 2. CHECK CACHE: Se il master_dossier è già salvato nel DB, arricchiscilo con i dati live di PostgreSQL
-  let cachedDossier = (app.preScoringData as any)?.master_dossier as PracticeMasterDossier | undefined;
-  if (cachedDossier && cachedDossier.applicant && cachedDossier.applicant.fiscalCode) {
-    // Sincronizza SEMPRE con i dati live aggiornati della tabella applications
-    if (!cachedDossier.applicant.phone && app.phone) {
-      cachedDossier.applicant.phone = app.phone.trim();
-    }
-    if (
-      (!cachedDossier.applicant.email || cachedDossier.applicant.email.includes("prontopratica.local")) &&
-      app.clientEmail &&
-      !app.clientEmail.toLowerCase().includes("prontopratica.local")
-    ) {
-      cachedDossier.applicant.email = app.clientEmail.trim();
-    }
-    if ((!cachedDossier.loan.requestedAmount || cachedDossier.loan.requestedAmount === 0) && app.loanAmount) {
-      cachedDossier.loan.requestedAmount = app.loanAmount;
-    }
-    if ((!cachedDossier.property.purchasePrice || cachedDossier.property.purchasePrice === 0) && app.propertyAmount) {
-      cachedDossier.property.purchasePrice = app.propertyAmount;
-    }
-    if (cachedDossier.loan.requestedAmount && cachedDossier.property.purchasePrice > 0) {
-      cachedDossier.loan.propertyValue = cachedDossier.property.purchasePrice;
-      cachedDossier.loan.ltvPercentage = Math.round((cachedDossier.loan.requestedAmount / cachedDossier.property.purchasePrice) * 100);
-    }
-    if ((!cachedDossier.loan.targetBank || cachedDossier.loan.targetBank === "Euroansa Partner") && app.bankName) {
-      cachedDossier.loan.targetBank = app.bankName;
-    }
+  // Documenti della pratica attraverso TUTTE le sottocartelle
+  const docs = await db
+    .select({
+      id: documents.id,
+      documentType: documents.documentType,
+      rawFileName: documents.rawFileName,
+      renamedFileName: documents.renamedFileName,
+      storageSubfolder: documents.storageSubfolder,
+      extractedData: documents.extractedData,
+      customLabel: documents.customLabel,
+      validationIssues: documents.validationIssues,
+      driveFileId: documents.driveFileId,
+      fileSize: documents.fileSize,
+    })
+    .from(documents)
+    .where(
+      and(
+        eq(documents.applicationId, applicationId),
+        eq(documents.filePurged, false),
+      ),
+    );
 
-    // Se ha contatti verificati e importi validi (> 0), possiamo restituirlo subito
-    const hasValidContacts = !!cachedDossier.applicant.phone && !!cachedDossier.applicant.email;
-    const hasValidAmounts = (cachedDossier.loan.requestedAmount > 0) && (cachedDossier.property.purchasePrice > 0);
-    if (hasValidContacts && hasValidAmounts) {
+  // Calcola il riepilogo live delle cartelle presenti
+  const folderCounts = new Map<string, number>();
+  for (const folder of app.storageFolders ?? []) {
+    if (folder.trim()) folderCounts.set(folder.trim(), 0);
+  }
+  for (const d of docs) {
+    const fName = (d.storageSubfolder || "Principale").trim();
+    folderCounts.set(fName, (folderCounts.get(fName) ?? 0) + 1);
+  }
+  const foldersRead = Array.from(folderCounts.entries())
+    .filter(([, count]) => count > 0)
+    .map(([folderName, fileCount]) => ({ folderName, fileCount }));
+
+  // Check cache intelligente: usa la cache SOLO se non è richiesto forceRefresh,
+  // se era già stata generata con il lettore multi-cartella (sourcesSummary presente),
+  // e se non sono stati caricati nuovi documenti o una nuova Relazione dopo l'ultimo refresh.
+  const cachedDossier = (
+    app.preScoringData as PreScoringData | null | undefined
+  )?.master_dossier as PracticeMasterDossier | undefined;
+
+  if (
+    !options?.forceRefresh &&
+    cachedDossier &&
+    cachedDossier.applicant?.fiscalCode &&
+    cachedDossier.sourcesSummary
+  ) {
+    const cachedRefreshedMs = Date.parse(
+      cachedDossier.sourcesSummary.refreshedAt || "",
+    );
+    const relazioneUpdatedMs = app.relazioneUploadedAt
+      ? app.relazioneUploadedAt.getTime()
+      : 0;
+    const sameDocCount =
+      cachedDossier.sourcesSummary.totalDocumentsRead === docs.length;
+    const sameRelazioneState =
+      cachedDossier.sourcesSummary.hasRelazione ===
+        Boolean(app.relazioneStorageKey) &&
+      (!relazioneUpdatedMs ||
+        (Number.isFinite(cachedRefreshedMs) &&
+          cachedRefreshedMs >= relazioneUpdatedMs));
+
+    if (sameDocCount && sameRelazioneState) {
+      // Allinea eventuali campi rapidi modificati sulla scheda pratica
+      if (!cachedDossier.applicant.phone && app.phone) {
+        cachedDossier.applicant.phone = app.phone.trim();
+      }
+      if (
+        (!cachedDossier.applicant.email ||
+          cachedDossier.applicant.email.includes("prontopratica.local")) &&
+        app.clientEmail &&
+        !app.clientEmail.toLowerCase().includes("prontopratica.local")
+      ) {
+        cachedDossier.applicant.email = app.clientEmail.trim();
+      }
+      if (app.loanAmount && app.loanAmount > 0) {
+        cachedDossier.loan.requestedAmount =
+          cachedDossier.loan.requestedAmount || app.loanAmount;
+      }
+      if (app.propertyAmount && app.propertyAmount > 0) {
+        cachedDossier.property.purchasePrice =
+          cachedDossier.property.purchasePrice || app.propertyAmount;
+      }
+      if (app.bankName && app.bankName.trim()) {
+        if (
+          !cachedDossier.loan.targetBank ||
+          cachedDossier.loan.targetBank === "Euroansa Partner"
+        ) {
+          cachedDossier.loan.targetBank = app.bankName.trim();
+        }
+      }
+      cachedDossier.sourcesSummary = {
+        ...cachedDossier.sourcesSummary,
+        hasRelazione: Boolean(app.relazioneStorageKey),
+        relazioneFileName: app.relazioneFileName ?? null,
+        foldersRead,
+        totalDocumentsRead: docs.length,
+      };
       return { ok: true, dossier: cachedDossier };
     }
-    // Altrimenti procedi con l'aggregazione a contesto pieno (Full Context) di tutti i documenti
   }
 
-  // 3. Broker assegnato
+  // Broker assegnato
   let brokerName = "Euroansa Inzago";
   if (app.brokerId) {
     const [brokerUser] = await db
@@ -465,78 +810,142 @@ export async function buildPracticeMasterDossier(
     }
   }
 
-  // 4. Documenti della pratica con metadati estratti
-  const docs = await db
-    .select({
-      id: documents.id,
-      documentType: documents.documentType,
-      rawFileName: documents.rawFileName,
-      renamedFileName: documents.renamedFileName,
-      storageSubfolder: documents.storageSubfolder,
-      extractedData: documents.extractedData,
-      customLabel: documents.customLabel,
-      validationIssues: documents.validationIssues,
-      driveFileId: documents.driveFileId,
-    })
-    .from(documents)
-    .where(
-      and(
-        eq(documents.applicationId, applicationId),
-        eq(documents.filePurged, false),
-      ),
-    );
-
-  // 5. Raccolta estratti di testo rilevanti (Zero-Token Local DB Retrieval)
   const payslipsForCalc: PayslipItem[] = [];
   let cudGross = 0;
   let hasIseeUnder40k = false;
   let employerFromDocs = "";
 
   const textSnippets: string[] = [];
+  const multimodalParts: Part[] = [];
+  let totalMultimodalBytes = 0;
+  const MAX_MULTIMODAL_BYTES = 14 * 1024 * 1024; // 14 MB sicuri per singola chiamata Gemini
 
-  // Metadati anagrafici base dal DB
-  textSnippets.push(`=== DATI PRATICA (POSTGRESQL) ===`);
-  textSnippets.push(`Nominativo cliente: ${app.clientName}`);
-  if (app.clientFiscalCode) textSnippets.push(`Codice Fiscale: ${app.clientFiscalCode}`);
-  if (app.clientEmail && !app.clientEmail.toLowerCase().includes("prontopratica.local")) {
-    textSnippets.push(`Email pratica: ${app.clientEmail.trim()}`);
+  const coupleSplit = app.isCouple
+    ? splitCoupleNames(app.clientName, app.coApplicantName)
+    : null;
+
+  textSnippets.push(`=== DATI SCHEDA PRATICA (DATABASE) ===`);
+  textSnippets.push(`Nominativo pratica: ${app.clientName}`);
+  if (app.isCouple) {
+    textSnippets.push(
+      `Pratica COPPIA / COINTESTATA: Richiedente 1 = ${coupleSplit?.applicant1 || app.clientName} (CF: ${app.clientFiscalCode || "da documenti"}), Richiedente 2 / Cointestatario = ${app.coApplicantName || coupleSplit?.applicant2 || "da documenti"} (CF: ${app.coApplicantFiscalCode || app.applicantFiscalCodes?.[1] || "da documenti"})`,
+    );
+  } else if (app.clientFiscalCode) {
+    textSnippets.push(`Codice Fiscale Richiedente: ${app.clientFiscalCode}`);
   }
-  if (app.phone) textSnippets.push(`Cellulare pratica: ${app.phone.trim()}`);
-  if (app.loanAmount) textSnippets.push(`Importo mutuo richiesto: € ${app.loanAmount}`);
-  if (app.propertyAmount) textSnippets.push(`Prezzo/Valore immobile: € ${app.propertyAmount}`);
-  if (app.bankName) textSnippets.push(`Banca deliberante: ${app.bankName}`);
-  if (app.operationType) textSnippets.push(`Finalità: ${app.operationType}`);
-  if (app.employmentType) textSnippets.push(`Inquadramento: ${app.employmentType}`);
-  if (app.relazioneDraftText) textSnippets.push(`Testo Relazione Broker (Bozza):\n${app.relazioneDraftText}`);
-  if (app.economicNotes) textSnippets.push(`Note Economiche/Broker: ${app.economicNotes}`);
+  if (app.applicantFiscalCodes && app.applicantFiscalCodes.length > 0) {
+    textSnippets.push(
+      `Codici Fiscali registrati nella pratica: ${app.applicantFiscalCodes.join(", ")}`,
+    );
+  }
+  if (
+    app.clientEmail &&
+    !app.clientEmail.toLowerCase().includes("prontopratica.local")
+  ) {
+    textSnippets.push(`Email cliente: ${app.clientEmail.trim()}`);
+  }
+  if (app.phone) textSnippets.push(`Cellulare cliente: ${app.phone.trim()}`);
+  if (app.loanAmount)
+    textSnippets.push(`Importo mutuo richiesto: € ${app.loanAmount}`);
+  if (app.propertyAmount)
+    textSnippets.push(`Prezzo/Valore immobile: € ${app.propertyAmount}`);
+  if (app.ltvPercent) textSnippets.push(`LTV registrato: ${app.ltvPercent}%`);
+  if (app.bankName) textSnippets.push(`Banca istituto: ${app.bankName}`);
+  if (app.operationType)
+    textSnippets.push(`Tipo operazione: ${app.operationType}`);
+  if (app.employmentType)
+    textSnippets.push(`Inquadramento lavorativo: ${app.employmentType}`);
+  if (app.notaryName)
+    textSnippets.push(`Notaio indicato: ${app.notaryName}`);
+  if (app.relazioneDraftText) {
+    textSnippets.push(
+      `Testo Relazione Broker (campo testo):\n${app.relazioneDraftText}`,
+    );
+  }
+  if (app.economicNotes) {
+    textSnippets.push(`Note Economiche / Broker:\n${app.economicNotes}`);
+  }
   if (app.preventivoData) {
-    textSnippets.push(`Dati Preventivo: ${JSON.stringify(app.preventivoData)}`);
+    textSnippets.push(
+      `Dati Preventivo salvato: ${JSON.stringify(app.preventivoData)}`,
+    );
   }
 
-  // Se è presente il file caricato della relazione broker in R2, scarica ed estrai il testo grezzo
+  // 1. LETTURA APPROFONDITA DELLA SEZIONE SEPARATA "RELAZIONE BROKER" (`app.relazioneStorageKey`)
   if (app.relazioneStorageKey) {
     try {
       const { buffer: relBuf } = await downloadBlob(app.relazioneStorageKey);
-      const relPdfText = extractRawTextFromPdfBuffer(relBuf, 4000);
-      if (relPdfText) {
-        textSnippets.push(`Testo Integrale Relazione Broker (PDF):\n${relPdfText}`);
+      const relMime = detectBlobMime(
+        relBuf,
+        app.relazioneFileName || app.relazioneStorageKey,
+      );
+
+      if (relMime === "docx") {
+        const docxText = await extractTextFromDocxBuffer(relBuf, 9000);
+        if (docxText) {
+          textSnippets.push(
+            `\n=== SEZIONE RELAZIONE BROKER (${app.relazioneFileName || "Relazione.docx"}) ===\n${docxText}`,
+          );
+        }
+      } else if (relMime === "application/pdf") {
+        const rawRelText = extractRawTextFromPdfBuffer(relBuf, 5000);
+        if (rawRelText) {
+          textSnippets.push(
+            `\n=== ESTRATTO TESTO RELAZIONE BROKER (${app.relazioneFileName || "Relazione.pdf"}) ===\n${rawRelText}`,
+          );
+        }
+        // Allega SEMPRE il PDF della Relazione come documento multimodale a Gemini (se <= 10 MB)
+        // così legge perfettamente anche PDF esportati da Word/Mac, tabelle e scansioni!
+        if (relBuf.length <= 10 * 1024 * 1024) {
+          multimodalParts.push({
+            text: `DOCUMENTO ALLEGATO 1 — RELAZIONE BROKER UFFICIALE (${app.relazioneFileName || "Relazione.pdf"}): leggi con massima priorità contatti reali, residenze, datore lavoro, redditi, cointestatario, eventuali GARANTI, immobile, banca, tasso, durata e note particolari.`,
+          });
+          multimodalParts.push({
+            inlineData: {
+              mimeType: "application/pdf",
+              data: relBuf.toString("base64"),
+            },
+          });
+          totalMultimodalBytes += relBuf.length;
+        }
+      } else if (
+        relMime === "image/jpeg" ||
+        relMime === "image/png" ||
+        relMime === "image/webp"
+      ) {
+        if (relBuf.length <= 8 * 1024 * 1024) {
+          multimodalParts.push({
+            text: `IMMAGINE RELAZIONE BROKER (${app.relazioneFileName || "Relazione"}):`,
+          });
+          multimodalParts.push({
+            inlineData: {
+              mimeType: relMime,
+              data: relBuf.toString("base64"),
+            },
+          });
+          totalMultimodalBytes += relBuf.length;
+        }
       }
     } catch (e) {
       console.warn("Could not download relazioneStorageKey:", e);
     }
   }
 
-  // Analisi documenti categorizzati
-  textSnippets.push(`\n=== DOCUMENTI ALLEGATI ALLA PRATICA ===`);
+  // 2. LETTURA DI TUTTE LE CARTELLE DELLA PRATICA (inclusi cointestatari, immobile, redditi, banca, euroansa, garanti)
+  textSnippets.push(
+    `\n=== DOCUMENTI PRESENTI NELLE CARTELLE DELLA PRATICA (${docs.length} file in ${foldersRead.length} cartelle) ===`,
+  );
+
+  // Candidati su pratiche storiche privi di testo dettagliato in DB che vale la pena passare a Gemini Vision
+  const fallbackBlobCandidates: typeof docs = [];
 
   for (const d of docs) {
     const ext = d.extractedData;
     const type = d.documentType;
-    const subfolder = (d.storageSubfolder || "").toUpperCase();
+    const subfolder = (d.storageSubfolder || "Principale").trim();
     const label = d.customLabel || "";
     const name = d.renamedFileName || d.rawFileName;
 
-    // Raccogli redditi per il motore finanziario deterministico
     if (ext) {
       if (type.startsWith("BUSTA_PAGA") || type === "CEDOLINO_PENSIONE") {
         if (typeof ext.netSalary === "number") {
@@ -550,155 +959,190 @@ export async function buildPracticeMasterDossier(
       }
 
       if (
-        (type === "MODELLO_CUD" || type === "CUD_730" || type === "MODELLO_730") &&
+        (type === "MODELLO_CUD" ||
+          type === "CUD_730" ||
+          type === "MODELLO_730") &&
         typeof ext.grossIncomeAnnual === "number"
       ) {
         cudGross = Math.max(cudGross, ext.grossIncomeAnnual);
       }
 
-      if (type === "ISEE" && typeof ext.grossIncomeAnnual === "number" && ext.grossIncomeAnnual <= 40000) {
+      if (
+        type === "ISEE" &&
+        typeof ext.grossIncomeAnnual === "number" &&
+        ext.grossIncomeAnnual <= 40000
+      ) {
         hasIseeUnder40k = true;
       }
     }
 
-    // Seleziona documenti chiave: RELAZIONE, CARTA_IDENTITA, STATO_FAMIGLIA, IMMOBILE, REDDITO
-    const isKeyCategory =
+    // Includiamo i metadati di TUTTI i documenti di TUTTE le cartelle (così l'AI vede ogni cartella del cliente!)
+    const parts: string[] = [];
+    parts.push(
+      `[Cartella: "${subfolder}"] [Tipo: ${type}${label ? ` / ${label}` : ""}] File: "${name}"`,
+    );
+    if (ext) {
+      if (ext.firstName || ext.lastName) {
+        parts.push(
+          `Intestatario doc: ${[ext.lastName, ext.firstName].filter(Boolean).join(" ")}`,
+        );
+      }
+      if (ext.fiscalCode) parts.push(`CF: ${ext.fiscalCode}`);
+      if (ext.expiryDate) parts.push(`Scadenza: ${ext.expiryDate}`);
+      if (ext.referenceMonth) parts.push(`Mese rif: ${ext.referenceMonth}`);
+      if (typeof ext.netSalary === "number")
+        parts.push(`Netto mensile: €${ext.netSalary}`);
+      if (typeof ext.loanDeductions === "number" && ext.loanDeductions > 0)
+        parts.push(`Trattenute: €${ext.loanDeductions}`);
+      if (typeof ext.grossIncomeAnnual === "number")
+        parts.push(`Reddito annuo/ISEE: €${ext.grossIncomeAnnual}`);
+      if (ext.bankName) parts.push(`Ente/Datore/Banca: ${ext.bankName}`);
+      if (ext.euroansaDocType)
+        parts.push(`Modulo Euroansa: ${ext.euroansaDocType}`);
+      if (ext.bancaDocType) parts.push(`Modulo Banca: ${ext.bancaDocType}`);
+      if (ext.propertyDetail)
+        parts.push(`Dettagli estratti: ${ext.propertyDetail}`);
+    }
+    if (d.validationIssues && d.validationIssues.length > 0) {
+      parts.push(`Note: ${d.validationIssues.join("; ")}`);
+    }
+    textSnippets.push(parts.join(" · "));
+
+    // Se su pratiche vecchie un documento chiave (Identità, Residenza/Stato famiglia, Preliminare/Atto/Catasto, Relazione in cartella)
+    // non aveva `propertyDetail` salvato in DB, lo mettiamo in coda per lettura diretta da R2!
+    const isHighValueForDeepRead =
       type === "CARTA_IDENTITA" ||
       type === "PASSAPORTO" ||
-      type === "PERMESSO_SOGGIORNO" ||
-      type === "TESSERA_SANITARIA" ||
-      type === "STATO_FAMIGLIA" ||
       type === "CERTIFICATO_RESIDENZA" ||
-      type === "CERTIFICATO_STATO_LIBERO" ||
-      type === "SCHEDE_CATASTALI" ||
+      type === "STATO_FAMIGLIA" ||
+      type === "ATTO_MATRIMONIO" ||
       type === "PRELIMINARE_COMPRAVENDITA" ||
+      type === "SCHEDE_CATASTALI" ||
       type === "ATTO_IMMOBILE" ||
-      subfolder === "IMMOBILE" ||
       label.toUpperCase().includes("RELAZIONE") ||
       name.toLowerCase().includes("relazione") ||
-      name.toLowerCase().includes("carta") ||
-      name.toLowerCase().includes("visura") ||
-      name.toLowerCase().includes("proposta") ||
-      name.toLowerCase().includes("identit");
+      subfolder.toUpperCase().includes("GARANT");
 
-    if (isKeyCategory) {
-      const parts: string[] = [];
-      parts.push(`[Doc: ${type}] (File: ${name}, Cartella: ${subfolder || "Principale"})`);
-      if (ext) {
-        if (ext.firstName) parts.push(`Nome: ${ext.firstName}`);
-        if (ext.lastName) parts.push(`Cognome: ${ext.lastName}`);
-        if (ext.fiscalCode) parts.push(`CF: ${ext.fiscalCode}`);
-        if (ext.expiryDate) parts.push(`Scadenza documento: ${ext.expiryDate}`);
-        if (ext.bankName) parts.push(`Ente rilascio/Banca/Datore: ${ext.bankName}`);
-        if (ext.propertyDetail) parts.push(`Dettagli/Testo estratto: ${ext.propertyDetail}`);
-      }
-      if (d.validationIssues && d.validationIssues.length > 0) {
-        parts.push(`Note OCR: ${d.validationIssues.join("; ")}`);
-      }
-
-      // Se il documento è una relazione o documento d'identità in R2 e non ha dettagli, proviamo un'estrazione testo locale rapida
-      if (
-        d.driveFileId &&
-        (!ext?.propertyDetail || ext.propertyDetail.length < 20) &&
-        (label.toUpperCase().includes("RELAZIONE") || name.toLowerCase().includes("relazione") || type === "CARTA_IDENTITA")
-      ) {
-        try {
-          const { buffer } = await downloadBlob(d.driveFileId);
-          const rawPdfText = extractRawTextFromPdfBuffer(buffer, 1500);
-          if (rawPdfText) {
-            parts.push(`Testo grezzo PDF: ${rawPdfText}`);
-          }
-        } catch {
-          // Ignora se R2 non è raggiungibile o il file non è presente
-        }
-      }
-
-      textSnippets.push(parts.join(" · "));
+    if (
+      d.driveFileId &&
+      isHighValueForDeepRead &&
+      (!ext?.propertyDetail || ext.propertyDetail.trim().length < 25)
+    ) {
+      fallbackBlobCandidates.push(d);
     }
   }
 
-  const compactContext = textSnippets.join("\n").slice(0, 12000); // Circa 2.500 token max
+  // Scarica fino a 4 documenti chiave privi di dettaglio (utile soprattutto sulle pratiche storiche già caricate!)
+  let attachedExtraBlobs = 0;
+  for (const cand of fallbackBlobCandidates) {
+    if (attachedExtraBlobs >= 4) break;
+    if (totalMultimodalBytes >= MAX_MULTIMODAL_BYTES) break;
+    if (cand.fileSize && cand.fileSize > 4.5 * 1024 * 1024) continue;
+    if (!cand.driveFileId) continue;
 
-  // Decodifica anagrafica di base dal CF
+    try {
+      const { buffer } = await downloadBlob(cand.driveFileId);
+      const mime = detectBlobMime(
+        buffer,
+        cand.renamedFileName || cand.rawFileName,
+      );
+      if (mime === "docx") {
+        const docxTxt = await extractTextFromDocxBuffer(buffer, 4000);
+        if (docxTxt) {
+          textSnippets.push(
+            `Testo estratto da "${cand.renamedFileName || cand.rawFileName}" (Cartella ${cand.storageSubfolder || "Principale"}):\n${docxTxt}`,
+          );
+        }
+        attachedExtraBlobs += 1;
+      } else if (
+        (mime === "application/pdf" ||
+          mime === "image/jpeg" ||
+          mime === "image/png" ||
+          mime === "image/webp") &&
+        buffer.length <= 4.5 * 1024 * 1024 &&
+        totalMultimodalBytes + buffer.length <= MAX_MULTIMODAL_BYTES
+      ) {
+        multimodalParts.push({
+          text: `DOCUMENTO DA CARTELLA "${cand.storageSubfolder || "Principale"}" — ${cand.documentType} (${cand.renamedFileName || cand.rawFileName}):`,
+        });
+        multimodalParts.push({
+          inlineData: {
+            mimeType: mime,
+            data: buffer.toString("base64"),
+          },
+        });
+        totalMultimodalBytes += buffer.length;
+        attachedExtraBlobs += 1;
+      }
+    } catch {
+      // Ignora singolo blob non raggiungibile
+    }
+  }
+
+  const compactContext = textSnippets.join("\n").slice(0, 22000);
+
+  // Decodifica anagrafica di base dal CF per Richiedente 1
+  const primaryName = coupleSplit ? coupleSplit.applicant1 : app.clientName;
   const cfDecoded = decodeFiscalCodeDetails(app.clientFiscalCode);
-  const nameParts = app.clientName.trim().split(/\s+/);
-  const firstNameFromCf = nameParts.length > 1 ? nameParts.slice(1).join(" ") : nameParts[0];
-  const lastNameFromCf = nameParts.length > 1 ? nameParts[0] : "";
+  const nameParts = primaryName.trim().split(/\s+/);
+  const firstNameFromCf =
+    nameParts.length > 1 ? nameParts.slice(1).join(" ") : nameParts[0] || "";
+  const lastNameFromCf = nameParts.length > 1 ? nameParts[0] || "" : "";
 
-  // 6. SINGLE-PASS COMPACT EXTRACTION CALL (gemini-3.8-flash)
   const apiKey = process.env.GEMINI_API_KEY;
   const ai = apiKey ? new GoogleGenAI({ apiKey }) : null;
 
   let facts: GeminiExtractedFacts | null = null;
 
   if (ai) {
-    const prompt = `Sei un Senior FinTech Data Extractor specializzato in modulistica bancaria, mutui e fondo garanzia prima casa CONSAP in Italia.
-Analizza il seguente testo compatto aggregato dai documenti e dal database della pratica cliente ed estrai TUTTI i fatti reali verificati.
+    const prompt = `Sei un Senior FinTech Data Extractor specializzato in pratiche mutuo bancarie, mediazione creditizia Euroansa e Fondo Garanzia Prima Casa CONSAP.
+Analizza TUTTE le informazioni provenienti dalle diverse cartelle della pratica cliente E dalla sezione separata "Relazione Broker" (testo + eventuali PDF/immagini allegati qui sotto) ed estrai il Dossier Master completo.
 
-TESTO COMPATTO DOCUMENTI DELLA PRATICA:
+DATI AGGREGATI DA DB, RELAZIONE E CARTELLE PRATICA:
 ${compactContext}
 
 REGOLE CRITICHE ASSOLUTE:
-1. NON INVENTARE O ALLUCINARE MAI DATI FITTIZI (es. MAI "Via dell'Immobile 1", MAI "Via Principale", MAI "@prontopratica.local", MAI "COMUNE Di Poste Italiane", MAI numeri seriali inventati come "CA00000AA").
-2. Se un'informazione specifica NON è presente o verificabile nei documenti, imposta la stringa vuota "" (o 0 per i campi numerici).
-3. EMAIL REALE: Estrai SOLO la vera email del richiedente trovata nella relazione broker o nei documenti (es. "sahilsaini084@..."). Non assegnare MAI placeholder o domini fittizi. Se non presente, restituisci "".
-4. TELEFONO / CELLULARE: Estrai il vero cellulare del richiedente (es. "3208629..."). Se non presente, restituisci "".
-5. INDIRIZZO E RESIDENZA: Estrai l'indirizzo anagrafico reale del richiedente (via, civico, comune es. "Carobbio degli Angeli", provincia, CAP) dai documenti di identità o stato famiglia.
-6. DOCUMENTO IDENTITÀ: Estrai tipo ("CARTA_IDENTITA" o "PASSAPORTO"), numero seriale reale, autorità di rilascio ("COMUNE DI [Città]" o "COMUNE"), data rilascio e data scadenza.
-7. IMMOBILE & CATASTO: Estrai indirizzo reale dell'immobile in acquisto, civico, comune, provincia, foglio, particella/mappale, subalterno, categoria (es. "A/2") e prezzo d'acquisto.
-8. MUTUO & AGEVOLAZIONI: Estrai importo richiesto, valore immobile, percentuale LTV, durata anni, banca e se il cliente è Under 36 (età < 36 anni calcolata da data di nascita o codice fiscale).
-
-Restituisci ESCLUSIVAMENTE un oggetto JSON valido conforme allo schema.`;
+1. INCROCIO MULTI-CARTELLA + RELAZIONE:
+   - Combina i dati delle varie cartelle (es. cartella DOC del Richiedente 1, eventuale seconda cartella DOC del Cointestatario/Richiedente 2, cartella IMMOBILE, cartella BANCA, cartella EUROANSA, eventuale cartella GARANTE) con quanto scritto nella RELAZIONE BROKER.
+   - La Relazione Broker contiene spesso informazioni preziose non presenti altrove: email reale, cellulare reale, stato civile e regime patrimoniale ("Separazione dei beni" / "Comunione dei beni"), professione, datore di lavoro, presenza di un GARANTE / FIDEIUSSORE, prezzo immobile, importo mutuo, durata, tasso e note operative.
+2. NESSUN DATO INVENTATO:
+   - NON inventare MAI email fittizie (@prontopratica.local), indirizzi finti o numeri documento inventati. Se un dato non è presente in nessuna cartella né nella relazione, restituisci "" (o 0 per i numeri).
+3. RICHIEDENTE 1 ("applicant"), COINTESTATARIO ("coApplicant") E GARANTE ("guarantor"):
+   - Imposta applicant.present = true.
+   - Se la pratica è cointestata / coppia o c'è un secondo richiedente nelle cartelle o nella relazione, imposta coApplicant.present = true e compila tutti i suoi dati anagrafici, residenza, documento, contatti, lavoro e reddito. Altrimenti coApplicant.present = false.
+   - Se nella Relazione o nelle cartelle è menzionato un GARANTE / FIDEIUSSORE / TERZO DATORE D'IPOTECA, imposta guarantor.present = true e compila tutti i dati trovati (incluso relationship es. "Padre", "Madre", "Genitore"). Se NON c'è alcun garante, imposta guarantor.present = false.
+4. "extraNotesFromRelazione":
+   - Riassumi in modo telegrafico (max 350 caratteri) eventuali dettagli importanti letti nella Relazione utili per compilare crocette/opzioni nei moduli (es. regime patrimoniale, prima casa/seconda casa, presenza garante, polizze, IBAN addebito rata, tasso fisso/variabile, vincoli).`;
 
     try {
-      const response = await ai.models.generateContent({
-        model: "gemini-3.8-flash",
-        contents: prompt,
+      const response = await generateDossierWithFallback(ai, (model) => ({
+        model,
+        contents: [
+          {
+            role: "user",
+            parts: [...multimodalParts, { text: prompt }],
+          },
+        ],
         config: {
           responseMimeType: "application/json",
+          temperature: 0.1,
           responseSchema: {
             type: Type.OBJECT,
             properties: {
               applicant: {
                 type: Type.OBJECT,
-                properties: {
-                  firstName: { type: Type.STRING },
-                  lastName: { type: Type.STRING },
-                  fiscalCode: { type: Type.STRING },
-                  birthDate: { type: Type.STRING },
-                  birthPlace: { type: Type.STRING },
-                  gender: { type: Type.STRING, enum: ["M", "F"] },
-                  email: { type: Type.STRING },
-                  phone: { type: Type.STRING },
-                  residenceAddress: { type: Type.STRING },
-                  residenceCity: { type: Type.STRING },
-                  residenceProvince: { type: Type.STRING },
-                  residenceCap: { type: Type.STRING },
-                  documentType: { type: Type.STRING },
-                  documentNumber: { type: Type.STRING },
-                  documentIssuedBy: { type: Type.STRING },
-                  documentIssueDate: { type: Type.STRING },
-                  documentExpiryDate: { type: Type.STRING },
-                },
-                required: [
-                  "firstName",
-                  "lastName",
-                  "fiscalCode",
-                  "birthDate",
-                  "birthPlace",
-                  "gender",
-                  "email",
-                  "phone",
-                  "residenceAddress",
-                  "residenceCity",
-                  "residenceProvince",
-                  "residenceCap",
-                  "documentType",
-                  "documentNumber",
-                  "documentIssuedBy",
-                  "documentIssueDate",
-                  "documentExpiryDate",
-                ],
+                properties: PERSON_SCHEMA_PROPERTIES,
+                required: PERSON_SCHEMA_REQUIRED,
+              },
+              coApplicant: {
+                type: Type.OBJECT,
+                properties: PERSON_SCHEMA_PROPERTIES,
+                required: PERSON_SCHEMA_REQUIRED,
+              },
+              guarantor: {
+                type: Type.OBJECT,
+                properties: PERSON_SCHEMA_PROPERTIES,
+                required: PERSON_SCHEMA_REQUIRED,
               },
               property: {
                 type: Type.OBJECT,
@@ -707,6 +1151,7 @@ Restituisci ESCLUSIVAMENTE un oggetto JSON valido conforme allo schema.`;
                   civicNumber: { type: Type.STRING },
                   city: { type: Type.STRING },
                   province: { type: Type.STRING },
+                  cap: { type: Type.STRING },
                   foglio: { type: Type.STRING },
                   particella: { type: Type.STRING },
                   subalterno: { type: Type.STRING },
@@ -718,6 +1163,7 @@ Restituisci ESCLUSIVAMENTE un oggetto JSON valido conforme allo schema.`;
                   "civicNumber",
                   "city",
                   "province",
+                  "cap",
                   "foglio",
                   "particella",
                   "subalterno",
@@ -748,20 +1194,31 @@ Restituisci ESCLUSIVAMENTE un oggetto JSON valido conforme allo schema.`;
                   "isUnder36",
                 ],
               },
+              extraNotesFromRelazione: { type: Type.STRING },
             },
-            required: ["applicant", "property", "loan"],
+            required: [
+              "applicant",
+              "coApplicant",
+              "guarantor",
+              "property",
+              "loan",
+              "extraNotesFromRelazione",
+            ],
           },
         },
-      });
+      }));
 
       const raw = response.text || "{}";
       facts = JSON.parse(raw) as GeminiExtractedFacts;
     } catch (err) {
-      console.warn("Single-pass gemini-3.8-flash dossier extraction failed, fallback to local facts:", err);
+      console.warn(
+        "Multi-folder dossier extraction failed, fallback to deterministic DB facts:",
+        err,
+      );
     }
   }
 
-  // 7. Integrazione motore finanziario deterministico
+  // Motore finanziario deterministico
   const scoringData = app.preScoringData;
   const financialResult = calculateDeterministicIncome({
     payslips: payslipsForCalc,
@@ -769,84 +1226,259 @@ Restituisci ESCLUSIVAMENTE un oggetto JSON valido conforme allo schema.`;
     monthlyObligations: scoringData?.monthly_obligations,
   });
 
-  // Cointestatario (se presente)
+  // Costruzione Cointestatario (da cartella Richiedente 2 + Relazione + DB)
   let coApplicant: PracticeMasterDossier["coApplicant"] = undefined;
-  if (app.isCouple && app.coApplicantName) {
-    const coParts = app.coApplicantName.trim().split(/\s+/);
-    const coFirst = coParts.length > 1 ? coParts.slice(1).join(" ") : coParts[0];
-    const coLast = coParts.length > 1 ? coParts[0] : "";
-    const coCfDecoded = decodeFiscalCodeDetails(app.coApplicantFiscalCode);
+  const hasCoApplicant =
+    Boolean(app.isCouple) ||
+    Boolean(app.coApplicantName?.trim()) ||
+    Boolean(
+      facts?.coApplicant?.present &&
+        (facts.coApplicant.firstName?.trim() ||
+          facts.coApplicant.lastName?.trim() ||
+          facts.coApplicant.fiscalCode?.trim()),
+    );
 
-    coApplicant = {
-      firstName: coFirst,
-      lastName: coLast,
-      fullName: app.coApplicantName,
-      fiscalCode: app.coApplicantFiscalCode || "",
-      gender: coCfDecoded.gender,
-      birthDate: coCfDecoded.birthDate || "",
-      birthPlace: coCfDecoded.birthPlace,
-      citizenship: "Italiana",
+  if (hasCoApplicant) {
+    const rawCoName =
+      app.coApplicantName?.trim() || coupleSplit?.applicant2 || "";
+    const coParts = rawCoName.split(/\s+/).filter(Boolean);
+    const coFirstFallback =
+      coParts.length > 1 ? coParts.slice(1).join(" ") : coParts[0] || "";
+    const coLastFallback = coParts.length > 1 ? coParts[0] || "" : "";
+    const coCf =
+      facts?.coApplicant?.fiscalCode?.trim().toUpperCase() ||
+      app.coApplicantFiscalCode?.trim().toUpperCase() ||
+      (app.applicantFiscalCodes?.[1] &&
+      app.applicantFiscalCodes[1] !== app.clientFiscalCode
+        ? app.applicantFiscalCodes[1].trim().toUpperCase()
+        : "");
+    const coCfDecoded = decodeFiscalCodeDetails(coCf);
+
+    const coFirst =
+      facts?.coApplicant?.firstName?.trim() || coFirstFallback;
+    const coLast = facts?.coApplicant?.lastName?.trim() || coLastFallback;
+    const coFull =
+      [coLast, coFirst].filter(Boolean).join(" ").trim() || rawCoName;
+
+    const coStreet = facts?.coApplicant?.residenceAddress?.trim() || "";
+    const coCivic = facts?.coApplicant?.residenceCivic?.trim() || "";
+    const coCity = facts?.coApplicant?.residenceCity?.trim() || "";
+    const coProv = facts?.coApplicant?.residenceProvince?.trim() || "";
+    const coCap = facts?.coApplicant?.residenceCap?.trim() || "";
+    const coFullAddr = buildFullAddress(
+      coStreet,
+      coCivic,
+      coCap,
+      coCity,
+      coProv,
+    );
+
+    if (coFull || coCf) {
+      coApplicant = {
+        firstName: coFirst,
+        lastName: coLast,
+        fullName: coFull,
+        fiscalCode: coCf,
+        gender: facts?.coApplicant?.gender || coCfDecoded.gender,
+        birthDate:
+          facts?.coApplicant?.birthDate?.trim() ||
+          coCfDecoded.birthDate ||
+          "",
+        birthPlace:
+          facts?.coApplicant?.birthPlace?.trim() || coCfDecoded.birthPlace,
+        citizenship:
+          facts?.coApplicant?.citizenship?.trim() || "Italiana",
+        phone: facts?.coApplicant?.phone?.trim() || undefined,
+        email:
+          facts?.coApplicant?.email &&
+          !facts.coApplicant.email
+            .toLowerCase()
+            .includes("prontopratica.local")
+            ? facts.coApplicant.email.trim()
+            : undefined,
+        profession: facts?.coApplicant?.profession?.trim() || undefined,
+        netMonthlyIncome:
+          facts?.coApplicant?.netMonthlyIncome &&
+          facts.coApplicant.netMonthlyIncome > 0
+            ? facts.coApplicant.netMonthlyIncome
+            : undefined,
+        residence: coFullAddr
+          ? {
+              fullAddress: coFullAddr,
+              street: coStreet,
+              civicNumber: coCivic,
+              city: coCity,
+              province: coProv,
+              cap: coCap,
+            }
+          : undefined,
+        identityDocument: facts?.coApplicant?.documentNumber?.trim()
+          ? {
+              type:
+                facts.coApplicant.documentType?.trim() || "CARTA_IDENTITA",
+              number: facts.coApplicant.documentNumber.trim(),
+              issuedBy: facts.coApplicant.documentIssuedBy?.trim() || "",
+              issueDate: facts.coApplicant.documentIssueDate?.trim() || "",
+              expiryDate: facts.coApplicant.documentExpiryDate?.trim() || "",
+            }
+          : undefined,
+        employment:
+          facts?.coApplicant?.employer?.trim() ||
+          facts?.coApplicant?.contractType?.trim()
+            ? {
+                employer: facts?.coApplicant?.employer?.trim() || "",
+                contractType:
+                  facts?.coApplicant?.contractType?.trim() || "",
+              }
+            : undefined,
+      };
+    }
+  }
+
+  // Costruzione eventuale Garante (se rilevato nella Relazione o nelle cartelle)
+  let guarantor: DossierPersonGuarantor | undefined = undefined;
+  if (
+    facts?.guarantor?.present &&
+    (facts.guarantor.firstName?.trim() ||
+      facts.guarantor.lastName?.trim() ||
+      facts.guarantor.fiscalCode?.trim())
+  ) {
+    const gCf = facts.guarantor.fiscalCode?.trim().toUpperCase() || "";
+    const gCfDecoded = decodeFiscalCodeDetails(gCf);
+    const gFirst = facts.guarantor.firstName?.trim() || "";
+    const gLast = facts.guarantor.lastName?.trim() || "";
+    const gFull = [gLast, gFirst].filter(Boolean).join(" ").trim();
+    const gStreet = facts.guarantor.residenceAddress?.trim() || "";
+    const gCivic = facts.guarantor.residenceCivic?.trim() || "";
+    const gCity = facts.guarantor.residenceCity?.trim() || "";
+    const gProv = facts.guarantor.residenceProvince?.trim() || "";
+    const gCap = facts.guarantor.residenceCap?.trim() || "";
+    const gFullAddr = buildFullAddress(gStreet, gCivic, gCap, gCity, gProv);
+
+    guarantor = {
+      firstName: gFirst,
+      lastName: gLast,
+      fullName: gFull || gCf,
+      fiscalCode: gCf,
+      gender: facts.guarantor.gender || gCfDecoded.gender,
+      birthDate:
+        facts.guarantor.birthDate?.trim() || gCfDecoded.birthDate || "",
+      birthPlace:
+        facts.guarantor.birthPlace?.trim() || gCfDecoded.birthPlace,
+      citizenship: facts.guarantor.citizenship?.trim() || "Italiana",
+      phone: facts.guarantor.phone?.trim() || undefined,
+      email:
+        facts.guarantor.email &&
+        !facts.guarantor.email.toLowerCase().includes("prontopratica.local")
+          ? facts.guarantor.email.trim()
+          : undefined,
+      relationship: facts.guarantor.relationship?.trim() || undefined,
+      profession: facts.guarantor.profession?.trim() || undefined,
+      netMonthlyIncome:
+        facts.guarantor.netMonthlyIncome &&
+        facts.guarantor.netMonthlyIncome > 0
+          ? facts.guarantor.netMonthlyIncome
+          : undefined,
+      residence: gFullAddr
+        ? {
+            fullAddress: gFullAddr,
+            street: gStreet,
+            civicNumber: gCivic,
+            city: gCity,
+            province: gProv,
+            cap: gCap,
+          }
+        : undefined,
+      identityDocument: facts.guarantor.documentNumber?.trim()
+        ? {
+            type: facts.guarantor.documentType?.trim() || "CARTA_IDENTITA",
+            number: facts.guarantor.documentNumber.trim(),
+            issuedBy: facts.guarantor.documentIssuedBy?.trim() || "",
+            issueDate: facts.guarantor.documentIssueDate?.trim() || "",
+            expiryDate: facts.guarantor.documentExpiryDate?.trim() || "",
+          }
+        : undefined,
     };
   }
 
-  // Regex Fallback deterministico da tutti i testi raccolti (per cellulare, email, importi)
+  // Regex Fallback deterministico da tutti i testi raccolti
   const allContextCombined = `${compactContext} ${app.relazioneDraftText || ""} ${app.economicNotes || ""}`;
-  
-  // 1. Fallback cellulare italiano (prefisso 3xx)
-  const phoneRegex = /(?:cellulare|telefono|tel|mobile|recapito)?[:\s]*((?:\+39\s*)?3\d{2}[-.\s]?\d{6,7})\b/i;
-  const phoneMatch = allContextCombined.match(phoneRegex);
-  const regexFoundPhone = phoneMatch ? phoneMatch[1].replace(/\s+/g, "").trim() : "";
 
-  // 2. Fallback email reale (non prontopratica)
+  const phoneRegex =
+    /(?:cellulare|telefono|tel|mobile|recapito)?[:\s]*((?:\+39\s*)?3\d{2}[-.\s]?\d{6,7})\b/i;
+  const phoneMatch = allContextCombined.match(phoneRegex);
+  const regexFoundPhone = phoneMatch
+    ? phoneMatch[1]!.replace(/\s+/g, "").trim()
+    : "";
+
   const emailRegex = /([a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,})/g;
   const emailMatches = allContextCombined.match(emailRegex) || [];
-  const regexFoundEmail = emailMatches.find((e) => !e.toLowerCase().includes("prontopratica.local")) || "";
+  const regexFoundEmail =
+    emailMatches.find(
+      (e) => !e.toLowerCase().includes("prontopratica.local"),
+    ) || "";
 
-  // 3. Fallback importo mutuo e prezzo da testo relazione / note
   let regexLoanAmount = 0;
   let regexPropertyAmount = 0;
-  const loanMatch = allContextCombined.match(/(?:mutuo|importo(?:\s+richiesto|\s+mutuo)?)[^\d€]{0,25}€?\s*([0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{2})?|[0-9]{4,7})/i);
-  if (loanMatch) {
+  const loanMatch = allContextCombined.match(
+    /(?:mutuo|importo(?:\s+richiesto|\s+mutuo)?)[^\d€]{0,25}€?\s*([0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{2})?|[0-9]{4,7})/i,
+  );
+  if (loanMatch?.[1]) {
     const rawVal = loanMatch[1].replace(/\./g, "").replace(",", ".");
     const parsedVal = parseFloat(rawVal);
     if (!isNaN(parsedVal) && parsedVal > 10000) regexLoanAmount = parsedVal;
   }
 
-  const propMatch = allContextCombined.match(/(?:prezzo(?:\s+acquisto|\s+immobile)?|valore(?:\s+immobile)?|compravendita)[^\d€]{0,25}€?\s*([0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{2})?|[0-9]{4,7})/i);
-  if (propMatch) {
+  const propMatch = allContextCombined.match(
+    /(?:prezzo(?:\s+acquisto|\s+immobile)?|valore(?:\s+immobile)?|compravendita)[^\d€]{0,25}€?\s*([0-9]{1,3}(?:\.[0-9]{3})+(?:,[0-9]{2})?|[0-9]{4,7})/i,
+  );
+  if (propMatch?.[1]) {
     const rawVal = propMatch[1].replace(/\./g, "").replace(",", ".");
     const parsedVal = parseFloat(rawVal);
     if (!isNaN(parsedVal) && parsedVal > 10000) regexPropertyAmount = parsedVal;
   }
 
-  // 8. Costruzione finale del PracticeMasterDossier (NESSUN DATO FAKE/MOCK)
-  const reqAmount = facts?.loan.amount || app.loanAmount || app.preventivoData?.loanAmount || regexLoanAmount || 0;
-  const propVal = facts?.property.price || facts?.loan.propertyValue || app.propertyAmount || app.preventivoData?.propertyAmount || regexPropertyAmount || 0;
+  const reqAmount =
+    facts?.loan.amount ||
+    app.loanAmount ||
+    app.preventivoData?.loanAmount ||
+    regexLoanAmount ||
+    0;
+  const propVal =
+    facts?.property.price ||
+    facts?.loan.propertyValue ||
+    app.propertyAmount ||
+    app.preventivoData?.propertyAmount ||
+    regexPropertyAmount ||
+    0;
   const ltvCalculated =
-    propVal > 0
+    propVal > 0 && reqAmount > 0
       ? Math.round((reqAmount / propVal) * 100)
       : app.ltvPercent
         ? Math.round(app.ltvPercent)
         : 0;
 
   const realApplicantEmail =
-    facts?.applicant.email && !facts.applicant.email.toLowerCase().includes("prontopratica.local")
+    facts?.applicant.email &&
+    !facts.applicant.email.toLowerCase().includes("prontopratica.local")
       ? facts.applicant.email.trim()
-      : app.clientEmail && !app.clientEmail.toLowerCase().includes("prontopratica.local")
+      : app.clientEmail &&
+          !app.clientEmail.toLowerCase().includes("prontopratica.local")
         ? app.clientEmail.trim()
         : regexFoundEmail;
 
-  const realApplicantPhone = facts?.applicant.phone?.trim() || app.phone?.trim() || regexFoundPhone || "";
+  const realApplicantPhone =
+    facts?.applicant.phone?.trim() ||
+    app.phone?.trim() ||
+    regexFoundPhone ||
+    "";
 
   const resStreet = facts?.applicant.residenceAddress?.trim() || "";
+  const resCivic = facts?.applicant.residenceCivic?.trim() || "";
   const resCity = facts?.applicant.residenceCity?.trim() || "";
   const resProv = facts?.applicant.residenceProvince?.trim() || "";
   const resCap = facts?.applicant.residenceCap?.trim() || "";
-  const resFull = resStreet
-    ? `${resStreet}${resCity ? `, ${resCity}` : ""}${resProv ? ` (${resProv})` : ""}`
-    : resCity
-      ? `${resCity} (${resProv})`
-      : "";
+  const resFull = buildFullAddress(resStreet, resCivic, resCap, resCity, resProv);
 
   const dossier: PracticeMasterDossier = {
     applicant: {
@@ -855,18 +1487,23 @@ Restituisci ESCLUSIVAMENTE un oggetto JSON valido conforme allo schema.`;
       fullName:
         facts?.applicant.firstName && facts?.applicant.lastName
           ? `${facts.applicant.lastName} ${facts.applicant.firstName}`.trim()
-          : app.clientName,
-      fiscalCode: facts?.applicant.fiscalCode?.trim() || app.clientFiscalCode || "",
+          : primaryName,
+      fiscalCode:
+        facts?.applicant.fiscalCode?.trim().toUpperCase() ||
+        app.clientFiscalCode ||
+        "",
       gender: facts?.applicant.gender || cfDecoded.gender,
-      birthDate: facts?.applicant.birthDate?.trim() || cfDecoded.birthDate || "",
-      birthPlace: facts?.applicant.birthPlace?.trim() || cfDecoded.birthPlace || "",
-      citizenship: "Italiana",
+      birthDate:
+        facts?.applicant.birthDate?.trim() || cfDecoded.birthDate || "",
+      birthPlace:
+        facts?.applicant.birthPlace?.trim() || cfDecoded.birthPlace || "",
+      citizenship: facts?.applicant.citizenship?.trim() || "Italiana",
       email: realApplicantEmail,
       phone: realApplicantPhone,
       residence: {
         fullAddress: resFull,
         street: resStreet,
-        civicNumber: "",
+        civicNumber: resCivic,
         city: resCity,
         province: resProv,
         cap: resCap,
@@ -878,24 +1515,35 @@ Restituisci ESCLUSIVAMENTE un oggetto JSON valido conforme allo schema.`;
         issueDate: facts?.applicant.documentIssueDate?.trim() || "",
         expiryDate: facts?.applicant.documentExpiryDate?.trim() || "",
       },
-      maritalStatus: app.isCouple ? "Coniugato/a o Convivente" : "Celibe/Nubile",
+      maritalStatus:
+        facts?.applicant.maritalStatus?.trim() ||
+        (app.isCouple ? "Coniugato/a o Convivente" : "Celibe/Nubile"),
+      maritalRegime: facts?.applicant.maritalRegime?.trim() || undefined,
+      profession: facts?.applicant.profession?.trim() || undefined,
+      iban: facts?.applicant.iban?.trim() || undefined,
       employment: {
-        employer: employerFromDocs,
-        contractType: app.employmentType || "DIPENDENTE_INDETERMINATO",
+        employer:
+          facts?.applicant.employer?.trim() || employerFromDocs || "",
+        contractType:
+          facts?.applicant.contractType?.trim() ||
+          app.employmentType ||
+          "DIPENDENTE_INDETERMINATO",
       },
     },
     coApplicant,
+    guarantor,
     property: {
       address: facts?.property.address?.trim() || "",
       civicNumber: facts?.property.civicNumber?.trim() || "",
       floor: "",
       city: facts?.property.city?.trim() || "",
       province: facts?.property.province?.trim() || "",
+      cap: facts?.property.cap?.trim() || undefined,
       cadastralData: {
         foglio: facts?.property.foglio?.trim() || undefined,
         particella: facts?.property.particella?.trim() || undefined,
         subalterno: facts?.property.subalterno?.trim() || undefined,
-        category: facts?.property.categoria?.trim() || "A/2",
+        category: facts?.property.categoria?.trim() || undefined,
       },
       purchasePrice: propVal,
     },
@@ -903,13 +1551,28 @@ Restituisci ESCLUSIVAMENTE un oggetto JSON valido conforme allo schema.`;
       requestedAmount: reqAmount,
       propertyValue: propVal,
       ltvPercentage: ltvCalculated,
-      durationYears: facts?.loan.durationYears || app.preventivoData?.durationYears || 25,
-      targetBank: facts?.loan.bank?.trim() || app.bankName || "Euroansa Partner",
-      purpose: facts?.loan.purpose?.trim() || app.operationType || "Acquisto Prima Casa",
+      durationYears:
+        facts?.loan.durationYears || app.preventivoData?.durationYears || 25,
+      targetBank:
+        facts?.loan.bank?.trim() || app.bankName || "Euroansa Partner",
+      rateType:
+        facts?.loan.rateType?.trim() ||
+        app.preventivoData?.rateNote ||
+        undefined,
+      purpose:
+        facts?.loan.purpose?.trim() ||
+        app.operationType ||
+        "Acquisto Prima Casa",
       isUnder36: facts?.loan.isUnder36 ?? cfDecoded.isUnder36,
       hasIseeUnder40k,
-      netMonthlyIncome: financialResult.netMonthlyIncome,
-      maxInstallment: financialResult.maxInstallment,
+      netMonthlyIncome:
+        financialResult.netMonthlyIncome ||
+        facts?.applicant.netMonthlyIncome ||
+        undefined,
+      maxInstallment:
+        financialResult.maxInstallment ||
+        app.preventivoData?.monthlyInstallment ||
+        undefined,
       cudGrossAnnual: financialResult.cudGrossAnnual,
     },
     operation: {
@@ -917,9 +1580,18 @@ Restituisci ESCLUSIVAMENTE un oggetto JSON valido conforme allo schema.`;
       signDate: new Date().toLocaleDateString("it-IT"),
       brokerName,
     },
+    extraNotesFromRelazione:
+      facts?.extraNotesFromRelazione?.trim() || undefined,
+    sourcesSummary: {
+      hasRelazione: Boolean(app.relazioneStorageKey || app.relazioneDraftText),
+      relazioneFileName: app.relazioneFileName ?? null,
+      foldersRead,
+      totalDocumentsRead: docs.length,
+      refreshedAt: new Date().toISOString(),
+    },
   };
 
-  // 9. SALVATAGGIO IN CACHE POSTGRESQL (applications.preScoringData.master_dossier)
+  // Salvataggio in cache PostgreSQL (applications.preScoringData.master_dossier)
   try {
     const updatedPreScoring: PreScoringData = {
       ...(app.preScoringData ?? {
@@ -929,7 +1601,7 @@ Restituisci ESCLUSIVAMENTE un oggetto JSON valido conforme allo schema.`;
         cud_gross_annual_income: 0,
         notes: [],
       }),
-      master_dossier: dossier as any,
+      master_dossier: dossier as unknown as Record<string, unknown>,
     };
 
     await db
@@ -940,14 +1612,16 @@ Restituisci ESCLUSIVAMENTE un oggetto JSON valido conforme allo schema.`;
       })
       .where(eq(applications.id, applicationId));
 
-    // Tentativo opzionale di aggiornare colonna master_dossier nativa se presente
     try {
       await db.execute(
         sql`UPDATE applications SET master_dossier = ${JSON.stringify(dossier)}::jsonb WHERE id = ${applicationId}::uuid`,
       );
     } catch {}
   } catch (cacheErr) {
-    console.warn("Could not cache master_dossier in applications table:", cacheErr);
+    console.warn(
+      "Could not cache master_dossier in applications table:",
+      cacheErr,
+    );
   }
 
   return { ok: true, dossier };
