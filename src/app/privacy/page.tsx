@@ -17,7 +17,7 @@ export default function PrivacyPage() {
           Informativa sulla privacy
         </h1>
         <p className="mt-1 text-sm text-slate-500">
-          Ultimo aggiornamento: 28 ottobre 2026
+          Ultimo aggiornamento: 17 dicembre 2026
         </p>
         <p className="mt-2 font-medium text-slate-700">
           Gestione pratiche mutuo
@@ -63,13 +63,13 @@ export default function PrivacyPage() {
             </h2>
             <ul className="list-disc space-y-1 pl-5">
               <li>
-                <strong>Dati degli account operatori:</strong> email Google Workspace aziendale, nominativo, identificativo di sessione tecnico.
+                <strong>Dati degli account operatori:</strong> indirizzo email professionale dell&apos;operatore, nominativo, studio di appartenenza e identificativo di sessione tecnico.
               </li>
               <li>
                 <strong>Dati delle pratiche e dei clienti finali:</strong> dati anagrafici, codici fiscali, documenti d&apos;identità, buste paga, certificazioni uniche (CU), modelli 730/Unico ed estratti conto bancari, preventivamente acquisiti dai Titolari con idoneo consenso e informativa privacy.
               </li>
               <li>
-                <strong>Contenuti della casella Gmail di ufficio:</strong> messaggi e allegati pertinenti alle pratiche, limitatamente a quanto autorizzato via Google OAuth.
+                <strong>Collegamento Gmail per solo invio (opzionale per singolo studio):</strong> indirizzo email mittente (<code>userinfo.email</code>) e token OAuth limitato esclusivamente all&apos;invio di email (<code>gmail.send</code>), senza alcuna lettura o scansione dei messaggi ricevuti.
               </li>
               <li>
                 <strong>Log tecnici di sicurezza:</strong> registri di accesso per finalità di auditing e protezione informatica.
@@ -82,13 +82,17 @@ export default function PrivacyPage() {
               4. Integrazione Google (Gmail) e Informativa &quot;Limited Use&quot;
             </h2>
             <p>
-              L&apos;accesso alla casella di posta dell&apos;ufficio via Google OAuth avviene unicamente per:
+              L&apos;integrazione opzionale Google OAuth richiede esclusivamente i permessi{" "}
+              <code>https://www.googleapis.com/auth/gmail.send</code> e{" "}
+              <code>https://www.googleapis.com/auth/userinfo.email</code> ed è utilizzata unicamente per:
             </p>
             <ul className="list-disc space-y-1 pl-5">
-              <li>Individuare e acquisire gli allegati documentali pertinenti all&apos;istruttoria.</li>
-              <li>Inviare notifiche e pacchetti documentali alla segreteria.</li>
-              <li>Aggiornare lo stato di elaborazione tramite etichette email.</li>
+              <li>Identificare l&apos;indirizzo email collegato dallo studio nelle Impostazioni (<code>userinfo.email</code>).</li>
+              <li>Inviare su richiesta dell&apos;operatore notifiche, solleciti documentali e pacchetti istruttoria alla segreteria tramite l&apos;account Gmail dello studio (<code>gmail.send</code>).</li>
             </ul>
+            <p>
+              Prontopratica <strong>non legge, non scarica, non indicizza e non modifica</strong> le email presenti nella casella di posta dell&apos;utente.
+            </p>
             <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
               <p className="font-semibold text-slate-900">
                 Dichiarazione d&apos;uso limitato Google:

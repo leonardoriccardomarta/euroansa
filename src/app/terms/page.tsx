@@ -17,7 +17,7 @@ export default function TermsPage() {
           Termini di servizio
         </h1>
         <p className="mt-1 text-sm text-slate-500">
-          Ultimo aggiornamento: 28 ottobre 2026
+          Ultimo aggiornamento: 17 dicembre 2026
         </p>
         <p className="mt-2 font-medium text-slate-700">
           Gestione pratiche mutuo
@@ -51,7 +51,7 @@ export default function TermsPage() {
             </h2>
             <ul className="list-disc space-y-1 pl-5">
               <li>
-                Gli operatori devono accedere tramite account Google Workspace verificato e mantenere riservate le proprie sessioni.
+                Gli operatori accedono tramite credenziali personali assegnate dal proprio Studio o dalla Centrale Operativa e sono tenuti a mantenere riservate le proprie sessioni.
               </li>
               <li>
                 L&apos;accesso al sistema è protetto da whitelist lato server: qualsiasi tentativo di accesso con credenziali non preventivamente autorizzate sarà respinto.

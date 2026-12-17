@@ -125,6 +125,21 @@ export function LoginForm({ showSetupLink }: { showSetupLink: boolean }) {
             ) : null}
           </div>
         </div>
+
+        <div className="mt-6 text-center text-xs leading-relaxed text-slate-500">
+          <p>
+            {APP_NAME} è la piattaforma gestionale cloud per studi di mediazione creditizia: archiviazione fascicoli, checklist istruttoria, compilazione PDF e invio pacchetti documentali.
+          </p>
+          <p className="mt-2 space-x-3 font-medium text-slate-600">
+            <Link href="/privacy" className="underline hover:text-slate-900">
+              Informativa sulla privacy
+            </Link>
+            <span>·</span>
+            <Link href="/terms" className="underline hover:text-slate-900">
+              Termini di servizio
+            </Link>
+          </p>
+        </div>
       </div>
     </div>
   );
