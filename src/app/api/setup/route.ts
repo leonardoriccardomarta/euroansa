@@ -44,30 +44,22 @@ export async function POST(req: NextRequest) {
       process.env.SECRETARY_EMAIL_DEFAULT ?? "segreteria@example.com";
 
     await sql`
-      INSERT INTO users (email, password_hash, name, role)
-      VALUES (${email}, ${passwordHash}, ${"Admin"}, ${"ADMIN"}::user_role)
+      INSERT INTO users (studio_id, email, password_hash, name, role)
+      VALUES (${"00000000-0000-4000-8000-000000000001"}::uuid, ${email}, ${passwordHash}, ${"Admin"}, ${"ADMIN"}::user_role)
       ON CONFLICT (email) DO UPDATE SET
         password_hash = EXCLUDED.password_hash,
-        role = ${"ADMIN"}::user_role,
         name = COALESCE(NULLIF(users.name, ''), EXCLUDED.name)
     `;
 
     await sql`
-      UPDATE users
-      SET role = ${"BROKER"}::user_role
-      WHERE role = ${"ADMIN"}::user_role
-        AND lower(email) <> ${email}
-    `;
-
-    await sql`
-      INSERT INTO system_settings (id, secretary_email, broker_name, auto_send_to_secretary)
-      VALUES (${"global"}, ${secretary}, ${"Broker"}, ${true})
+      INSERT INTO system_settings (id, studio_id, secretary_email, broker_name, auto_send_to_secretary)
+      VALUES (${"global"}, ${"00000000-0000-4000-8000-000000000001"}::uuid, ${secretary}, ${"Broker"}, ${true})
       ON CONFLICT (id) DO NOTHING
     `;
 
     return NextResponse.json({
       ok: true,
-      message: "Schema applicato, admin e settings pronti",
+      message: "Schema multi-tenant applicato, studio default e settings pronti",
       adminEmail: email,
     });
   } catch (error) {

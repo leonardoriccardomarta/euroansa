@@ -1,7 +1,9 @@
 "use client";
 
+import { useTransition } from "react";
 import Image from "next/image";
-import { usePathname } from "next/navigation";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import {
   BookOpen,
   Building2,
@@ -14,10 +16,14 @@ import {
   LogOut,
   Phone,
   Settings,
+  ShieldCheck,
   Users,
 } from "lucide-react";
-import Link from "next/link";
-import { logoutAction } from "@/actions/auth";
+import { toast } from "sonner";
+import {
+  logoutAction,
+  switchSuperAdminStudioAction,
+} from "@/actions/auth";
 import { NavLink } from "@/components/layout/nav-link";
 import { APP_NAME } from "@/lib/brand";
 import { cn } from "@/lib/utils";
@@ -29,17 +35,31 @@ type NavItem = {
   tourId?: string;
 };
 
+type StudioBadgeItem = {
+  id: string;
+  name: string;
+  city: string;
+};
+
 export function AppShell({
   children,
   userName,
   isAdmin,
+  isSuperAdmin = false,
+  activeStudio = null,
+  allStudios = [],
 }: {
   children: React.ReactNode;
   userName: string;
   isAdmin: boolean;
+  isSuperAdmin?: boolean;
+  activeStudio?: StudioBadgeItem | null;
+  allStudios?: StudioBadgeItem[];
   tutorialDone?: boolean;
 }) {
   const pathname = usePathname();
+  const router = useRouter();
+  const [switchingStudio, startSwitchTransition] = useTransition();
 
   /** CRM operativo (leads / appuntamenti / sviluppo) solo broker. */
   const brokerCrm: NavItem[] = isAdmin
@@ -63,6 +83,15 @@ export function AppShell({
       ];
 
   const nav: NavItem[] = [
+    ...(isSuperAdmin
+      ? [
+          {
+            href: "/dashboard/centrale",
+            label: "Centrale",
+            icon: ShieldCheck,
+          },
+        ]
+      : []),
     {
       href: "/dashboard",
       label: "Pratiche",
@@ -126,37 +155,82 @@ export function AppShell({
     return pathname === href || pathname.startsWith(`${href}/`);
   }
 
+  function handleStudioSwitch(nextId: string) {
+    if (!nextId || nextId === activeStudio?.id) return;
+    startSwitchTransition(async () => {
+      const res = await switchSuperAdminStudioAction(nextId);
+      if ("error" in res && res.error) {
+        toast.error(res.error);
+        return;
+      }
+      toast.success(
+        `Studio attivo: ${"studioName" in res ? res.studioName : "aggiornato"}`,
+      );
+      router.refresh();
+    });
+  }
+
   return (
     <div className="min-h-screen bg-slate-50 pb-24 md:pb-0">
       <header className="sticky top-0 z-40 border-b border-slate-200/80 bg-white/95 backdrop-blur-md">
         <div className="mx-auto max-w-7xl px-4 md:px-8">
-          <div className="flex items-center justify-between gap-3 py-2.5">
-            <NavLink
-              href="/dashboard"
-              className="flex shrink-0 items-center gap-2.5 font-bold text-slate-900 active:scale-95"
-            >
-              <Image
-                src="/icon-192.png"
-                alt=""
-                width={36}
-                height={36}
-                className="h-9 w-9 rounded-xl shadow-sm"
-                priority
-              />
-              <span className="hidden sm:inline">{APP_NAME}</span>
-            </NavLink>
+          <div className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+            <div className="flex min-w-0 items-center gap-3">
+              <NavLink
+                href={isSuperAdmin ? "/dashboard/centrale" : "/dashboard"}
+                className="flex shrink-0 items-center gap-2.5 font-bold text-slate-900 active:scale-95"
+              >
+                <Image
+                  src="/icon-192.png"
+                  alt=""
+                  width={36}
+                  height={36}
+                  className="h-9 w-9 rounded-xl shadow-sm"
+                  priority
+                />
+                <span className="hidden sm:inline">{APP_NAME}</span>
+              </NavLink>
+
+              {isSuperAdmin && allStudios.length > 0 ? (
+                <div className="flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50/70 px-2 py-1">
+                  <Building2 className="h-3.5 w-3.5 shrink-0 text-indigo-600" />
+                  <select
+                    aria-label="Cambia studio attivo"
+                    disabled={switchingStudio}
+                    value={activeStudio?.id ?? ""}
+                    onChange={(e) => handleStudioSwitch(e.target.value)}
+                    className="max-w-[190px] truncate bg-transparent text-xs font-bold text-indigo-950 focus:outline-none"
+                  >
+                    {allStudios.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name} ({s.city})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : activeStudio ? (
+                <span className="inline-flex max-w-[200px] items-center gap-1.5 truncate rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                  <Building2 className="h-3.5 w-3.5 shrink-0 text-primary-600" />
+                  <span className="truncate">{activeStudio.name}</span>
+                </span>
+              ) : null}
+            </div>
 
             <div className="flex shrink-0 items-center gap-3">
               <div className="flex flex-col items-end text-xs text-slate-500">
                 <span className="font-medium text-slate-900">
-                  {isAdmin ? "Admin" : (userName || "Operatore")}
+                  {isSuperAdmin
+                    ? "Super-Admin"
+                    : isAdmin
+                      ? "Admin Studio"
+                      : userName || "Operatore"}
                 </span>
-                <div className="flex items-center gap-1.5 mt-0.5">
-                  <Link className="hover:underline hover:text-slate-800" href="/privacy">
+                <div className="mt-0.5 flex items-center gap-1.5">
+                  <Link className="hover:text-slate-800 hover:underline" href="/privacy">
                     Privacy
                   </Link>
                   <span>·</span>
-                  <Link className="hover:underline hover:text-slate-800" href="/terms">
+                  <Link className="hover:text-slate-800 hover:underline" href="/terms">
                     Termini
                   </Link>
                 </div>

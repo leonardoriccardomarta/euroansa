@@ -5,12 +5,13 @@ import {
   applications,
   documents,
   secretarySendLogs,
-  systemSettings,
   users,
 } from "@/db/schema";
 import { getAppBaseUrl } from "@/lib/app-url";
 import { isEuroansaFolder } from "@/lib/config/documents";
+import { DEFAULT_EUROANSA_STUDIO_ID } from "@/lib/config/studio-config";
 import { PACKAGE_LINK_TTL_DAYS } from "@/lib/db/setup-statements";
+import { getStudioConfigAndFolder, getStudioSettings } from "@/lib/studio-context";
 import { isSiteStorageKey } from "@/lib/storage/paths";
 import {
   getGoogleAuthForUser,
@@ -48,20 +49,21 @@ export type SendToSecretaryOptions = {
 
 async function resolveAuthForApplication(
   brokerId: string | null,
+  studioId: string,
 ): Promise<GoogleOAuthClient> {
   if (brokerId) {
     try {
-      return await getGoogleAuthForUser(brokerId);
+      return await getGoogleAuthForUser(brokerId, studioId);
     } catch {
       // fall through
     }
   }
-  const connected = await listConnectedGoogleUsers();
+  const connected = await listConnectedGoogleUsers(studioId);
   if (connected[0]) {
     return oauthClientFromRefreshToken(connected[0].googleRefreshToken);
   }
   throw new Error(
-    "Nessun Google collegato: Impostazioni → Collega Google (titolare pratica)",
+    "Nessuna email Google di invio collegata per questo studio (Impostazioni → Email Ufficio).",
   );
 }
 
@@ -138,34 +140,21 @@ export async function sendApplicationToSecretary(
     );
   }
 
-  const auth = await resolveAuthForApplication(app.brokerId);
+  const studioId = app.studioId ?? DEFAULT_EUROANSA_STUDIO_ID;
+  const auth = await resolveAuthForApplication(app.brokerId, studioId);
 
-  const docs = await db
-    .select()
-    .from(documents)
-    .where(eq(documents.applicationId, applicationId));
+  const [docs, settings, { officeFolderName }] = await Promise.all([
+    db
+      .select()
+      .from(documents)
+      .where(eq(documents.applicationId, applicationId)),
+    getStudioSettings(studioId),
+    getStudioConfigAndFolder(studioId),
+  ]);
 
-  let [settings] = await db
-    .select()
-    .from(systemSettings)
-    .where(eq(systemSettings.id, "global"))
-    .limit(1);
-
-  if (!settings) {
-    settings = {
-      id: "global",
-      secretaryEmail:
-        process.env.SECRETARY_EMAIL_DEFAULT ?? "segreteria@example.com",
-      brokerName: "Broker",
-      autoSendToSecretary: true,
-      collaboratorSharePercent: 0.35,
-      provenanceOptions: [],
-      budgetTargets: null,
-      budgetYear: "2026",
-    };
-  }
-
-  const eligible = docs.filter(isSecretaryPackageDoc);
+  const eligible = docs.filter((d) =>
+    isSecretaryPackageDoc(d, officeFolderName),
+  );
   const selectedIds = options?.documentIds?.length
     ? new Set(options.documentIds)
     : null;

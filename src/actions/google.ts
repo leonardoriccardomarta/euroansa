@@ -4,15 +4,9 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
 import { clearAllGoogleConnections } from "@/lib/google/auth";
 
-/** Scollega l'unico hub Google ufficio. */
+/** Scollega l'account Google di invio pacchetti dello studio attivo. */
 export async function disconnectGoogleAction(): Promise<void> {
-  await requireAdmin();
-  await clearAllGoogleConnections();
-  try {
-    const { clearGoogleHubFromR2 } = await import("@/lib/cron/neon-gate");
-    await clearGoogleHubFromR2();
-  } catch (err) {
-    console.error("clearGoogleHubFromR2", err);
-  }
+  const session = await requireAdmin();
+  await clearAllGoogleConnections(session.studioId);
   revalidatePath("/dashboard/settings");
 }

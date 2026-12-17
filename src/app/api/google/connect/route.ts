@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { SignJWT } from "jose";
-import { getSession } from "@/lib/auth";
+import { getSession, isAdminLike } from "@/lib/auth";
 import { buildGoogleAuthUrl } from "@/lib/google/auth";
 
 function getSecret() {
@@ -9,19 +9,20 @@ function getSecret() {
   return new TextEncoder().encode(secret);
 }
 
-/** Avvia OAuth Google (Gmail)   solo ADMIN (casella agenzia). */
+/** Avvia OAuth Google (solo invio email studio) — ADMIN o SUPER_ADMIN dello studio attivo. */
 export async function GET(req: NextRequest) {
   const session = await getSession();
   if (!session) {
     return NextResponse.redirect(new URL("/login", req.url));
   }
-  if (session.role !== "ADMIN") {
+  if (!isAdminLike(session.role)) {
     return NextResponse.redirect(new URL("/dashboard", req.url));
   }
 
   try {
     const state = await new SignJWT({
       userId: session.id,
+      studioId: session.studioId,
       purpose: "google_oauth",
     })
       .setProtectedHeader({ alg: "HS256" })

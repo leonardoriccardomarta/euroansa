@@ -522,6 +522,37 @@ export function InteractivePdfCanvasEditor({
                     >
                       +
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const cnt = Math.max(
+                          2,
+                          Math.min(50, selectedField.boxCount || 16),
+                        );
+                        const xmin = selectedField.xmin ?? 100;
+                        const curXmax = selectedField.xmax ?? xmin + cnt * 17.5;
+                        const cellW = (curXmax - xmin) / cnt;
+                        const nextXmax =
+                          cellW < 14
+                            ? Math.min(965, Math.round(xmin + cnt * 17.5))
+                            : curXmax;
+                        const span = Math.max(cnt * 8, nextXmax - xmin);
+                        const charPositions = Array.from({ length: cnt }, (_, k) =>
+                          Number((xmin + ((k + 0.5) * span) / cnt).toFixed(2)),
+                        );
+                        updateSingleField(selectedField.id, {
+                          layout: "comb",
+                          boxCount: cnt,
+                          xmin,
+                          xmax: xmin + span,
+                          charPositions,
+                        });
+                      }}
+                      title="Distribuisci uniformemente i caratteri nei quadretti (espande se schiacciati)"
+                      className="ml-1 rounded bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-indigo-700"
+                    >
+                      Ricalibra Quadretti
+                    </button>
                   </div>
                 ) : null}
               </>

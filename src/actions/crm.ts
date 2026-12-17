@@ -8,12 +8,18 @@ import {
   appointments,
   applications,
   leads,
-  systemSettings,
   type AgencyDevPhase,
   type BudgetTargets,
   type LeadOutcomeDb,
 } from "@/db/schema";
-import { requireAdmin, requireSession, type SessionUser } from "@/lib/auth";
+import {
+  isAdminLike,
+  requireAdmin,
+  requireSession,
+  type SessionUser,
+} from "@/lib/auth";
+import { DEFAULT_EUROANSA_STUDIO_ID } from "@/lib/config/studio-config";
+import { upsertStudioSettings } from "@/lib/studio-context";
 import { parseEuroExpression } from "@/lib/economics";
 import { createClientFolderAction } from "@/actions/files";
 
@@ -21,18 +27,22 @@ function monthStart(d: Date): Date {
   return new Date(Date.UTC(d.getFullYear(), d.getMonth(), 1));
 }
 
-async function assertOwnBroker(
+function assertOwnBroker(
   session: SessionUser,
   brokerId: string | null | undefined,
+  studioId: string | null | undefined,
 ) {
-  if (session.role === "ADMIN") return false;
-  return brokerId === session.id;
+  if (isAdminLike(session.role)) return false;
+  return (
+    brokerId === session.id &&
+    (studioId ?? DEFAULT_EUROANSA_STUDIO_ID) === session.studioId
+  );
 }
 
 /** Leads / appuntamenti / sviluppo: solo broker. */
 async function requireBroker(): Promise<SessionUser | { error: string }> {
   const session = await requireSession();
-  if (session.role === "ADMIN") {
+  if (isAdminLike(session.role)) {
     return { error: "Sezione riservata ai broker" };
   }
   return session;
@@ -61,13 +71,14 @@ export async function upsertLeadAction(formData: FormData) {
     notes: String(formData.get("notes") ?? "").trim() || null,
     activityMonth,
     brokerId: session.id,
+    studioId: session.studioId,
     updatedAt: new Date(),
   };
 
   if (id) {
     const [row] = await db.select().from(leads).where(eq(leads.id, id)).limit(1);
     if (!row) return { error: "Lead non trovato" };
-    if (!(await assertOwnBroker(session, row.brokerId))) {
+    if (!assertOwnBroker(session, row.brokerId, row.studioId)) {
       return { error: "Forbidden" };
     }
     const [updated] = await db
@@ -89,7 +100,9 @@ export async function deleteLeadAction(id: string) {
   if ("error" in session) return session;
   const [row] = await db.select().from(leads).where(eq(leads.id, id)).limit(1);
   if (!row) return { error: "Lead non trovato" };
-  if (!(await assertOwnBroker(session, row.brokerId))) return { error: "Forbidden" };
+  if (!assertOwnBroker(session, row.brokerId, row.studioId)) {
+    return { error: "Forbidden" };
+  }
   await db.delete(leads).where(eq(leads.id, id));
   revalidatePath("/dashboard/leads");
   return { ok: true };
@@ -123,6 +136,7 @@ export async function upsertAppointmentAction(formData: FormData) {
     appointmentAt,
     leadId,
     brokerId: session.id,
+    studioId: session.studioId,
     updatedAt: new Date(),
   };
 
@@ -133,7 +147,7 @@ export async function upsertAppointmentAction(formData: FormData) {
       .where(eq(appointments.id, id))
       .limit(1);
     if (!row) return { error: "Appuntamento non trovato" };
-    if (!(await assertOwnBroker(session, row.brokerId))) {
+    if (!assertOwnBroker(session, row.brokerId, row.studioId)) {
       return { error: "Forbidden" };
     }
     const [updated] = await db
@@ -161,7 +175,9 @@ export async function deleteAppointmentAction(id: string) {
     .where(eq(appointments.id, id))
     .limit(1);
   if (!row) return { error: "Appuntamento non trovato" };
-  if (!(await assertOwnBroker(session, row.brokerId))) return { error: "Forbidden" };
+  if (!assertOwnBroker(session, row.brokerId, row.studioId)) {
+    return { error: "Forbidden" };
+  }
   await db.delete(appointments).where(eq(appointments.id, id));
   revalidatePath("/dashboard/appointments");
   return { ok: true };
@@ -187,7 +203,9 @@ export async function createPracticeFromAppointmentAction(
     .where(eq(appointments.id, appointmentId))
     .limit(1);
   if (!row) return { error: "Appuntamento non trovato" };
-  if (!(await assertOwnBroker(session, row.brokerId))) return { error: "Forbidden" };
+  if (!assertOwnBroker(session, row.brokerId, row.studioId)) {
+    return { error: "Forbidden" };
+  }
 
   if (row.applicationId) {
     return { ok: true as const, applicationId: row.applicationId };
@@ -223,6 +241,7 @@ export async function createPracticeFromAppointmentAction(
       loanAmount: row.amount,
       propertyAmount: row.propertyAmount,
       brokerId: row.brokerId ?? session.id,
+      studioId: session.studioId,
       ...(clientEmail && !clientEmail.endsWith("@prontopratica.local")
         ? { clientEmail }
         : {}),
@@ -265,6 +284,7 @@ export async function upsertAgencyDevAction(formData: FormData) {
     appCount: num("appCount"),
     notes: String(formData.get("notes") ?? "").trim() || null,
     brokerId: session.id,
+    studioId: session.studioId,
     updatedAt: new Date(),
   };
 
@@ -275,7 +295,7 @@ export async function upsertAgencyDevAction(formData: FormData) {
       .where(eq(agencyDevelopment.id, id))
       .limit(1);
     if (!row) return { error: "Record non trovato" };
-    if (!(await assertOwnBroker(session, row.brokerId))) {
+    if (!assertOwnBroker(session, row.brokerId, row.studioId)) {
       return { error: "Forbidden" };
     }
     const [updated] = await db
@@ -301,14 +321,16 @@ export async function deleteAgencyDevAction(id: string) {
     .where(eq(agencyDevelopment.id, id))
     .limit(1);
   if (!row) return { error: "Record non trovato" };
-  if (!(await assertOwnBroker(session, row.brokerId))) return { error: "Forbidden" };
+  if (!assertOwnBroker(session, row.brokerId, row.studioId)) {
+    return { error: "Forbidden" };
+  }
   await db.delete(agencyDevelopment).where(eq(agencyDevelopment.id, id));
   revalidatePath("/dashboard/sviluppo");
   return { ok: true };
 }
 
 export async function updateBudgetTargetsAction(formData: FormData) {
-  await requireAdmin();
+  const session = await requireAdmin();
 
   const product = (key: keyof BudgetTargets): BudgetTargets[typeof key] => ({
     erogato: parseEuroExpression(formData.get(`${key}Erogato`)) ?? 0,
@@ -328,27 +350,7 @@ export async function updateBudgetTargetsAction(formData: FormData) {
 
   const budgetYear = String(formData.get("budgetYear") ?? "2026").trim() || "2026";
 
-  const [existing] = await db
-    .select()
-    .from(systemSettings)
-    .where(eq(systemSettings.id, "global"))
-    .limit(1);
-
-  if (existing) {
-    await db
-      .update(systemSettings)
-      .set({ budgetTargets, budgetYear })
-      .where(eq(systemSettings.id, "global"));
-  } else {
-    await db.insert(systemSettings).values({
-      id: "global",
-      secretaryEmail:
-        process.env.SECRETARY_EMAIL_DEFAULT ?? "segreteria@example.com",
-      brokerName: "Broker",
-      budgetTargets,
-      budgetYear,
-    });
-  }
+  await upsertStudioSettings(session.studioId, { budgetTargets, budgetYear });
 
   revalidatePath("/dashboard/budget");
   revalidatePath("/dashboard/settings");

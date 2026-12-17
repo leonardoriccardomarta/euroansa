@@ -1,12 +1,16 @@
 "use server";
 
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { applications, users } from "@/db/schema";
-import { requireSession } from "@/lib/auth";
+import { isAdminLike, requireSession } from "@/lib/auth";
 import { getAppBaseUrl } from "@/lib/app-url";
-import { defaultStorageFolders } from "@/lib/config/documents";
+import {
+  DEFAULT_EUROANSA_STUDIO_ID,
+  resolveStudioStorageFolders,
+} from "@/lib/config/studio-config";
+import { getStudioConfigAndFolder } from "@/lib/studio-context";
 import { practiceStoragePrefix } from "@/lib/storage/blob";
 import {
   TUTORIAL_CLIENT_NAME,
@@ -41,12 +45,20 @@ export async function resetTutorialAction() {
  */
 export async function ensureTutorialPracticeAction() {
   const session = await requireSession();
-  const email = tutorialClientEmail(session.id);
+  const email =
+    session.studioId === DEFAULT_EUROANSA_STUDIO_ID
+      ? tutorialClientEmail(session.id)
+      : `tutorial.${session.id.replace(/-/g, "").slice(0, 14)}.${session.studioId.replace(/-/g, "").slice(0, 8)}@prontopratica.local`;
 
   const [existing] = await db
     .select({ id: applications.id })
     .from(applications)
-    .where(eq(applications.clientEmail, email))
+    .where(
+      and(
+        eq(applications.clientEmail, email),
+        eq(applications.studioId, session.studioId),
+      ),
+    )
     .limit(1);
 
   if (existing) {
@@ -65,8 +77,13 @@ export async function ensureTutorialPracticeAction() {
     return { ok: true as const, applicationId: existing.id };
   }
 
-  const folders = defaultStorageFolders(TUTORIAL_CLIENT_NAME);
-  const isAdmin = session.role === "ADMIN";
+  const studioCfg = await getStudioConfigAndFolder(session.studioId);
+  const folders = resolveStudioStorageFolders({
+    config: studioCfg.config,
+    isDefaultEuroansa: studioCfg.isDefaultEuroansa,
+    clientName: TUTORIAL_CLIENT_NAME,
+  });
+  const isAdmin = isAdminLike(session.role);
 
   const [created] = await db
     .insert(applications)
@@ -79,6 +96,7 @@ export async function ensureTutorialPracticeAction() {
       requiredDocumentTypes: TUTORIAL_REQUIRED_DOCS,
       storageFolders: folders,
       brokerId: session.id,
+      studioId: session.studioId,
       isTest: isAdmin,
       driveFolderUrl: null,
       driveFolderId: null,

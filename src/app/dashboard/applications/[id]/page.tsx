@@ -7,15 +7,22 @@ import {
   User,
   Users2,
 } from "lucide-react";
-import { getSession } from "@/lib/auth";
+import { getSession, isAdminLike } from "@/lib/auth";
 import { db } from "@/db";
 import {
   applications,
   documents,
   secretarySendLogs,
-  systemSettings,
   users,
 } from "@/db/schema";
+import {
+  DEFAULT_EUROANSA_STUDIO_ID,
+  buildStudioChecklistCatalog,
+} from "@/lib/config/studio-config";
+import {
+  getStudioConfigAndFolder,
+  getStudioSettings,
+} from "@/lib/studio-context";
 import {
   evaluateChecklist,
   evaluateCoupleChecklist,
@@ -69,12 +76,16 @@ export default async function ApplicationDetailPage({
     .limit(1);
 
   if (!app) notFound();
+  if ((app.studioId ?? DEFAULT_EUROANSA_STUDIO_ID) !== session.studioId) {
+    redirect("/dashboard");
+  }
 
-  if (app.isTest && session.role !== "ADMIN") {
+  const adminLike = isAdminLike(session.role);
+  if (app.isTest && !adminLike) {
     redirect("/dashboard");
   }
   // Broker minori: solo pratiche assegnate
-  if (session.role !== "ADMIN" && app.brokerId !== session.id) {
+  if (!adminLike && app.brokerId !== session.id) {
     redirect("/dashboard");
   }
 
@@ -84,7 +95,7 @@ export default async function ApplicationDetailPage({
   await normalizePracticeDocFolders(id);
   const folders = await syncStorageFoldersForApp(id);
 
-  const [docs, sendLogs, settingsRow, allUsers] = await Promise.all([
+  const [docs, sendLogs, settings, studioCfg, allUsers] = await Promise.all([
     db
       .select()
       .from(documents)
@@ -96,11 +107,8 @@ export default async function ApplicationDetailPage({
       .where(eq(secretarySendLogs.applicationId, id))
       .orderBy(desc(secretarySendLogs.createdAt))
       .limit(8),
-    db
-      .select()
-      .from(systemSettings)
-      .where(eq(systemSettings.id, "global"))
-      .limit(1),
+    getStudioSettings(session.studioId),
+    getStudioConfigAndFolder(session.studioId),
     db
       .select({
         id: users.id,
@@ -108,10 +116,11 @@ export default async function ApplicationDetailPage({
         payoutSharePercent: users.payoutSharePercent,
         overrideOnOthersPercent: users.overrideOnOthersPercent,
       })
-      .from(users),
+      .from(users)
+      .where(eq(users.studioId, session.studioId)),
   ]);
 
-  const [settings] = settingsRow;
+  const studioCatalog = buildStudioChecklistCatalog(studioCfg.config);
 
   const brokerName = current.brokerId
     ? allUsers.find((b) => b.id === current.brokerId)?.name
@@ -127,7 +136,7 @@ export default async function ApplicationDetailPage({
     DEFAULT_COLLABORATOR_SHARE;
   const viewerOverride = viewer?.overrideOnOthersPercent ?? 0;
   const showHiddenOverride =
-    session.role !== "ADMIN" &&
+    !adminLike &&
     viewerOverride > 0 &&
     Boolean(current.brokerId) &&
     current.brokerId !== session.id;
@@ -294,7 +303,7 @@ export default async function ApplicationDetailPage({
           <ApplicationActions
             applicationId={current.id}
             status={current.status}
-            isAdmin={session.role === "ADMIN"}
+            isAdmin={adminLike}
             isTest={current.isTest}
             clientName={current.clientName}
             clientEmail={current.clientEmail}
@@ -307,7 +316,7 @@ export default async function ApplicationDetailPage({
               brokerName?.trim() || settings?.brokerName?.trim() || "Broker"
             }
             sendDocs={docs
-              .filter(isSecretaryPackageDoc)
+              .filter((d) => isSecretaryPackageDoc(d, studioCfg.officeFolderName))
               .map((d) => ({
                 id: d.id,
                 label: d.renamedFileName || d.rawFileName,
@@ -362,6 +371,7 @@ export default async function ApplicationDetailPage({
           applicationId={current.id}
           requiredDocumentTypes={current.requiredDocumentTypes ?? []}
           suggestedPreset={employmentType}
+          studioConfig={studioCfg.config}
         />
       </div>
 
@@ -429,7 +439,7 @@ export default async function ApplicationDetailPage({
                     </div>
                   </div>
                   <ul className="grid gap-2 sm:grid-cols-2">
-                    {sheetRowsForRequired(coupleChecklist.applicant1.required).map((row) => {
+                    {sheetRowsForRequired(coupleChecklist.applicant1.required, studioCatalog).map((row) => {
                       const presentCount = row.types.filter((t) =>
                         coupleChecklist.applicant1.present.includes(t),
                       ).length;
@@ -502,7 +512,7 @@ export default async function ApplicationDetailPage({
                     </div>
                   </div>
                   <ul className="grid gap-2 sm:grid-cols-2">
-                    {sheetRowsForRequired(coupleChecklist.applicant2.required).map((row) => {
+                    {sheetRowsForRequired(coupleChecklist.applicant2.required, studioCatalog).map((row) => {
                       const presentCount = row.types.filter((t) =>
                         coupleChecklist.applicant2.present.includes(t),
                       ).length;
@@ -576,7 +586,7 @@ export default async function ApplicationDetailPage({
                       </div>
                     </div>
                     <ul className="grid gap-2 sm:grid-cols-2">
-                      {sheetRowsForRequired(coupleChecklist.immobile.required).map((row) => {
+                      {sheetRowsForRequired(coupleChecklist.immobile.required, studioCatalog).map((row) => {
                         const presentCount = row.types.filter((t) =>
                           coupleChecklist.immobile.present.includes(t),
                         ).length;
@@ -628,7 +638,7 @@ export default async function ApplicationDetailPage({
               </div>
             ) : (
               <ul className="mt-4 grid gap-2 sm:grid-cols-2">
-                {sheetRowsForRequired(checklist.required).map((row) => {
+                {sheetRowsForRequired(checklist.required, studioCatalog).map((row) => {
                   const presentCount = row.types.filter((t) =>
                     checklist.present.includes(t),
                   ).length;
@@ -764,6 +774,7 @@ export default async function ApplicationDetailPage({
         requiredDocumentTypes={current.requiredDocumentTypes ?? []}
         folders={folders}
         isCouple={Boolean(current.isCouple)}
+        officeFolderName={studioCfg.officeFolderName}
       />
 
       <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">

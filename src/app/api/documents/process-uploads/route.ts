@@ -3,7 +3,8 @@ import { NextResponse } from "next/server";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import { applications, documents } from "@/db/schema";
-import { getSession } from "@/lib/auth";
+import { getSession, isAdminLike } from "@/lib/auth";
+import { DEFAULT_EUROANSA_STUDIO_ID } from "@/lib/config/studio-config";
 import { setApplicationPipelineError } from "@/lib/applications/errors";
 import { processDirectUploads } from "@/lib/pipeline";
 import { sanitizeFolderName } from "@/lib/config/documents";
@@ -55,6 +56,7 @@ export async function POST(req: Request) {
   const [app] = await db
     .select({
       id: applications.id,
+      studioId: applications.studioId,
       brokerId: applications.brokerId,
       isTest: applications.isTest,
       clientName: applications.clientName,
@@ -66,10 +68,14 @@ export async function POST(req: Request) {
   if (!app) {
     return NextResponse.json({ error: "Pratica non trovata" }, { status: 404 });
   }
-  if (app.isTest && session.role !== "ADMIN") {
+  const adminLike = isAdminLike(session.role);
+  if ((app.studioId ?? DEFAULT_EUROANSA_STUDIO_ID) !== session.studioId) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
-  if (session.role !== "ADMIN" && app.brokerId !== session.id) {
+  if (app.isTest && !adminLike) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  if (!adminLike && app.brokerId !== session.id) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

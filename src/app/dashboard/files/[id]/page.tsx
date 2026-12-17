@@ -2,10 +2,10 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { asc, desc, eq } from "drizzle-orm";
 import { ChevronLeft, Folder } from "lucide-react";
-import { getSession } from "@/lib/auth";
+import { getSession, isAdminLike } from "@/lib/auth";
 import { db } from "@/db";
 import { applications, documents } from "@/db/schema";
-import { DOCUMENT_TYPE_LABELS } from "@/lib/config/documents";
+import { DEFAULT_EUROANSA_STUDIO_ID } from "@/lib/config/studio-config";
 import { syncStorageFoldersForApp } from "@/actions/files";
 import { isLegacyDriveKey } from "@/lib/storage/paths";
 import {
@@ -37,8 +37,12 @@ export default async function ClientFilesPage({
     .limit(1);
 
   if (!app) notFound();
-  if (app.isTest && session.role !== "ADMIN") redirect("/dashboard/files");
-  if (session.role !== "ADMIN" && app.brokerId !== session.id) {
+  if ((app.studioId ?? DEFAULT_EUROANSA_STUDIO_ID) !== session.studioId) {
+    redirect("/dashboard/files");
+  }
+  const adminLike = isAdminLike(session.role);
+  if (app.isTest && !adminLike) redirect("/dashboard/files");
+  if (!adminLike && app.brokerId !== session.id) {
     redirect("/dashboard/files");
   }
 

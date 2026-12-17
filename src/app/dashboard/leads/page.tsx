@@ -1,8 +1,9 @@
 import { redirect } from "next/navigation";
-import { desc, eq } from "drizzle-orm";
-import { getSession } from "@/lib/auth";
+import { and, desc, eq } from "drizzle-orm";
+import { getSession, isAdminLike } from "@/lib/auth";
 import { db } from "@/db";
-import { leads, systemSettings } from "@/db/schema";
+import { leads } from "@/db/schema";
+import { getStudioSettings } from "@/lib/studio-context";
 import { LeadsClient } from "@/components/dashboard/leads-client";
 import { DEFAULT_PROVENANCE_OPTIONS } from "@/lib/economics";
 
@@ -11,19 +12,15 @@ export const dynamic = "force-dynamic";
 export default async function LeadsPage() {
   const session = await getSession();
   if (!session) redirect("/login");
-  if (session.role === "ADMIN") redirect("/dashboard");
+  if (isAdminLike(session.role)) redirect("/dashboard");
 
-  const [rawRows, settings] = await Promise.all([
+  const [rawRows, studioSettings] = await Promise.all([
     db
       .select()
       .from(leads)
-      .where(eq(leads.brokerId, session.id))
+      .where(and(eq(leads.brokerId, session.id), eq(leads.studioId, session.studioId)))
       .orderBy(desc(leads.updatedAt)),
-    db
-      .select()
-      .from(systemSettings)
-      .where(eq(systemSettings.id, "global"))
-      .limit(1),
+    getStudioSettings(session.studioId),
   ]);
 
   const rows = rawRows.map((r) => ({
@@ -32,8 +29,8 @@ export default async function LeadsPage() {
   }));
 
   const provenance =
-    settings[0]?.provenanceOptions?.length
-      ? settings[0].provenanceOptions
+    studioSettings.provenanceOptions?.length
+      ? studioSettings.provenanceOptions
       : [...DEFAULT_PROVENANCE_OPTIONS];
 
   return (

@@ -25,13 +25,19 @@ ${params.signature}`,
 }
 
 /** Doc candidati al pacchetto segreteria (storage sito). */
-export function isSecretaryPackageDoc(doc: {
-  driveFileId: string | null;
-  isValid: boolean;
-  filePurged?: boolean | null;
-  storageSubfolder?: string | null;
-}): boolean {
+export function isSecretaryPackageDoc(
+  doc: {
+    driveFileId: string | null;
+    isValid: boolean;
+    filePurged?: boolean | null;
+    storageSubfolder?: string | null;
+  },
+  customOfficeFolder?: string | null,
+): boolean {
   if (doc.filePurged) return false;
   if (!doc.driveFileId || !isSiteStorageKey(doc.driveFileId)) return false;
-  return doc.isValid || isEuroansaFolder(doc.storageSubfolder ?? "");
+  return (
+    doc.isValid ||
+    isEuroansaFolder(doc.storageSubfolder ?? "", customOfficeFolder)
+  );
 }

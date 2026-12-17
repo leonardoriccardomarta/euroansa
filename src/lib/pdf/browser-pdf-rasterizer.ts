@@ -205,3 +205,43 @@ export function snapAllFieldsWithRasterizedPages(
   }
   return current;
 }
+
+/**
+ * Ricomprime una pagina già rasterizzata (mantenendo intatto `rasterizedPages` ad alta risoluzione per lo snapper)
+ * quando il PDF sorgente supera 1.8 MB o ha molte pagine, così tutte le pagine rientrano nel budget payload AI.
+ */
+export async function recompressPageJpegForAi(
+  page: RasterizedPdfPage,
+  maxWidthPx = 1020,
+  quality = 0.62,
+): Promise<Blob> {
+  if (typeof window === "undefined") return page.jpegBlob;
+  const scale = page.width > maxWidthPx ? maxWidthPx / page.width : 1;
+  const targetW = Math.max(1, Math.round(page.width * scale));
+  const targetH = Math.max(1, Math.round(page.height * scale));
+
+  const srcCanvas = document.createElement("canvas");
+  srcCanvas.width = page.width;
+  srcCanvas.height = page.height;
+  const srcCtx = srcCanvas.getContext("2d");
+  if (!srcCtx) return page.jpegBlob;
+
+  const imgData = srcCtx.createImageData(page.width, page.height);
+  imgData.data.set(page.rgba);
+  srcCtx.putImageData(imgData, 0, 0);
+
+  if (scale === 1) {
+    return canvasToJpegBlob(srcCanvas, quality);
+  }
+
+  const outCanvas = document.createElement("canvas");
+  outCanvas.width = targetW;
+  outCanvas.height = targetH;
+  const outCtx = outCanvas.getContext("2d");
+  if (!outCtx) return page.jpegBlob;
+
+  outCtx.fillStyle = "#ffffff";
+  outCtx.fillRect(0, 0, targetW, targetH);
+  outCtx.drawImage(srcCanvas, 0, 0, targetW, targetH);
+  return canvasToJpegBlob(outCanvas, quality);
+}

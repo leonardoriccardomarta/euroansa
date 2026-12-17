@@ -1,16 +1,18 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useEffect, useOptimistic, useState, useTransition } from "react";
+import { useEffect, useMemo, useOptimistic, useState, useTransition } from "react";
 import { updateRequiredDocumentsAction } from "@/actions/applications";
 import type { DocumentType, EmploymentType } from "@/db/schema";
 import {
   CHECKLIST_PRESETS,
   EMPLOYMENT_TYPE_LABELS,
-  SHEET_SECTIONS,
   type SheetChecklistItem,
   type SheetSection,
 } from "@/lib/config/documents";
+import {
+  buildStudioChecklistCatalog,
+  type StudioCustomConfig,
+} from "@/lib/config/studio-config";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 
@@ -51,12 +53,17 @@ export function RequiredDocsEditor({
   applicationId,
   requiredDocumentTypes,
   suggestedPreset,
+  studioConfig,
 }: {
   applicationId: string;
   requiredDocumentTypes: DocumentType[];
   suggestedPreset?: EmploymentType;
+  studioConfig?: StudioCustomConfig | null;
 }) {
-  const router = useRouter();
+  const catalog = useMemo(
+    () => buildStudioChecklistCatalog(studioConfig),
+    [studioConfig],
+  );
   const [pending, startTransition] = useTransition();
   const [selected, setSelected] = useOptimistic(requiredDocumentTypes);
   const [incomeFocus, setIncomeFocus] = useState<IncomeSubtitle>(
@@ -125,7 +132,7 @@ export function RequiredDocsEditor({
   function applyPreset(preset: EmploymentType) {
     const sub = presetToIncomeSubtitle(preset);
     if (sub) setIncomeFocus(sub);
-    save([...(CHECKLIST_PRESETS[preset] ?? [])]);
+    save([...(catalog.presets[preset] ?? CHECKLIST_PRESETS[preset] ?? [])]);
   }
 
   return (
@@ -156,7 +163,7 @@ export function RequiredDocsEditor({
       </div>
 
       <div className="space-y-6">
-        {SHEET_SECTIONS.map((section, idx) => (
+        {catalog.sections.map((section, idx) => (
           <div key={`${section.title}-${section.subtitle ?? idx}`}>
             <p className="text-center text-xs font-bold uppercase tracking-wide text-slate-800">
               {section.title}

@@ -11,13 +11,17 @@ import {
   type ApplicationStatus,
   type ExtractedDocumentData,
 } from "@/db/schema";
-import { requireSession, type SessionUser } from "@/lib/auth";
+import { isAdminLike, requireSession, type SessionUser } from "@/lib/auth";
 import {
   APPLICATION_STATUS_LABELS,
-  defaultStorageFolders,
   isBancaFolder,
   isEuroansaFolder,
 } from "@/lib/config/documents";
+import { resolveStudioStorageFolders } from "@/lib/config/studio-config";
+import {
+  assertStudioApplicationAccess,
+  getStudioConfigAndFolder,
+} from "@/lib/studio-context";
 import {
   buildPracticeMasterDossier,
   type PracticeMasterDossier,
@@ -137,6 +141,7 @@ async function assertCanAccessApplication(
       ok: true;
       app: {
         id: string;
+        studioId: string | null;
         clientName: string;
         isCouple: boolean;
         coApplicantName: string | null;
@@ -147,32 +152,17 @@ async function assertCanAccessApplication(
     }
   | { ok: false; error: string }
 > {
-  const [app] = await db
-    .select({
-      id: applications.id,
-      clientName: applications.clientName,
-      isCouple: applications.isCouple,
-      coApplicantName: applications.coApplicantName,
-      storageFolders: applications.storageFolders,
-      brokerId: applications.brokerId,
-      isTest: applications.isTest,
-    })
-    .from(applications)
-    .where(eq(applications.id, applicationId))
-    .limit(1);
-
-  if (!app) {
-    return { ok: false, error: "Pratica cliente non trovata." };
+  const res = await assertStudioApplicationAccess(session, applicationId);
+  if ("error" in res) {
+    return {
+      ok: false,
+      error:
+        res.error === "Forbidden"
+          ? "Non hai accesso a questa pratica."
+          : res.error,
+    };
   }
-  if (session.role !== "ADMIN") {
-    if (app.isTest || app.brokerId !== session.id) {
-      return {
-        ok: false,
-        error: "Non hai accesso a questa pratica.",
-      };
-    }
-  }
-  return { ok: true, app };
+  return { ok: true, app: res.app };
 }
 
 /**
@@ -182,16 +172,17 @@ export async function getClientFoldersForCompilerAction(): Promise<
   ClientFolderSummary[]
 > {
   const session = await requireSession();
+  const adminLike = isAdminLike(session.role);
 
-  const whereClause =
-    session.role === "ADMIN"
-      ? undefined
-      : and(
-          eq(applications.brokerId, session.id),
-          eq(applications.isTest, false),
-        );
+  const whereClause = adminLike
+    ? eq(applications.studioId, session.studioId)
+    : and(
+        eq(applications.studioId, session.studioId),
+        eq(applications.brokerId, session.id),
+        eq(applications.isTest, false),
+      );
 
-  const baseQuery = db
+  const allApps = await db
     .select({
       id: applications.id,
       clientName: applications.clientName,
@@ -204,11 +195,9 @@ export async function getClientFoldersForCompilerAction(): Promise<
       employmentType: applications.employmentType,
       relazioneStorageKey: applications.relazioneStorageKey,
     })
-    .from(applications);
-
-  const allApps = whereClause
-    ? await baseQuery.where(whereClause).orderBy(desc(applications.updatedAt))
-    : await baseQuery.orderBy(desc(applications.updatedAt));
+    .from(applications)
+    .where(whereClause)
+    .orderBy(desc(applications.updatedAt));
 
   return allApps.map((a) => ({
     id: a.id,
@@ -242,7 +231,7 @@ export async function getPracticeDossierAction(
 }
 
 /**
- * 2b. Elenca i PDF già caricati nelle cartelle della pratica (es. moduli in BANCA o EUROANSA)
+ * 2b. Elenca i PDF già caricati nelle cartelle della pratica (es. moduli in BANCA o cartella studio)
  *     e le cartelle di destinazione disponibili per salvare il PDF compilato direttamente nella pratica.
  */
 export async function getPracticePdfTemplatesAction(
@@ -258,6 +247,11 @@ export async function getPracticePdfTemplatesAction(
   const session = await requireSession();
   const access = await assertCanAccessApplication(applicationId, session);
   if (!access.ok) return access;
+
+  const studioCfg = await getStudioConfigAndFolder(
+    access.app.studioId ?? session.studioId,
+  );
+  const officeFolder = studioCfg.officeFolderName;
 
   const docs = await db
     .select({
@@ -286,13 +280,15 @@ export async function getPracticePdfTemplatesAction(
       return name.endsWith(".pdf") || d.driveFileId.toLowerCase().endsWith(".pdf");
     })
     .sort((a, b) => {
-      // Metti in cima i moduli già presenti in EUROANSA o BANCA
+      // Metti in cima i moduli già presenti nella cartella studio o BANCA
       const aScore =
-        isEuroansaFolder(a.storageSubfolder) || isBancaFolder(a.storageSubfolder)
+        isEuroansaFolder(a.storageSubfolder, officeFolder) ||
+        isBancaFolder(a.storageSubfolder)
           ? 0
           : 1;
       const bScore =
-        isEuroansaFolder(b.storageSubfolder) || isBancaFolder(b.storageSubfolder)
+        isEuroansaFolder(b.storageSubfolder, officeFolder) ||
+        isBancaFolder(b.storageSubfolder)
           ? 0
           : 1;
       return aScore - bScore;
@@ -300,7 +296,7 @@ export async function getPracticePdfTemplatesAction(
     .map((d) => ({
       id: d.id,
       fileName: d.renamedFileName || d.rawFileName,
-      subfolder: (d.storageSubfolder || "EUROANSA").trim(),
+      subfolder: (d.storageSubfolder || officeFolder).trim(),
       customLabel: d.customLabel,
       documentType: d.documentType,
       createdAtIso: d.createdAt.toISOString(),
@@ -309,14 +305,16 @@ export async function getPracticePdfTemplatesAction(
   const baseFolders =
     access.app.storageFolders && access.app.storageFolders.length > 0
       ? access.app.storageFolders
-      : defaultStorageFolders(
-          access.app.clientName,
-          access.app.isCouple,
-          access.app.coApplicantName,
-        );
+      : resolveStudioStorageFolders({
+          config: studioCfg.config,
+          isDefaultEuroansa: studioCfg.isDefaultEuroansa,
+          clientName: access.app.clientName,
+          isCouple: access.app.isCouple,
+          coApplicantName: access.app.coApplicantName,
+        });
 
-  // Metti EUROANSA e BANCA in cima come destinazioni preferite per i moduli compilati
-  const orderedSet = new Set<string>(["EUROANSA", "BANCA"]);
+  // Metti cartella studio e BANCA in cima come destinazioni preferite per i moduli compilati
+  const orderedSet = new Set<string>([officeFolder, "BANCA"]);
   for (const f of baseFolders) {
     if (f.trim()) orderedSet.add(f.trim());
   }
@@ -409,6 +407,11 @@ export async function saveCompiledPdfToPracticeAction(params: {
     );
     if (!access.ok) return access;
 
+    const studioCfg = await getStudioConfigAndFolder(
+      access.app.studioId ?? session.studioId,
+    );
+    const officeFolder = studioCfg.officeFolderName;
+
     const cleanB64 = (params.pdfBase64 || "")
       .trim()
       .replace(/^data:application\/pdf;base64,/, "");
@@ -417,7 +420,7 @@ export async function saveCompiledPdfToPracticeAction(params: {
       return { ok: false, error: "Il PDF compilato è vuoto." };
     }
 
-    const subfolder = (params.targetSubfolder || "EUROANSA").trim() || "EUROANSA";
+    const subfolder = (params.targetSubfolder || officeFolder).trim() || officeFolder;
     const baseRaw = (params.fileName || "Modulo_Compilato.pdf")
       .replace(/[\\/]+/g, "_")
       .replace(/\.pdf$/i, "")
@@ -435,8 +438,12 @@ export async function saveCompiledPdfToPracticeAction(params: {
     const fileHash = createHash("sha256").update(buffer).digest("hex");
     const extractedMeta: ExtractedDocumentData = isBancaFolder(subfolder)
       ? { bancaDocType: "Documento_Banca" }
-      : isEuroansaFolder(subfolder)
-        ? { euroansaDocType: "Modulo_Euroansa" }
+      : isEuroansaFolder(subfolder, officeFolder)
+        ? {
+            euroansaDocType: studioCfg.isDefaultEuroansa
+              ? "Modulo_Euroansa"
+              : `Modulo_${officeFolder}`,
+          }
         : {};
 
     // Se esiste già un file con lo stesso nome nella stessa sottocartella, aggiorna la riga evitando duplicati
@@ -497,11 +504,13 @@ export async function saveCompiledPdfToPracticeAction(params: {
     const currentFolders =
       access.app.storageFolders && access.app.storageFolders.length > 0
         ? access.app.storageFolders
-        : defaultStorageFolders(
-            access.app.clientName,
-            access.app.isCouple,
-            access.app.coApplicantName,
-          );
+        : resolveStudioStorageFolders({
+            config: studioCfg.config,
+            isDefaultEuroansa: studioCfg.isDefaultEuroansa,
+            clientName: access.app.clientName,
+            isCouple: access.app.isCouple,
+            coApplicantName: access.app.coApplicantName,
+          });
     if (!currentFolders.includes(subfolder)) {
       await db
         .update(applications)
@@ -563,7 +572,7 @@ REGOLE CRITICHE:
    - Per le crocette chiaramente deducibili dal dossier (es. finalità acquisto prima casa, sesso M/F, Under 36 = ${params.dossier.loan.isUnder36}, stato civile, regime patrimoniale se presente nelle note relazione) imposta "true" o "false".
    - Per consensi marketing/profilazione/commerciali facoltativi imposta "false" di default (l'operatore potrà barrarli manualmente).
 4. LUOGO E DATA FIRMA:
-   - Luogo firma: "${params.dossier.operation.signLocation || "INZAGO"}", Data firma: "${params.dossier.operation.signDate}".
+   - Luogo firma: "${params.dossier.operation.signLocation || ""}", Data firma: "${params.dossier.operation.signDate}".
 
 Restituisci SOLO un oggetto JSON { [nomeCampoEsatto]: valoreStringa }.`;
 
@@ -803,7 +812,7 @@ REGOLE GEOMETRICHE MILLIMETRICHE (box_2d = [ymin, xmin, ymax, xmax] con interi d
 1. DISTINGUI CON PRECISIONE LA GEOMETRIA ("layout") DI OGNI CAMPO TESTO (kind="text"):
    - layout = "comb" (GRIGLIA A QUADRETTI / CASELLE SINGOLE PER OGNI LETTERA O CIFRA, es. |_|_|_|_| o file di quadratini affiancati per Codice Fiscale, CAP, Provincia, IBAN, Telefono, Data a caselle, Cognome/Nome/Comune a quadretti):
      * CONTA CON ESTREMA PRECISIONE il numero esatto di quadretti contigui e imposta boxCount = <numero intero di quadretti> (es. Codice Fiscale = 16, CAP = 5, Provincia = 2, IBAN = 27).
-     * box_2d = [ymin, xmin, ymax, xmax] DEVE partire esattamente dal BORDO SINISTRO ESTERNO del 1° quadretto (xmin) e finire esattamente sul BORDO DESTRO ESTERNO dell'ULTIMO quadretto (xmax), e dal bordo superiore (ymin) al bordo inferiore (ymax) dei quadretti! NON includere MAI l'etichetta stampata a sinistra o sopra i quadretti dentro box_2d!
+     * box_2d = [ymin, xmin, ymax, xmax] DEVE partire esattamente dal BORDO SINISTRO ESTERNO del 1° quadretto (xmin) e finire esattamente sul BORDO DESTRO ESTERNO dell'ULTIMO quadretto (xmax, es. includendo TUTTE le 16 caselle del Codice Fiscale fino alla 16ª casella senza fermarsi a metà!), e dal bordo superiore (ymin) al bordo inferiore (ymax) dei quadretti! NON includere MAI l'etichetta stampata a sinistra o sopra i quadretti dentro box_2d!
      * DATE A QUADRETTI SEPARATI: Se una data ha gruppi di quadretti separati da barre "/" o spazi stampati (es. [G][G] / [M][M] / [A][A][A][A]), crea 3 CAMPI "comb" DISTINTI:
        1) "... - Giorno" con layout="comb", boxCount=2, value="GG" (es. "01")
        2) "... - Mese" con layout="comb", boxCount=2, value="MM" (es. "05")
@@ -814,7 +823,7 @@ REGOLE GEOMETRICHE MILLIMETRICHE (box_2d = [ymin, xmin, ymax, xmax] con interi d
      * Se dentro il riquadro in alto a sinistra c'è una piccola dicitura stampata (es. "Cognome", "Indirizzo"), imposta ymin APPENA SOTTO quella piccola dicitura e ymax sul bordo inferiore interno del riquadro, così il testo compilato cade nella parte bianca libera del riquadro senza sovrapporsi alla dicitura!
    - layout = "line" (RIGA PUNTINATA O CONTINUA A DESTRA DI UN'ETICHETTA, es. "Il sottoscritto .................."):
      * boxCount = 0.
-     * xmin DEVE iniziare SUBITO DOPO la fine della parola/due-punti stampati (MAI sopra l'etichetta stampata!), ymax DEVE coincidere esattamente con la linea puntinata/continua su cui appoggia la scrittura, e ymin circa 16 unità sopra ymax.
+     * xmin DEVE iniziare SUBITO DOPO la fine della parola/due-punti stampati (MAI sopra l'etichetta stampata!), ymax DEVE coincidere esattamente con la linea puntinata/continua su cui appoggia la scrittura, e ymin circa 16 unità sopra ymax. NON includere mai il testo della riga precedente o successiva.
 
 2. REGOLE PER TUTTE LE CROCETTE / CHECKBOX (kind="checkbox", category="Crocette & Consensi"):
    - Rileva TUTTE le caselline quadrate [ ] o tonde ( ) del modulo.
@@ -869,7 +878,6 @@ REGOLE GEOMETRICHE MILLIMETRICHE (box_2d = [ymin, xmin, ymax, xmax] con interi d
                   type: Type.ARRAY,
                   items: { type: Type.INTEGER },
                 },
-                fontSize: { type: Type.NUMBER },
               },
               required: [
                 "label",
@@ -925,7 +933,6 @@ REGOLE GEOMETRICHE MILLIMETRICHE (box_2d = [ymin, xmin, ymax, xmax] con interi d
       ymin?: number;
       xmax?: number;
       ymax?: number;
-      fontSize?: number;
     }>;
     signatureSlots?: Array<{
       label: string;
@@ -1003,7 +1010,6 @@ REGOLE GEOMETRICHE MILLIMETRICHE (box_2d = [ymin, xmin, ymax, xmax] con interi d
       ymin,
       xmax,
       ymax,
-      fontSize: f.fontSize,
     });
   }
 
@@ -1182,7 +1188,7 @@ export async function analyzePdfForCompilationAction(
           lower.includes("firma_luogo") ||
           (lower.includes("luogo") && !lower.includes("nasc"))
         ) {
-          nextVal = dossier.operation.signLocation || "INZAGO";
+          nextVal = dossier.operation.signLocation || "";
         }
         if (
           lower.includes("data_firma") ||

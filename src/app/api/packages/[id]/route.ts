@@ -45,7 +45,11 @@ export async function GET(
 
   for (const file of files) {
     try {
-      const buffer = await loadPackageFileBuffer(file.storageKey, app.brokerId);
+      const buffer = await loadPackageFileBuffer(
+        file.storageKey,
+        app.brokerId,
+        app.studioId,
+      );
       zip.file(file.name, buffer);
       added += 1;
     } catch (err) {

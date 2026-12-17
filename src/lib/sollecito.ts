@@ -1,20 +1,26 @@
 import { sheetRowsForRequired } from "@/lib/config/documents";
 import type { ChecklistResult } from "@/lib/checklist";
 
-function formatBrokerSignature(brokerName?: string): string {
+function formatBrokerSignature(
+  brokerName?: string,
+  studioName?: string,
+): string {
   const b = (brokerName || "").trim();
-  if (!b) return "Euroansa Inzago";
-  if (/euroansa/i.test(b)) return b;
-  return `${b} - Euroansa Inzago`;
+  const s = (studioName || "").trim() || "Euroansa Inzago";
+  if (!b) return s;
+  if (b.toLowerCase().includes(s.toLowerCase()) || /euroansa/i.test(b)) return b;
+  return `${b} - ${s}`;
 }
 
 export function buildSollecitoMessage(params: {
   clientName: string;
   brokerName: string;
+  studioName?: string;
   checklist: ChecklistResult;
 }): string {
-  const clientFirstName = params.clientName.trim().split(/\s+/)[0] || params.clientName;
-  const signature = formatBrokerSignature(params.brokerName);
+  const clientFirstName =
+    params.clientName.trim().split(/\s+/)[0] || params.clientName;
+  const signature = formatBrokerSignature(params.brokerName, params.studioName);
 
   if (params.checklist.isUnset) {
     return `Ciao ${clientFirstName},

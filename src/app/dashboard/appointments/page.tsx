@@ -1,8 +1,9 @@
 import { redirect } from "next/navigation";
-import { desc, eq } from "drizzle-orm";
-import { getSession } from "@/lib/auth";
+import { and, desc, eq } from "drizzle-orm";
+import { getSession, isAdminLike } from "@/lib/auth";
 import { db } from "@/db";
-import { appointments, systemSettings } from "@/db/schema";
+import { appointments } from "@/db/schema";
+import { getStudioSettings } from "@/lib/studio-context";
 import { AppointmentsClient } from "@/components/dashboard/appointments-client";
 import { DEFAULT_PROVENANCE_OPTIONS } from "@/lib/economics";
 
@@ -11,19 +12,20 @@ export const dynamic = "force-dynamic";
 export default async function AppointmentsPage() {
   const session = await getSession();
   if (!session) redirect("/login");
-  if (session.role === "ADMIN") redirect("/dashboard");
+  if (isAdminLike(session.role)) redirect("/dashboard");
 
-  const [rawRows, settings] = await Promise.all([
+  const [rawRows, studioSettings] = await Promise.all([
     db
       .select()
       .from(appointments)
-      .where(eq(appointments.brokerId, session.id))
+      .where(
+        and(
+          eq(appointments.brokerId, session.id),
+          eq(appointments.studioId, session.studioId),
+        ),
+      )
       .orderBy(desc(appointments.appointmentAt)),
-    db
-      .select()
-      .from(systemSettings)
-      .where(eq(systemSettings.id, "global"))
-      .limit(1),
+    getStudioSettings(session.studioId),
   ]);
 
   const rows = rawRows.map((r) => ({
@@ -32,8 +34,8 @@ export default async function AppointmentsPage() {
   }));
 
   const provenance =
-    settings[0]?.provenanceOptions?.length
-      ? settings[0].provenanceOptions
+    studioSettings.provenanceOptions?.length
+      ? studioSettings.provenanceOptions
       : [...DEFAULT_PROVENANCE_OPTIONS];
 
   return (

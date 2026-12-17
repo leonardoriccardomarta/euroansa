@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
-import { desc, eq } from "drizzle-orm";
-import { getSession } from "@/lib/auth";
+import { and, desc, eq } from "drizzle-orm";
+import { getSession, isAdminLike } from "@/lib/auth";
 import { db } from "@/db";
 import { agencyDevelopment } from "@/db/schema";
 import { SviluppoClient } from "@/components/dashboard/sviluppo-client";
@@ -10,12 +10,17 @@ export const dynamic = "force-dynamic";
 export default async function SviluppoPage() {
   const session = await getSession();
   if (!session) redirect("/login");
-  if (session.role === "ADMIN") redirect("/dashboard");
+  if (isAdminLike(session.role)) redirect("/dashboard");
 
   const rows = await db
     .select()
     .from(agencyDevelopment)
-    .where(eq(agencyDevelopment.brokerId, session.id))
+    .where(
+      and(
+        eq(agencyDevelopment.brokerId, session.id),
+        eq(agencyDevelopment.studioId, session.studioId),
+      ),
+    )
     .orderBy(desc(agencyDevelopment.updatedAt));
 
   return (

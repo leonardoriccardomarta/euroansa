@@ -2,13 +2,10 @@
 export const APP_NAME =
   process.env.NEXT_PUBLIC_APP_NAME?.trim() || "Prontopratica";
 
-export const APP_TAGLINE = "Gestione pratiche mutuo";
+export const APP_TAGLINE = "Gestione pratiche mutuo multi-studio";
 
-/** Oggetto mail: solo da env `GMAIL_SUBJECT_TAG` (nessun default in codice). */
-export function gmailSubjectTag(): string {
-  const tag = process.env.GMAIL_SUBJECT_TAG?.trim();
-  if (!tag) {
-    throw new Error("Imposta GMAIL_SUBJECT_TAG nell'ambiente");
-  }
-  return tag;
+/** Etichetta oggetto email notifiche interne / segreteria (senza dipendere da lettura mail). */
+export function gmailSubjectTag(studioName?: string | null): string {
+  const clean = studioName?.trim();
+  return `[${clean || APP_NAME}]`;
 }

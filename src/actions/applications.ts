@@ -6,7 +6,6 @@ import { db } from "@/db";
 import {
   applications,
   documents,
-  systemSettings,
   users,
   type ApplicationStatus,
   type DocumentType,
@@ -19,11 +18,15 @@ import {
   sendApplicationToSecretary,
 } from "@/lib/google/secretary-sender";
 import { evaluateChecklist } from "@/lib/checklist";
+import { splitCoupleNames } from "@/lib/config/documents";
+import { resolveStudioStorageFolders } from "@/lib/config/studio-config";
 import {
-  COPPIA_DEFAULT_FOLDERS,
-  defaultStorageFolders,
-  splitCoupleNames,
-} from "@/lib/config/documents";
+  assertStudioApplicationAccess,
+  getStudioById,
+  getStudioConfigAndFolder,
+  getStudioSettings,
+  upsertStudioSettings,
+} from "@/lib/studio-context";
 import { buildSollecitoMessage } from "@/lib/sollecito";
 import { setApplicationPipelineError } from "@/lib/applications/errors";
 import {
@@ -48,24 +51,24 @@ export async function assignBrokerAction(
   applicationId: string,
   brokerId: string | null,
 ) {
-  await requireAdmin();
+  const session = await requireAdmin();
+  const access = await assertStudioApplicationAccess(session, applicationId);
+  if ("error" in access) return { error: access.error };
 
   if (brokerId) {
     const [broker] = await db
-      .select({ id: users.id, role: users.role })
+      .select({ id: users.id, role: users.role, studioId: users.studioId })
       .from(users)
-      .where(eq(users.id, brokerId))
+      .where(
+        and(eq(users.id, brokerId), eq(users.studioId, session.studioId)),
+      )
       .limit(1);
     if (!broker || broker.role !== "BROKER") {
-      return { error: "Seleziona un utente con ruolo Broker" };
+      return { error: "Seleziona un utente con ruolo Broker di questo studio" };
     }
   }
 
-  const [before] = await db
-    .select({ brokerId: applications.brokerId })
-    .from(applications)
-    .where(eq(applications.id, applicationId))
-    .limit(1);
+  const before = access.app;
 
   await db
     .update(applications)
@@ -75,7 +78,7 @@ export async function assignBrokerAction(
     })
     .where(eq(applications.id, applicationId));
 
-  if (brokerId && brokerId !== before?.brokerId) {
+  if (brokerId && brokerId !== before.brokerId) {
     void notifyBrokerAssigned({ applicationId, brokerId }).catch((err) =>
       console.error("notify assign failed", err),
     );
@@ -90,7 +93,9 @@ export async function updateApplicationStatusAction(
   applicationId: string,
   rawStatus: ApplicationStatus,
 ) {
-  await requireSession();
+  const session = await requireSession();
+  const access = await assertStudioApplicationAccess(session, applicationId);
+  if ("error" in access) return { error: access.error };
   const status = normalizeStatus(rawStatus);
   const allowed: ApplicationStatus[] = [
     "IN_ATTESA_RISCONTRO_CLIENTE",
@@ -113,15 +118,7 @@ export async function updateApplicationStatusAction(
     return { error: "Stato non consentito" };
   }
 
-  const [current] = await db
-    .select({
-      status: applications.status,
-      rogitoAt: applications.rogitoAt,
-      preScoringData: applications.preScoringData,
-    })
-    .from(applications)
-    .where(eq(applications.id, applicationId))
-    .limit(1);
+  const current = access.app;
 
   const updatedPreScoring: PreScoringData = {
     ...(current?.preScoringData ?? {
@@ -189,6 +186,9 @@ export async function sendToSecretaryAction(
   },
 ) {
   const session = await requireSession();
+  const access = await assertStudioApplicationAccess(session, applicationId);
+  if ("error" in access) return { error: access.error };
+
   try {
     const result = await sendApplicationToSecretary(applicationId, {
       actorUserId: session.id,
@@ -224,13 +224,9 @@ export async function setApplicationTestAction(
   applicationId: string,
   isTest: boolean,
 ) {
-  await requireAdmin();
-  const [app] = await db
-    .select({ id: applications.id })
-    .from(applications)
-    .where(eq(applications.id, applicationId))
-    .limit(1);
-  if (!app) return { error: "Pratica non trovata" };
+  const session = await requireAdmin();
+  const access = await assertStudioApplicationAccess(session, applicationId);
+  if ("error" in access) return { error: access.error };
 
   await db
     .update(applications)
@@ -244,13 +240,9 @@ export async function setApplicationTestAction(
 
 /** Nuovo token + 7 giorni, senza reinviare email. */
 export async function regeneratePackageLinkAction(applicationId: string) {
-  await requireSession();
-  const [app] = await db
-    .select({ id: applications.id })
-    .from(applications)
-    .where(eq(applications.id, applicationId))
-    .limit(1);
-  if (!app) return { error: "Pratica non trovata" };
+  const session = await requireSession();
+  const access = await assertStudioApplicationAccess(session, applicationId);
+  if ("error" in access) return { error: access.error };
 
   try {
     const result = await regeneratePackageToken(applicationId);
@@ -269,13 +261,9 @@ export async function regeneratePackageLinkAction(applicationId: string) {
 
 /** Elimina pratica + documenti DB + file R2. Solo admin. */
 export async function deleteApplicationAction(applicationId: string) {
-  await requireAdmin();
-  const [app] = await db
-    .select({ id: applications.id })
-    .from(applications)
-    .where(eq(applications.id, applicationId))
-    .limit(1);
-  if (!app) return { error: "Pratica non trovata" };
+  const session = await requireAdmin();
+  const access = await assertStudioApplicationAccess(session, applicationId);
+  if ("error" in access) return { error: access.error };
 
   try {
     await deletePracticeBlobs(applicationId);
@@ -292,18 +280,15 @@ export async function uploadRelazioneAction(
   applicationId: string,
   formData: FormData,
 ) {
-  await requireSession();
+  const session = await requireSession();
+  const access = await assertStudioApplicationAccess(session, applicationId);
+  if ("error" in access) return { error: access.error };
+  const { app } = access;
+
   const file = formData.get("relazione") as File | null;
   if (!file || file.size === 0) {
     return { error: "Seleziona un file PDF relazione" };
   }
-
-  const [app] = await db
-    .select()
-    .from(applications)
-    .where(eq(applications.id, applicationId))
-    .limit(1);
-  if (!app) return { error: "Pratica non trovata" };
 
   const buffer = Buffer.from(await file.arrayBuffer());
   try {
@@ -344,6 +329,10 @@ export async function uploadDocumentsAction(
   formData: FormData,
 ) {
   const session = await requireSession();
+  const access = await assertStudioApplicationAccess(session, applicationId);
+  if ("error" in access) return { error: access.error };
+  const { app } = access;
+
   const files = formData.getAll("files") as File[];
   const incoming = await Promise.all(
     files
@@ -355,16 +344,10 @@ export async function uploadDocumentsAction(
       })),
   );
 
-  const [app] = await db
-    .select({ brokerId: applications.brokerId })
-    .from(applications)
-    .where(eq(applications.id, applicationId))
-    .limit(1);
-
-  const brokerId = app?.brokerId ?? session.id;
+  const brokerId = app.brokerId ?? session.id;
 
   // Se pratica senza titolare, assegna chi sta caricando
-  if (app && !app.brokerId) {
+  if (!app.brokerId) {
     await db
       .update(applications)
       .set({ brokerId: session.id, updatedAt: new Date() })
@@ -394,24 +377,20 @@ export async function uploadDocumentsAction(
 }
 
 export async function getSollecitoTextAction(applicationId: string) {
-  await requireSession();
-  const [app] = await db
-    .select()
-    .from(applications)
-    .where(eq(applications.id, applicationId))
-    .limit(1);
-  if (!app) return { error: "Pratica non trovata" };
+  const session = await requireSession();
+  const access = await assertStudioApplicationAccess(session, applicationId);
+  if ("error" in access) return { error: access.error };
+  const { app } = access;
+  const studioId = app.studioId ?? session.studioId;
 
-  const docs = await db
-    .select()
-    .from(documents)
-    .where(eq(documents.applicationId, applicationId));
-
-  const [settings] = await db
-    .select()
-    .from(systemSettings)
-    .where(eq(systemSettings.id, "global"))
-    .limit(1);
+  const [docs, settings, studio] = await Promise.all([
+    db
+      .select()
+      .from(documents)
+      .where(eq(documents.applicationId, applicationId)),
+    getStudioSettings(studioId),
+    getStudioById(studioId),
+  ]);
 
   let brokerName = settings?.brokerName ?? "Broker";
   if (app.brokerId) {
@@ -429,6 +408,7 @@ export async function getSollecitoTextAction(applicationId: string) {
   const text = buildSollecitoMessage({
     clientName: app.clientName,
     brokerName,
+    studioName: studio?.name,
     checklist,
   });
 
@@ -441,22 +421,14 @@ export async function sendSollecitoEmailAction(
   emailText: string,
 ) {
   const session = await requireSession();
+  const access = await assertStudioApplicationAccess(session, applicationId);
+  if ("error" in access) return { error: access.error };
+  const { app } = access;
+
   const to = recipientEmail.trim();
   if (!to || !to.includes("@")) {
     return { error: "Inserisci un indirizzo email valido" };
   }
-
-  const [app] = await db
-    .select({
-      id: applications.id,
-      clientName: applications.clientName,
-      brokerId: applications.brokerId,
-    })
-    .from(applications)
-    .where(eq(applications.id, applicationId))
-    .limit(1);
-
-  if (!app) return { error: "Pratica non trovata" };
 
   // Aggiorna l'email del cliente nella pratica se modificata
   await db
@@ -490,7 +462,7 @@ export async function sendSollecitoEmailAction(
       await sendGmailHtml({ to, subject, html }, client);
       sent = true;
     } else {
-      const hub = await getOfficeGoogleHub();
+      const hub = await getOfficeGoogleHub(app.studioId ?? session.studioId);
       if (hub?.googleRefreshToken) {
         const client = oauthClientFromRefreshToken(hub.googleRefreshToken);
         await sendGmailHtml({ to, subject, html }, client);
@@ -521,7 +493,10 @@ export async function updateRequiredDocumentsAction(
   applicationId: string,
   requiredDocumentTypes: DocumentType[],
 ) {
-  await requireSession();
+  const session = await requireSession();
+  const access = await assertStudioApplicationAccess(session, applicationId);
+  if ("error" in access) return { error: access.error };
+
   const cleaned = [
     ...new Set(
       requiredDocumentTypes.filter(
@@ -545,7 +520,7 @@ export async function updateRequiredDocumentsAction(
 }
 
 export async function updateSettingsAction(formData: FormData): Promise<void> {
-  await requireAdmin();
+  const session = await requireAdmin();
   const secretaryEmail = String(formData.get("secretaryEmail") ?? "").trim();
   const brokerName = String(formData.get("brokerName") ?? "").trim();
   const autoSendToSecretary = formData.get("autoSendToSecretary") === "on";
@@ -566,33 +541,13 @@ export async function updateSettingsAction(formData: FormData): Promise<void> {
     ),
   ];
 
-  const [existing] = await db
-    .select()
-    .from(systemSettings)
-    .where(eq(systemSettings.id, "global"))
-    .limit(1);
-
-  if (existing) {
-    await db
-      .update(systemSettings)
-      .set({
-        secretaryEmail,
-        brokerName,
-        autoSendToSecretary,
-        collaboratorSharePercent,
-        provenanceOptions,
-      })
-      .where(eq(systemSettings.id, "global"));
-  } else {
-    await db.insert(systemSettings).values({
-      id: "global",
-      secretaryEmail,
-      brokerName,
-      autoSendToSecretary,
-      collaboratorSharePercent,
-      provenanceOptions,
-    });
-  }
+  await upsertStudioSettings(session.studioId, {
+    secretaryEmail,
+    brokerName,
+    autoSendToSecretary,
+    collaboratorSharePercent,
+    provenanceOptions,
+  });
 
   revalidatePath("/dashboard/settings");
   revalidatePath("/dashboard/rogitate");
@@ -616,24 +571,9 @@ export async function updatePracticeEconomicsAction(
   formData: FormData,
 ) {
   const session = await requireSession();
-  const [app] = await db
-    .select({
-      id: applications.id,
-      brokerId: applications.brokerId,
-      isTest: applications.isTest,
-      status: applications.status,
-      rogitoAt: applications.rogitoAt,
-      clientEmail: applications.clientEmail,
-    })
-    .from(applications)
-    .where(eq(applications.id, applicationId))
-    .limit(1);
-
-  if (!app) return { error: "Pratica non trovata" };
-  if (app.isTest && session.role !== "ADMIN") return { error: "Forbidden" };
-  if (session.role !== "ADMIN" && app.brokerId !== session.id) {
-    return { error: "Forbidden" };
-  }
+  const access = await assertStudioApplicationAccess(session, applicationId);
+  if ("error" in access) return { error: access.error };
+  const { app } = access;
 
   const rogitoRaw = String(formData.get("rogitoAt") ?? "").trim();
   let rogitoAt: Date | null = null;
@@ -709,18 +649,9 @@ export async function cleanupClosedPracticeAction(params: {
   keepRelazione: boolean;
 }) {
   const session = await requireSession();
-  const [app] = await db
-    .select()
-    .from(applications)
-    .where(eq(applications.id, params.applicationId))
-    .limit(1);
-  if (!app) return { error: "Pratica non trovata" };
-  if (app.isTest && session.role !== "ADMIN") {
-    return { error: "Forbidden" };
-  }
-  if (session.role !== "ADMIN" && app.brokerId !== session.id) {
-    return { error: "Forbidden" };
-  }
+  const access = await assertStudioApplicationAccess(session, params.applicationId);
+  if ("error" in access) return { error: access.error };
+  const { app } = access;
   if (app.status !== "ROGITATA") {
     return { error: "Disponibile solo a pratica rogitata" };
   }
@@ -833,17 +764,9 @@ export async function updatePracticeTypeAction(
   },
 ) {
   const session = await requireSession();
-  const [app] = await db
-    .select()
-    .from(applications)
-    .where(eq(applications.id, applicationId))
-    .limit(1);
-
-  if (!app) return { error: "Pratica non trovata" };
-  if (app.isTest && session.role !== "ADMIN") return { error: "Forbidden" };
-  if (session.role !== "ADMIN" && app.brokerId !== session.id) {
-    return { error: "Forbidden" };
-  }
+  const access = await assertStudioApplicationAccess(session, applicationId);
+  if ("error" in access) return { error: access.error };
+  const { app } = access;
 
   const patch: Record<string, unknown> = {
     isCouple: params.isCouple,
@@ -882,11 +805,16 @@ export async function updatePracticeTypeAction(
 
     // Inizializza o include le cartelle radice separate Coppia se mancanti
     const currentFolders = app.storageFolders || [];
-    const defaults = defaultStorageFolders(
-      patch.clientName as string,
-      true,
-      patch.coApplicantName as string,
+    const studioCfg = await getStudioConfigAndFolder(
+      app.studioId ?? session.studioId,
     );
+    const defaults = resolveStudioStorageFolders({
+      config: studioCfg.config,
+      isDefaultEuroansa: studioCfg.isDefaultEuroansa,
+      clientName: patch.clientName as string,
+      isCouple: true,
+      coApplicantName: patch.coApplicantName as string,
+    });
     if (currentFolders.length === 0) {
       patch.storageFolders = defaults;
     } else {

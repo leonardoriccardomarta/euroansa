@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
-import { desc } from "drizzle-orm";
-import { getSession } from "@/lib/auth";
+import { desc, eq } from "drizzle-orm";
+import { getSession, isAdminLike } from "@/lib/auth";
 import { db } from "@/db";
 import { agencyResources } from "@/db/schema";
 import { ResourcesClient } from "@/components/dashboard/resources-client";
@@ -14,6 +14,7 @@ export default async function RisorsePage() {
   const rows = await db
     .select()
     .from(agencyResources)
+    .where(eq(agencyResources.studioId, session.studioId))
     .orderBy(desc(agencyResources.createdAt));
 
   return (
@@ -26,7 +27,7 @@ export default async function RisorsePage() {
       </div>
       <ResourcesClient
         rows={rows}
-        isAdmin={session.role === "ADMIN"}
+        isAdmin={isAdminLike(session.role)}
       />
     </div>
   );

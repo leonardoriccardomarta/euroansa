@@ -1,8 +1,16 @@
 import crypto from "crypto";
 import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { applications, documents, systemSettings, users } from "@/db/schema";
+import { applications, documents, users } from "@/db/schema";
 import type { ApplicationStatus, DocumentAnalysisStatus, DocumentType, ExtractedDocumentData } from "@/db/schema";
+import {
+  DEFAULT_EUROANSA_STUDIO_ID,
+  resolveStudioStorageFolders,
+} from "@/lib/config/studio-config";
+import {
+  getStudioConfigAndFolder,
+  getStudioSettings,
+} from "@/lib/studio-context";
 import { isPlaceholderClientEmail } from "@/lib/client-email";
 import {
   analyzeDocument,
@@ -22,7 +30,6 @@ import {
   BANCA_DOCUMENT_LABELS,
   CHECKLIST_PRESETS,
   clientSurnameShort,
-  defaultStorageFolders,
   EUROANSA_DOCUMENT_LABELS,
   expandMultiSlotTypes,
   FILE_NAME_PREFIX,
@@ -408,20 +415,33 @@ async function findOrCreateApplication(params: {
   clientName: string;
   isTest?: boolean;
   brokerId?: string | null;
+  studioId?: string | null;
 }) {
+  let studioId = params.studioId ?? null;
+  if (!studioId && params.brokerId) {
+    const [brokerRow] = await db
+      .select({ studioId: users.studioId })
+      .from(users)
+      .where(eq(users.id, params.brokerId))
+      .limit(1);
+    studioId = brokerRow?.studioId ?? null;
+  }
+  const effectiveStudioId = studioId ?? DEFAULT_EUROANSA_STUDIO_ID;
+
   const rawEmail = params.email?.trim().toLowerCase() || null;
   const fiscalCode = params.fiscalCode?.trim().toUpperCase() || null;
   const staffSender = rawEmail ? await isStaffMailboxEmail(rawEmail) : false;
   // Mail del broker/ufficio non è l'email del cliente
   const clientEmail = staffSender ? null : rawEmail;
 
-  // 1) Match primario: codice fiscale (anche se il mittente è Filippo con la stessa mail)
+  // 1) Match primario: codice fiscale (stesso studio)
   if (fiscalCode) {
     const [byCf] = await db
       .select()
       .from(applications)
       .where(
         and(
+          eq(applications.studioId, effectiveStudioId),
           eq(applications.clientFiscalCode, fiscalCode),
           inArray(applications.status, [
             ...OPEN_STATUSES,
@@ -433,12 +453,13 @@ async function findOrCreateApplication(params: {
       .limit(1);
     if (byCf) return ensureBrokerOnApp(byCf, params.brokerId);
 
-    // 1b) CF di un cointestatario su pratica COPPIA
+    // 1b) CF di un cointestatario su pratica COPPIA (stesso studio)
     const [byCoupleCf] = await db
       .select()
       .from(applications)
       .where(
         and(
+          eq(applications.studioId, effectiveStudioId),
           eq(applications.isCouple, true),
           sql`${applications.applicantFiscalCodes} @> ARRAY[${fiscalCode}]::text[]`,
           inArray(applications.status, [
@@ -459,6 +480,7 @@ async function findOrCreateApplication(params: {
       .from(applications)
       .where(
         and(
+          eq(applications.studioId, effectiveStudioId),
           eq(applications.clientEmail, clientEmail),
           inArray(applications.status, [...OPEN_STATUSES]),
         ),
@@ -483,6 +505,7 @@ async function findOrCreateApplication(params: {
       .from(applications)
       .where(
         and(
+          eq(applications.studioId, effectiveStudioId),
           eq(applications.clientEmail, clientEmail),
           inArray(applications.status, [
             ...OPEN_STATUSES,
@@ -510,6 +533,13 @@ async function findOrCreateApplication(params: {
     ? `cf.${fiscalCode.toLowerCase()}@prontopratica.local`
     : clientEmail ?? "sconosciuto@email.local";
 
+  const studioCfg = await getStudioConfigAndFolder(effectiveStudioId);
+  const storageFolders = resolveStudioStorageFolders({
+    config: studioCfg.config,
+    isDefaultEuroansa: studioCfg.isDefaultEuroansa,
+    clientName: params.clientName,
+  });
+
   const [created] = await db
     .insert(applications)
     .values({
@@ -519,169 +549,214 @@ async function findOrCreateApplication(params: {
       status: "DOCUMENTI_INCOMPLETI",
       isTest: params.isTest ?? false,
       brokerId: params.brokerId ?? null,
-      storageFolders: defaultStorageFolders(params.clientName),
+      studioId: effectiveStudioId,
+      storageFolders,
     })
     .returning();
 
   return created;
 }
 
-/** Crea/riusa pratica da mail con oggetto giusto (anche senza allegati). */
+/** Crea/riusa pratica con parametri base. */
 export async function ensureWaitingApplication(params: {
   email: string;
   clientNameHint?: string;
   isTest?: boolean;
   brokerId?: string | null;
+  studioId?: string | null;
 }) {
   return findOrCreateApplication({
     email: params.email,
     clientName: params.clientNameHint || params.email.split("@")[0] || "Cliente",
     isTest: params.isTest,
     brokerId: params.brokerId,
+    studioId: params.studioId,
   });
 }
 
 /**
- * Se per errore esistono più pratiche con la stessa email, le fonde:
+ * Se per errore esistono più pratiche con la stessa email nello stesso studio, le fonde:
  * tiene quella con più documenti (o la più aggiornata) e sposta i doc delle altre.
  */
-export async function mergeDuplicateOpenApplicationsByEmail(email: string) {
+export async function mergeDuplicateOpenApplicationsByEmail(
+  email: string,
+  studioId?: string,
+) {
   const normalized = email.trim().toLowerCase();
-  // Non fondere pratiche se la chiave è la mail di un broker (Filippo inoltra più clienti)
+  // Non fondere pratiche se la chiave è la mail di un broker
   if (await isStaffMailboxEmail(normalized)) return null;
+
+  const whereConds = [
+    eq(applications.clientEmail, normalized),
+    inArray(applications.status, [...OPEN_STATUSES, ...POST_SECRETARY_ACTIVE]),
+  ];
+  if (studioId) {
+    whereConds.push(eq(applications.studioId, studioId));
+  }
 
   const candidates = await db
     .select()
     .from(applications)
-    .where(
-      and(
-        eq(applications.clientEmail, normalized),
-        inArray(applications.status, [
-          ...OPEN_STATUSES,
-          ...POST_SECRETARY_ACTIVE,
-        ]),
-      ),
-    );
+    .where(and(...whereConds));
 
   if (candidates.length <= 1) return candidates[0] ?? null;
 
-  const ranked = await Promise.all(
-    candidates.map(async (app) => {
-      const docs = await db
-        .select({ id: documents.id })
-        .from(documents)
-        .where(eq(documents.applicationId, app.id));
-      return { app, docCount: docs.length };
-    }),
-  );
-  ranked.sort((a, b) => {
-    if (b.docCount !== a.docCount) return b.docCount - a.docCount;
-    return (
-      new Date(b.app.updatedAt).getTime() - new Date(a.app.updatedAt).getTime()
-    );
-  });
-
-  const keep = ranked[0].app;
-  const dupes = ranked.slice(1).map((r) => r.app);
-
-  for (const dupe of dupes) {
-    await db
-      .update(documents)
-      .set({ applicationId: keep.id })
-      .where(eq(documents.applicationId, dupe.id));
-
-    const patch: Partial<typeof applications.$inferInsert> = {
-      updatedAt: new Date(),
-    };
-    if (!keep.clientFiscalCode && dupe.clientFiscalCode) {
-      patch.clientFiscalCode = dupe.clientFiscalCode;
-    }
-    if (keep.clientName === "Cliente" && dupe.clientName !== "Cliente") {
-      patch.clientName = dupe.clientName;
-    }
-    if (!keep.driveFolderId && dupe.driveFolderId) {
-      patch.driveFolderId = dupe.driveFolderId;
-      patch.driveFolderUrl = dupe.driveFolderUrl;
-    }
-    if (!keep.sentToSecretaryAt && dupe.sentToSecretaryAt) {
-      patch.sentToSecretaryAt = dupe.sentToSecretaryAt;
-      patch.status = dupe.status;
-    }
-    if (Object.keys(patch).length > 1) {
-      await db
-        .update(applications)
-        .set(patch)
-        .where(eq(applications.id, keep.id));
-    }
-
-    await db.delete(applications).where(eq(applications.id, dupe.id));
+  const byStudio = new Map<string, typeof candidates>();
+  for (const app of candidates) {
+    const sid = app.studioId ?? DEFAULT_EUROANSA_STUDIO_ID;
+    const list = byStudio.get(sid) ?? [];
+    list.push(app);
+    byStudio.set(sid, list);
   }
 
-  await dedupeApplicationDocuments(keep.id);
-  return keep;
+  let lastKeep: (typeof candidates)[number] | null = null;
+
+  for (const group of byStudio.values()) {
+    if (group.length <= 1) {
+      lastKeep = lastKeep ?? group[0] ?? null;
+      continue;
+    }
+
+    const ranked = await Promise.all(
+      group.map(async (app) => {
+        const docs = await db
+          .select({ id: documents.id })
+          .from(documents)
+          .where(eq(documents.applicationId, app.id));
+        return { app, docCount: docs.length };
+      }),
+    );
+    ranked.sort((a, b) => {
+      if (b.docCount !== a.docCount) return b.docCount - a.docCount;
+      return (
+        new Date(b.app.updatedAt).getTime() - new Date(a.app.updatedAt).getTime()
+      );
+    });
+
+    const keep = ranked[0].app;
+    const dupes = ranked.slice(1).map((r) => r.app);
+
+    for (const dupe of dupes) {
+      await db
+        .update(documents)
+        .set({ applicationId: keep.id })
+        .where(eq(documents.applicationId, dupe.id));
+
+      const patch: Partial<typeof applications.$inferInsert> = {
+        updatedAt: new Date(),
+      };
+      if (!keep.clientFiscalCode && dupe.clientFiscalCode) {
+        patch.clientFiscalCode = dupe.clientFiscalCode;
+      }
+      if (keep.clientName === "Cliente" && dupe.clientName !== "Cliente") {
+        patch.clientName = dupe.clientName;
+      }
+      if (!keep.driveFolderId && dupe.driveFolderId) {
+        patch.driveFolderId = dupe.driveFolderId;
+        patch.driveFolderUrl = dupe.driveFolderUrl;
+      }
+      if (!keep.sentToSecretaryAt && dupe.sentToSecretaryAt) {
+        patch.sentToSecretaryAt = dupe.sentToSecretaryAt;
+        patch.status = dupe.status;
+      }
+      if (Object.keys(patch).length > 1) {
+        await db
+          .update(applications)
+          .set(patch)
+          .where(eq(applications.id, keep.id));
+      }
+
+      await db.delete(applications).where(eq(applications.id, dupe.id));
+    }
+
+    await dedupeApplicationDocuments(keep.id);
+    lastKeep = keep;
+  }
+
+  return lastKeep;
 }
 
 /**
- * Fondi pratiche aperte con lo stesso CF (es. cf.* + mail mittente).
+ * Fondi pratiche aperte con lo stesso CF all'interno dello stesso studio.
  * Tiene quella con più doc; preferisce email reale al placeholder.
  */
 export async function mergeDuplicateOpenApplicationsByFiscalCode(
   fiscalCode: string,
+  studioId?: string,
 ) {
   const cf = fiscalCode.trim().toUpperCase();
   if (!cf) return null;
 
+  const whereConds = [
+    eq(applications.clientFiscalCode, cf),
+    inArray(applications.status, [...OPEN_STATUSES, ...POST_SECRETARY_ACTIVE]),
+  ];
+  if (studioId) {
+    whereConds.push(eq(applications.studioId, studioId));
+  }
+
   const candidates = await db
     .select()
     .from(applications)
-    .where(
-      and(
-        eq(applications.clientFiscalCode, cf),
-        inArray(applications.status, [
-          ...OPEN_STATUSES,
-          ...POST_SECRETARY_ACTIVE,
-        ]),
-      ),
-    );
+    .where(and(...whereConds));
 
   if (candidates.length <= 1) return candidates[0] ?? null;
 
-  const ranked = await Promise.all(
-    candidates.map(async (app) => {
-      const docs = await db
-        .select({ id: documents.id })
-        .from(documents)
-        .where(eq(documents.applicationId, app.id));
-      return { app, docCount: docs.length };
-    }),
-  );
-  ranked.sort((a, b) => {
-    if (b.docCount !== a.docCount) return b.docCount - a.docCount;
-    const aReal = isPlaceholderClientEmail(a.app.clientEmail) ? 0 : 1;
-    const bReal = isPlaceholderClientEmail(b.app.clientEmail) ? 0 : 1;
-    if (bReal !== aReal) return bReal - aReal;
-    return (
-      new Date(b.app.updatedAt).getTime() - new Date(a.app.updatedAt).getTime()
-    );
-  });
-
-  const keep = ranked[0]!.app;
-  const dupes = ranked.slice(1).map((r) => r.app);
-
-  for (const dupe of dupes) {
-    await absorbApplicationInto(dupe.id, keep.id);
+  const byStudio = new Map<string, typeof candidates>();
+  for (const app of candidates) {
+    const sid = app.studioId ?? DEFAULT_EUROANSA_STUDIO_ID;
+    const list = byStudio.get(sid) ?? [];
+    list.push(app);
+    byStudio.set(sid, list);
   }
 
-  await dedupeApplicationDocuments(keep.id);
-  const [fresh] = await db
-    .select()
-    .from(applications)
-    .where(eq(applications.id, keep.id))
-    .limit(1);
-  return fresh ?? keep;
+  let lastKeep: (typeof candidates)[number] | null = null;
+
+  for (const group of byStudio.values()) {
+    if (group.length <= 1) {
+      lastKeep = lastKeep ?? group[0] ?? null;
+      continue;
+    }
+
+    const ranked = await Promise.all(
+      group.map(async (app) => {
+        const docs = await db
+          .select({ id: documents.id })
+          .from(documents)
+          .where(eq(documents.applicationId, app.id));
+        return { app, docCount: docs.length };
+      }),
+    );
+    ranked.sort((a, b) => {
+      if (b.docCount !== a.docCount) return b.docCount - a.docCount;
+      const aReal = isPlaceholderClientEmail(a.app.clientEmail) ? 0 : 1;
+      const bReal = isPlaceholderClientEmail(b.app.clientEmail) ? 0 : 1;
+      if (bReal !== aReal) return bReal - aReal;
+      return (
+        new Date(b.app.updatedAt).getTime() - new Date(a.app.updatedAt).getTime()
+      );
+    });
+
+    const keep = ranked[0]!.app;
+    const dupes = ranked.slice(1).map((r) => r.app);
+
+    for (const dupe of dupes) {
+      await absorbApplicationInto(dupe.id, keep.id);
+    }
+
+    await dedupeApplicationDocuments(keep.id);
+    const [fresh] = await db
+      .select()
+      .from(applications)
+      .where(eq(applications.id, keep.id))
+      .limit(1);
+    lastKeep = fresh ?? keep;
+  }
+
+  return lastKeep;
 }
 
-/** Sposta tutti i doc da from → into, copia email/CF utili, elimina from. */
+/** Sposta tutti i doc da from → into (solo se nello stesso studio), elimina from. */
 async function absorbApplicationInto(fromId: string, intoId: string) {
   if (fromId === intoId) return;
 
@@ -696,6 +771,12 @@ async function absorbApplicationInto(fromId: string, intoId: string) {
     .where(eq(applications.id, intoId))
     .limit(1);
   if (!from || !into) return;
+  if (
+    (from.studioId ?? DEFAULT_EUROANSA_STUDIO_ID) !==
+    (into.studioId ?? DEFAULT_EUROANSA_STUDIO_ID)
+  ) {
+    return;
+  }
 
   await db
     .update(documents)
@@ -756,48 +837,75 @@ async function absorbApplicationInto(fromId: string, intoId: string) {
   await db.delete(applications).where(eq(applications.id, fromId));
 }
 
-/** Fusiona tutti i doppioni per email e per CF (cleanup / cron). */
+/** Fusiona tutti i doppioni per email e per CF per ciascuno studio (cleanup / cron). */
 export async function mergeAllDuplicateApplications() {
   const rows = await db
     .select({
+      studioId: applications.studioId,
       email: applications.clientEmail,
       fiscalCode: applications.clientFiscalCode,
     })
     .from(applications);
-  const emails = [
-    ...new Set(rows.map((r) => r.email.trim().toLowerCase()).filter(Boolean)),
-  ];
+
+  const byStudioEmails = new Map<string, Set<string>>();
+  const byStudioCfs = new Map<string, Set<string>>();
+  for (const r of rows) {
+    const sid = r.studioId ?? DEFAULT_EUROANSA_STUDIO_ID;
+    const em = r.email.trim().toLowerCase();
+    if (em) {
+      if (!byStudioEmails.has(sid)) byStudioEmails.set(sid, new Set());
+      byStudioEmails.get(sid)!.add(em);
+    }
+    const cf = r.fiscalCode?.trim().toUpperCase();
+    if (cf) {
+      if (!byStudioCfs.has(sid)) byStudioCfs.set(sid, new Set());
+      byStudioCfs.get(sid)!.add(cf);
+    }
+  }
+
   let mergedGroups = 0;
-  for (const email of emails) {
-    const before = await db
-      .select({ id: applications.id })
-      .from(applications)
-      .where(eq(applications.clientEmail, email));
-    if (before.length > 1) {
-      await mergeDuplicateOpenApplicationsByEmail(email);
-      mergedGroups += 1;
+  let totalEmailsChecked = 0;
+  let totalCfChecked = 0;
+
+  for (const [sid, emailSet] of byStudioEmails.entries()) {
+    totalEmailsChecked += emailSet.size;
+    for (const email of emailSet) {
+      const before = await db
+        .select({ id: applications.id })
+        .from(applications)
+        .where(
+          and(
+            eq(applications.studioId, sid),
+            eq(applications.clientEmail, email),
+          ),
+        );
+      if (before.length > 1) {
+        await mergeDuplicateOpenApplicationsByEmail(email, sid);
+        mergedGroups += 1;
+      }
     }
   }
 
-  const codes = [
-    ...new Set(
-      rows
-        .map((r) => r.fiscalCode?.trim().toUpperCase())
-        .filter((c): c is string => Boolean(c)),
-    ),
-  ];
-  for (const cf of codes) {
-    const before = await db
-      .select({ id: applications.id })
-      .from(applications)
-      .where(eq(applications.clientFiscalCode, cf));
-    if (before.length > 1) {
-      await mergeDuplicateOpenApplicationsByFiscalCode(cf);
-      mergedGroups += 1;
+  for (const [sid, cfSet] of byStudioCfs.entries()) {
+    totalCfChecked += cfSet.size;
+    for (const cf of cfSet) {
+      const before = await db
+        .select({ id: applications.id })
+        .from(applications)
+        .where(
+          and(
+            eq(applications.studioId, sid),
+            eq(applications.clientFiscalCode, cf),
+          ),
+        );
+      if (before.length > 1) {
+        await mergeDuplicateOpenApplicationsByFiscalCode(cf, sid);
+        mergedGroups += 1;
+      }
     }
   }
 
-  // Pratiche senza CF ma stesso nominativo di una con CF (es. mail intake + OCR)
+  // Pratiche senza CF ma stesso nominativo di una con CF nello stesso studio
   const openApps = await db
     .select()
     .from(applications)
@@ -818,9 +926,11 @@ export async function mergeAllDuplicateApplications() {
     ) {
       continue;
     }
+    const orphanStudio = orphan.studioId ?? DEFAULT_EUROANSA_STUDIO_ID;
     const match = withCf.find(
       (a) =>
         a.id !== orphan.id &&
+        (a.studioId ?? DEFAULT_EUROANSA_STUDIO_ID) === orphanStudio &&
         a.clientName.trim().toLowerCase() === nameKey,
     );
     if (!match) continue;
@@ -847,7 +957,11 @@ export async function mergeAllDuplicateApplications() {
     }
   }
 
-  return { emailsChecked: emails.length, cfChecked: codes.length, mergedGroups };
+  return {
+    emailsChecked: totalEmailsChecked,
+    cfChecked: totalCfChecked,
+    mergedGroups,
+  };
 }
 
 /**
@@ -923,7 +1037,10 @@ export function resolveFolderForDocument(params: {
     return "BANCA";
   }
   if (euroansaDocType) {
-    return "EUROANSA";
+    const existingOffice = (storageFolders || []).find((f) =>
+      isEuroansaFolder(f),
+    );
+    return existingOffice || "EUROANSA";
   }
 
   const folderKind = storageFolderKindForDocument(documentType);
@@ -1551,6 +1668,7 @@ export async function normalizePracticeDocFolders(applicationId: string) {
   const [app] = await db
     .select({
       id: applications.id,
+      studioId: applications.studioId,
       clientName: applications.clientName,
       isCouple: applications.isCouple,
       coApplicantName: applications.coApplicantName,
@@ -1564,11 +1682,16 @@ export async function normalizePracticeDocFolders(applicationId: string) {
   // Coppia: non toccare mai i file o le cartelle separate di Richiedente 1 e 2
   if (app.isCouple) {
     if (!app.storageFolders || app.storageFolders.length === 0) {
-      const folders = defaultStorageFolders(
-        app.clientName,
-        true,
-        app.coApplicantName,
+      const studioCfg = await getStudioConfigAndFolder(
+        app.studioId ?? DEFAULT_EUROANSA_STUDIO_ID,
       );
+      const folders = resolveStudioStorageFolders({
+        config: studioCfg.config,
+        isDefaultEuroansa: studioCfg.isDefaultEuroansa,
+        clientName: app.clientName,
+        isCouple: true,
+        coApplicantName: app.coApplicantName,
+      });
       await db
         .update(applications)
         .set({ storageFolders: folders, updatedAt: new Date() })
@@ -1591,7 +1714,14 @@ export async function normalizePracticeDocFolders(applicationId: string) {
     );
 
   if (!app.storageFolders || app.storageFolders.length === 0) {
-    const folders = defaultStorageFolders(app.clientName);
+    const studioCfg = await getStudioConfigAndFolder(
+      app.studioId ?? DEFAULT_EUROANSA_STUDIO_ID,
+    );
+    const folders = resolveStudioStorageFolders({
+      config: studioCfg.config,
+      isDefaultEuroansa: studioCfg.isDefaultEuroansa,
+      clientName: app.clientName,
+    });
     await db
       .update(applications)
       .set({ storageFolders: folders, updatedAt: new Date() })
@@ -1722,11 +1852,9 @@ export async function refreshApplicationState(applicationId: string) {
   const checklist = evaluateChecklist(requiredDocumentTypes, docs);
   const hasRelazione = Boolean(app.relazioneStorageKey);
   if (checklist.isComplete && !coherenceIssues.length && hasRelazione) {
-    const [settings] = await db
-      .select()
-      .from(systemSettings)
-      .where(eq(systemSettings.id, "global"))
-      .limit(1);
+    const settings = await getStudioSettings(
+      app.studioId ?? DEFAULT_EUROANSA_STUDIO_ID,
+    );
 
     const autoSend = settings?.autoSendToSecretary ?? true;
     const alreadySent = Boolean(app.sentToSecretaryAt);
@@ -1767,12 +1895,16 @@ function isIntakeStagingEmail(email: string): boolean {
   return e.startsWith("intake.") && e.endsWith("@prontopratica.local");
 }
 
-async function findOpenCoupleBySubjectKey(key: string) {
+async function findOpenCoupleBySubjectKey(
+  key: string,
+  studioId = DEFAULT_EUROANSA_STUDIO_ID,
+) {
   const [found] = await db
     .select()
     .from(applications)
     .where(
       and(
+        eq(applications.studioId, studioId),
         eq(applications.isCouple, true),
         eq(applications.coupleSubjectKey, key),
         inArray(applications.status, [
@@ -1822,13 +1954,26 @@ async function ensureStagingApplication(params: {
   clientNameHint?: string;
   isTest?: boolean;
   brokerId?: string | null;
+  studioId?: string | null;
   isCouple?: boolean;
   coupleSubjectKey?: string | null;
 }) {
+  let resolvedStudioId = params.studioId ?? null;
+  if (!resolvedStudioId && params.brokerId) {
+    const [brokerRow] = await db
+      .select({ studioId: users.studioId })
+      .from(users)
+      .where(eq(users.id, params.brokerId))
+      .limit(1);
+    resolvedStudioId = brokerRow?.studioId ?? null;
+  }
+  const effectiveStudioId = resolvedStudioId ?? DEFAULT_EUROANSA_STUDIO_ID;
+
   // Mail successive stessa coppia → stessa pratica (niente staging nuovo)
   if (params.isCouple && params.coupleSubjectKey) {
     const existingCouple = await findOpenCoupleBySubjectKey(
       params.coupleSubjectKey,
+      effectiveStudioId,
     );
     if (existingCouple) {
       return ensureBrokerOnApp(existingCouple, params.brokerId);
@@ -1840,7 +1985,12 @@ async function ensureStagingApplication(params: {
   const [existing] = await db
     .select()
     .from(applications)
-    .where(eq(applications.clientEmail, stagingEmail))
+    .where(
+      and(
+        eq(applications.studioId, effectiveStudioId),
+        eq(applications.clientEmail, stagingEmail),
+      ),
+    )
     .limit(1);
   if (existing) return ensureBrokerOnApp(existing, params.brokerId);
 
@@ -1855,6 +2005,14 @@ async function ensureStagingApplication(params: {
     ...(params.threadId ? [params.threadId] : []),
   ].filter(Boolean);
 
+  const studioCfg = await getStudioConfigAndFolder(effectiveStudioId);
+  const storageFolders = resolveStudioStorageFolders({
+    config: studioCfg.config,
+    isDefaultEuroansa: studioCfg.isDefaultEuroansa,
+    clientName: name,
+    isCouple: Boolean(params.isCouple),
+  });
+
   const [created] = await db
     .insert(applications)
     .values({
@@ -1865,8 +2023,9 @@ async function ensureStagingApplication(params: {
       isCouple: params.isCouple ?? false,
       coupleSubjectKey: params.coupleSubjectKey ?? null,
       brokerId: params.brokerId ?? null,
+      studioId: effectiveStudioId,
       emailThreadIds: threadIds,
-      storageFolders: defaultStorageFolders(name),
+      storageFolders,
     })
     .returning();
   return created;
@@ -2171,6 +2330,8 @@ export async function processPendingDocumentAnalyses(limit = 2) {
       // se l'allegato non ha CF (es. matrimonio, stato famiglia, atto...), NON creare un'altra pratica!
       let targetApp = currentApp;
       if (!currentApp.isCouple) {
+        const effectiveStudioId =
+          currentApp.studioId ?? DEFAULT_EUROANSA_STUDIO_ID;
         if (staging) {
           targetApp = await findOrCreateApplication({
             fiscalCode: analysis.extractedData.fiscalCode,
@@ -2178,6 +2339,7 @@ export async function processPendingDocumentAnalyses(limit = 2) {
             clientName: personName,
             isTest: currentApp.isTest,
             brokerId: currentApp.brokerId,
+            studioId: effectiveStudioId,
           });
         } else if (analysis.extractedData.fiscalCode) {
           targetApp = await findOrCreateApplication({
@@ -2186,6 +2348,7 @@ export async function processPendingDocumentAnalyses(limit = 2) {
             clientName: personName,
             isTest: currentApp.isTest,
             brokerId: currentApp.brokerId,
+            studioId: effectiveStudioId,
           });
         }
       }
@@ -2410,7 +2573,10 @@ export async function processPendingDocumentAnalyses(limit = 2) {
       const cfDone = finalAnalysis.extractedData.fiscalCode?.trim();
       // Su pratica coppia non fondere con pratiche single di un solo CF
       if (cfDone && !targetApp.isCouple) {
-        await mergeDuplicateOpenApplicationsByFiscalCode(cfDone);
+        await mergeDuplicateOpenApplicationsByFiscalCode(
+          cfDone,
+          targetApp.studioId ?? DEFAULT_EUROANSA_STUDIO_ID,
+        );
       }
 
       await refreshApplicationState(targetApp.id);

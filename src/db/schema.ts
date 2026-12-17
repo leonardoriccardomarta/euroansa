@@ -4,14 +4,21 @@ import {
   varchar,
   text,
   boolean,
+  integer,
   timestamp,
   jsonb,
   pgEnum,
   real,
+  uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
+import type { StudioCustomConfig } from "@/lib/config/studio-config";
 
-export const userRoleEnum = pgEnum("user_role", ["ADMIN", "BROKER"]);
+export const userRoleEnum = pgEnum("user_role", [
+  "SUPER_ADMIN",
+  "ADMIN",
+  "BROKER",
+]);
 
 export const employmentTypeEnum = pgEnum("employment_type", [
   "DIPENDENTE_INDETERMINATO",
@@ -98,7 +105,7 @@ export type PreScoringData = {
   monthly_obligations: number;
   cud_gross_annual_income: number;
   notes: string[];
-  master_dossier?: Record<string, any> | null;
+  master_dossier?: Record<string, unknown> | null;
   /** Se true, lo stato della pratica è stato impostato a mano e nessuna routine automatica può sovrascriverlo */
   isManuallyLocked?: boolean;
 };
@@ -140,15 +147,46 @@ export type ExtractedDocumentData = {
   alsoCovers?: DocumentType[] | null;
 };
 
+export const studios = pgTable("studios", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  name: varchar("name", { length: 255 }).notNull(),
+  slug: varchar("slug", { length: 120 }).notNull().unique(),
+  city: varchar("city", { length: 120 }).notNull().default("Milano"),
+  isActive: boolean("is_active").notNull().default(true),
+  maxBrokers: integer("max_brokers").notNull().default(5),
+  config: jsonb("config").$type<StudioCustomConfig>().notNull().default({}),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const studioInvites = pgTable("studio_invites", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  studioId: uuid("studio_id")
+    .notNull()
+    .references(() => studios.id, { onDelete: "cascade" }),
+  code: varchar("code", { length: 64 }).notNull().unique(),
+  role: userRoleEnum("role").notNull().default("ADMIN"),
+  label: varchar("label", { length: 255 }),
+  maxUses: integer("max_uses").notNull().default(1),
+  usedCount: integer("used_count").notNull().default(0),
+  isActive: boolean("is_active").notNull().default(true),
+  expiresAt: timestamp("expires_at", { withTimezone: true }),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
 export const users = pgTable("users", {
   id: uuid("id").defaultRandom().primaryKey(),
+  studioId: uuid("studio_id").references(() => studios.id, {
+    onDelete: "cascade",
+  }),
   email: varchar("email", { length: 255 }).notNull().unique(),
   passwordHash: text("password_hash").notNull(),
   name: varchar("name", { length: 255 }).notNull(),
   role: userRoleEnum("role").notNull().default("BROKER"),
-  /** Refresh token OAuth Gmail+Drive di questo utente (casella propria). */
+  isActive: boolean("is_active").notNull().default(true),
+  /** Refresh token OAuth Gmail di questo utente/studio (solo invio pacchetti). */
   googleRefreshToken: text("google_refresh_token"),
-  /** Email Gmail collegata (può differire dal login CRM). */
+  /** Email Gmail collegata. */
   googleEmail: varchar("google_email", { length: 255 }),
   googleConnectedAt: timestamp("google_connected_at", { withTimezone: true }),
   /** Guida interattiva completata / saltata (null = mostrare al primo accesso). */
@@ -159,7 +197,7 @@ export const users = pgTable("users", {
   payoutSharePercent: real("payout_share_percent").notNull().default(0.3),
   /**
    * Quota nascosta sul fatturato delle pratiche di ALTRI broker (es. 0.20 Filip).
-   * Visibile solo a questo utente (e admin)   mai al broker titolare.
+   * Visibile solo a questo utente (e admin) mai al broker titolare.
    */
   overrideOnOthersPercent: real("override_on_others_percent")
     .notNull()
@@ -169,6 +207,9 @@ export const users = pgTable("users", {
 
 export const applications = pgTable("applications", {
   id: uuid("id").defaultRandom().primaryKey(),
+  studioId: uuid("studio_id").references(() => studios.id, {
+    onDelete: "cascade",
+  }),
   clientName: varchar("client_name", { length: 255 }).notNull(),
   clientEmail: varchar("client_email", { length: 255 }).notNull(),
   clientFiscalCode: varchar("client_fiscal_code", { length: 16 }),
@@ -367,6 +408,9 @@ export const DEFAULT_BUDGET_TARGETS: BudgetTargets = {
 
 export const systemSettings = pgTable("system_settings", {
   id: varchar("id", { length: 50 }).primaryKey().default("global"),
+  studioId: uuid("studio_id").references(() => studios.id, {
+    onDelete: "cascade",
+  }),
   secretaryEmail: varchar("secretary_email", { length: 255 }).notNull(),
   brokerName: varchar("broker_name", { length: 255 }).notNull(),
   autoSendToSecretary: boolean("auto_send_to_secretary").notNull().default(true),
@@ -396,6 +440,9 @@ export const agencyDevPhaseEnum = pgEnum("agency_dev_phase", [
 /** LEADS   chiamate a freddo */
 export const leads = pgTable("leads", {
   id: uuid("id").defaultRandom().primaryKey(),
+  studioId: uuid("studio_id").references(() => studios.id, {
+    onDelete: "cascade",
+  }),
   brokerId: uuid("broker_id").references(() => users.id, { onDelete: "set null" }),
   clientName: varchar("client_name", { length: 255 }).notNull(),
   phone: varchar("phone", { length: 40 }),
@@ -411,6 +458,9 @@ export const leads = pgTable("leads", {
 /** APPUNTAMENTI   prime visite / consulenze */
 export const appointments = pgTable("appointments", {
   id: uuid("id").defaultRandom().primaryKey(),
+  studioId: uuid("studio_id").references(() => studios.id, {
+    onDelete: "cascade",
+  }),
   brokerId: uuid("broker_id").references(() => users.id, { onDelete: "set null" }),
   clientName: varchar("client_name", { length: 255 }).notNull(),
   phone: varchar("phone", { length: 40 }),
@@ -441,6 +491,9 @@ export const resourceCategoryEnum = pgEnum("resource_category", [
 /** RISORSE   archivio agenzia (sostituisce Drive modulistica/template) */
 export const agencyResources = pgTable("agency_resources", {
   id: uuid("id").defaultRandom().primaryKey(),
+  studioId: uuid("studio_id").references(() => studios.id, {
+    onDelete: "cascade",
+  }),
   title: varchar("title", { length: 255 }).notNull(),
   category: resourceCategoryEnum("category").notNull().default("ALTRO"),
   fileName: text("file_name").notNull(),
@@ -455,23 +508,33 @@ export const agencyResources = pgTable("agency_resources", {
 export type BankPolicyRow = { label: string; value: string };
 
 /** SCHEDA BANCHE   policy consultabili in-app */
-export const bankPolicies = pgTable("bank_policies", {
-  id: uuid("id").defaultRandom().primaryKey(),
-  bankName: varchar("bank_name", { length: 120 }).notNull().unique(),
-  slug: varchar("slug", { length: 120 }).notNull().unique(),
-  summary: text("summary"),
-  /** Matrice RIEPILOGO (etichetta → valore) */
-  rows: jsonb("rows").$type<BankPolicyRow[]>().notNull().default([]),
-  /** Testo completo dal tab per-banca del foglio Excel */
-  detailText: text("detail_text"),
-  sortOrder: real("sort_order").notNull().default(0),
-  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
-});
+export const bankPolicies = pgTable(
+  "bank_policies",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    studioId: uuid("studio_id").references(() => studios.id, {
+      onDelete: "cascade",
+    }),
+    bankName: varchar("bank_name", { length: 120 }).notNull(),
+    slug: varchar("slug", { length: 120 }).notNull(),
+    summary: text("summary"),
+    /** Matrice RIEPILOGO (etichetta → valore) */
+    rows: jsonb("rows").$type<BankPolicyRow[]>().notNull().default([]),
+    /** Testo completo dal tab per-banca del foglio Excel */
+    detailText: text("detail_text"),
+    sortOrder: real("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [uniqueIndex("bank_policies_studio_slug_idx").on(t.studioId, t.slug)],
+);
 
 /** SVILUPPO   rapporti agenzie immobiliari */
 export const agencyDevelopment = pgTable("agency_development", {
   id: uuid("id").defaultRandom().primaryKey(),
+  studioId: uuid("studio_id").references(() => studios.id, {
+    onDelete: "cascade",
+  }),
   brokerId: uuid("broker_id").references(() => users.id, { onDelete: "set null" }),
   name: varchar("name", { length: 255 }).notNull(),
   typology: varchar("typology", { length: 120 }),
@@ -493,11 +556,32 @@ export const agencyDevelopment = pgTable("agency_development", {
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
 
-export const usersRelations = relations(users, ({ many }) => ({
+export const studiosRelations = relations(studios, ({ many }) => ({
+  users: many(users),
+  invites: many(studioInvites),
+  applications: many(applications),
+}));
+
+export const studioInvitesRelations = relations(studioInvites, ({ one }) => ({
+  studio: one(studios, {
+    fields: [studioInvites.studioId],
+    references: [studios.id],
+  }),
+}));
+
+export const usersRelations = relations(users, ({ one, many }) => ({
+  studio: one(studios, {
+    fields: [users.studioId],
+    references: [studios.id],
+  }),
   applications: many(applications),
 }));
 
 export const applicationsRelations = relations(applications, ({ one, many }) => ({
+  studio: one(studios, {
+    fields: [applications.studioId],
+    references: [studios.id],
+  }),
   broker: one(users, {
     fields: [applications.brokerId],
     references: [users.id],
@@ -512,7 +596,10 @@ export const documentsRelations = relations(documents, ({ one }) => ({
   }),
 }));
 
+export type Studio = typeof studios.$inferSelect;
+export type StudioInvite = typeof studioInvites.$inferSelect;
 export type User = typeof users.$inferSelect;
+export type UserRole = (typeof userRoleEnum.enumValues)[number];
 export type Application = typeof applications.$inferSelect;
 export type Document = typeof documents.$inferSelect;
 export type SystemSettings = typeof systemSettings.$inferSelect;

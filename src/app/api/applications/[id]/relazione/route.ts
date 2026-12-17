@@ -2,7 +2,8 @@ import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { applications } from "@/db/schema";
-import { getSession } from "@/lib/auth";
+import { getSession, isAdminLike } from "@/lib/auth";
+import { DEFAULT_EUROANSA_STUDIO_ID } from "@/lib/config/studio-config";
 import { createPresignedGetUrl } from "@/lib/storage/blob";
 
 export const maxDuration = 30;
@@ -28,7 +29,11 @@ export async function GET(
     return NextResponse.json({ error: "Relazione non trovata" }, { status: 404 });
   }
 
-  if (session.role !== "ADMIN" && app.brokerId !== session.id) {
+  const adminLike = isAdminLike(session.role);
+  if ((app.studioId ?? DEFAULT_EUROANSA_STUDIO_ID) !== session.studioId) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  if ((app.isTest && !adminLike) || (!adminLike && app.brokerId !== session.id)) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

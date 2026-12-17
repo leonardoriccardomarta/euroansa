@@ -1,31 +1,60 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { bankPolicies } from "@/db/schema";
+import { bankPolicies, studios } from "@/db/schema";
 import { BANK_POLICY_SEEDS } from "@/lib/banks/seed-policies";
+import {
+  DEFAULT_EUROANSA_STUDIO_ID,
+  type StudioCustomConfig,
+} from "@/lib/config/studio-config";
 
 /**
- * Upsert completo dal seed (per slug). Aggiorna summary/rows/detailText/sortOrder
- * e inserisce banche mancanti. Non cancella banche aggiunte a mano.
+ * Upsert completo dal seed (per slug e studio). Aggiorna summary/rows/detailText/sortOrder
+ * e inserisce banche mancanti (rispettando eventuali `enabledBanks` dello studio).
  */
-export async function syncBankPoliciesFromSeed(): Promise<{
+export async function syncBankPoliciesFromSeed(
+  studioId = DEFAULT_EUROANSA_STUDIO_ID,
+): Promise<{
   inserted: number;
   updated: number;
 }> {
   let inserted = 0;
   let updated = 0;
-  const existing = await db.select().from(bankPolicies);
+  const [studioRow] = await db
+    .select({ config: studios.config })
+    .from(studios)
+    .where(eq(studios.id, studioId))
+    .limit(1);
+  const enabledBanks = ((studioRow?.config as StudioCustomConfig | null)
+    ?.enabledBanks ?? [])
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  const filterSet = enabledBanks.length > 0 ? new Set(enabledBanks) : null;
+
+  const existing = await db
+    .select()
+    .from(bankPolicies)
+    .where(eq(bankPolicies.studioId, studioId));
   const bySlug = new Map(existing.map((r) => [r.slug, r]));
   const byName = new Map(
     existing.map((r) => [r.bankName.toLowerCase(), r]),
   );
 
   for (const seed of BANK_POLICY_SEEDS) {
+    if (
+      filterSet &&
+      !filterSet.has(seed.slug.toLowerCase()) &&
+      !filterSet.has(seed.bankName.toLowerCase())
+    ) {
+      continue;
+    }
+
     const hit =
       bySlug.get(seed.slug) ?? byName.get(seed.bankName.toLowerCase());
     if (hit) {
       await db
         .update(bankPolicies)
         .set({
+          studioId,
           bankName: seed.bankName,
           slug: seed.slug,
           summary: seed.summary,
@@ -34,10 +63,11 @@ export async function syncBankPoliciesFromSeed(): Promise<{
           sortOrder: seed.sortOrder,
           updatedAt: new Date(),
         })
-        .where(eq(bankPolicies.id, hit.id));
+        .where(and(eq(bankPolicies.id, hit.id), eq(bankPolicies.studioId, studioId)));
       updated += 1;
     } else {
       await db.insert(bankPolicies).values({
+        studioId,
         bankName: seed.bankName,
         slug: seed.slug,
         summary: seed.summary,
@@ -53,13 +83,38 @@ export async function syncBankPoliciesFromSeed(): Promise<{
 }
 
 /**
- * Se vuoto / seed vecchio / manca dettaglio tab: sincronizza dal seed completo.
+ * Se vuoto / seed vecchio / manca dettaglio tab per questo studio: sincronizza dal seed.
  */
-export async function ensureBankPolicySeed(): Promise<number> {
-  const existing = await db.select().from(bankPolicies);
+export async function ensureBankPolicySeed(
+  studioId = DEFAULT_EUROANSA_STUDIO_ID,
+): Promise<number> {
+  const existing = await db
+    .select()
+    .from(bankPolicies)
+    .where(eq(bankPolicies.studioId, studioId));
   if (existing.length === 0) {
+    const [studioRow] = await db
+      .select({ config: studios.config })
+      .from(studios)
+      .where(eq(studios.id, studioId))
+      .limit(1);
+    const enabledBanks = ((studioRow?.config as StudioCustomConfig | null)
+      ?.enabledBanks ?? [])
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    const filterSet = enabledBanks.length > 0 ? new Set(enabledBanks) : null;
+
+    const toInsert = BANK_POLICY_SEEDS.filter((b) =>
+      filterSet
+        ? filterSet.has(b.slug.toLowerCase()) ||
+          filterSet.has(b.bankName.toLowerCase())
+        : true,
+    );
+    if (toInsert.length === 0) return 0;
+
     await db.insert(bankPolicies).values(
-      BANK_POLICY_SEEDS.map((b) => ({
+      toInsert.map((b) => ({
+        studioId,
         bankName: b.bankName,
         slug: b.slug,
         summary: b.summary,
@@ -68,7 +123,7 @@ export async function ensureBankPolicySeed(): Promise<number> {
         sortOrder: b.sortOrder,
       })),
     );
-    return BANK_POLICY_SEEDS.length;
+    return toInsert.length;
   }
 
   const maxRows = Math.max(
@@ -80,8 +135,8 @@ export async function ensureBankPolicySeed(): Promise<number> {
   );
   const missingDetail = existing.every((e) => !e.detailText);
 
-  if (maxRows < 20 || !hasIntesa || missingDetail) {
-    const { inserted, updated } = await syncBankPoliciesFromSeed();
+  if (studioId === DEFAULT_EUROANSA_STUDIO_ID && (maxRows < 20 || !hasIntesa || missingDetail)) {
+    const { inserted, updated } = await syncBankPoliciesFromSeed(studioId);
     return inserted + updated;
   }
 

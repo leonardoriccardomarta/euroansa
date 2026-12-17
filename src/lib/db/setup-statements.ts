@@ -286,6 +286,106 @@ export const SETUP_STATEMENTS = [
   // Etichette custom e ordinamento drag-and-drop documenti
   `ALTER TABLE documents ADD COLUMN IF NOT EXISTS custom_label text`,
   `ALTER TABLE documents ADD COLUMN IF NOT EXISTS display_order real NOT NULL DEFAULT 0`,
+  // Multi-tenant SaaS: studi, inviti e Super-Admin Centrale Operativa (100% retrocompatibile Euroansa Inzago)
+  `ALTER TYPE user_role ADD VALUE IF NOT EXISTS 'SUPER_ADMIN'`,
+  `CREATE TABLE IF NOT EXISTS studios (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    name varchar(255) NOT NULL,
+    slug varchar(120) NOT NULL UNIQUE,
+    city varchar(120) NOT NULL DEFAULT 'Milano',
+    is_active boolean NOT NULL DEFAULT true,
+    max_brokers integer NOT NULL DEFAULT 5,
+    config jsonb NOT NULL DEFAULT '{}'::jsonb,
+    created_at timestamptz DEFAULT now() NOT NULL,
+    updated_at timestamptz DEFAULT now() NOT NULL
+  )`,
+  `CREATE TABLE IF NOT EXISTS studio_invites (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+    studio_id uuid NOT NULL REFERENCES studios(id) ON DELETE CASCADE,
+    code varchar(64) NOT NULL UNIQUE,
+    role user_role NOT NULL DEFAULT 'ADMIN',
+    label varchar(255),
+    max_uses integer NOT NULL DEFAULT 1,
+    used_count integer NOT NULL DEFAULT 0,
+    is_active boolean NOT NULL DEFAULT true,
+    expires_at timestamptz,
+    created_at timestamptz DEFAULT now() NOT NULL
+  )`,
+  `INSERT INTO studios (id, name, slug, city, is_active, max_brokers, config)
+   VALUES (
+     '00000000-0000-4000-8000-000000000001'::uuid,
+     'Euroansa Inzago',
+     'euroansa-inzago',
+     'Inzago',
+     true,
+     25,
+     '{"officeFolderName":"EUROANSA","singleSubfoldersTemplate":["{COGNOME} DOC","BANCA","IMMOBILE","EUROANSA"],"coupleSubfoldersTemplate":["{COGNOME_1} DOC","{COGNOME_2} DOC","BANCA","IMMOBILE","EUROANSA"]}'::jsonb
+   )
+   ON CONFLICT (id) DO NOTHING`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS studio_id uuid REFERENCES studios(id) ON DELETE CASCADE`,
+  `ALTER TABLE users ADD COLUMN IF NOT EXISTS is_active boolean NOT NULL DEFAULT true`,
+  `ALTER TABLE users ALTER COLUMN studio_id SET DEFAULT '00000000-0000-4000-8000-000000000001'::uuid`,
+  `UPDATE users SET studio_id = '00000000-0000-4000-8000-000000000001'::uuid WHERE studio_id IS NULL`,
+  `UPDATE users
+   SET role = 'SUPER_ADMIN'::user_role
+   WHERE lower(email) IN ('leonardoriccar.marta01@universitadipavia.it', 'aiorchestratoor@gmail.com', 'martaleo110@gmail.com')
+     AND role <> 'SUPER_ADMIN'::user_role`,
+  `ALTER TABLE applications ADD COLUMN IF NOT EXISTS studio_id uuid REFERENCES studios(id) ON DELETE CASCADE`,
+  `ALTER TABLE applications ALTER COLUMN studio_id SET DEFAULT '00000000-0000-4000-8000-000000000001'::uuid`,
+  `UPDATE applications a
+   SET studio_id = COALESCE(
+     (SELECT u.studio_id FROM users u WHERE u.id = a.broker_id LIMIT 1),
+     '00000000-0000-4000-8000-000000000001'::uuid
+   )
+   WHERE a.studio_id IS NULL`,
+  `ALTER TABLE system_settings ADD COLUMN IF NOT EXISTS studio_id uuid REFERENCES studios(id) ON DELETE CASCADE`,
+  `ALTER TABLE system_settings ALTER COLUMN studio_id SET DEFAULT '00000000-0000-4000-8000-000000000001'::uuid`,
+  `UPDATE system_settings SET studio_id = '00000000-0000-4000-8000-000000000001'::uuid WHERE studio_id IS NULL`,
+  `ALTER TABLE agency_resources ADD COLUMN IF NOT EXISTS studio_id uuid REFERENCES studios(id) ON DELETE CASCADE`,
+  `ALTER TABLE agency_resources ALTER COLUMN studio_id SET DEFAULT '00000000-0000-4000-8000-000000000001'::uuid`,
+  `UPDATE agency_resources ar
+   SET studio_id = COALESCE(
+     (SELECT u.studio_id FROM users u WHERE u.id = ar.uploaded_by_user_id LIMIT 1),
+     '00000000-0000-4000-8000-000000000001'::uuid
+   )
+   WHERE ar.studio_id IS NULL`,
+  `ALTER TABLE bank_policies ADD COLUMN IF NOT EXISTS studio_id uuid REFERENCES studios(id) ON DELETE CASCADE`,
+  `ALTER TABLE bank_policies ALTER COLUMN studio_id SET DEFAULT '00000000-0000-4000-8000-000000000001'::uuid`,
+  `UPDATE bank_policies SET studio_id = '00000000-0000-4000-8000-000000000001'::uuid WHERE studio_id IS NULL`,
+  `ALTER TABLE bank_policies DROP CONSTRAINT IF EXISTS bank_policies_bank_name_key`,
+  `ALTER TABLE bank_policies DROP CONSTRAINT IF EXISTS bank_policies_slug_key`,
+  `DROP INDEX IF EXISTS bank_policies_bank_name_key`,
+  `DROP INDEX IF EXISTS bank_policies_slug_key`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS bank_policies_studio_slug_idx ON bank_policies (studio_id, slug)`,
+  `ALTER TABLE leads ADD COLUMN IF NOT EXISTS studio_id uuid REFERENCES studios(id) ON DELETE CASCADE`,
+  `ALTER TABLE leads ALTER COLUMN studio_id SET DEFAULT '00000000-0000-4000-8000-000000000001'::uuid`,
+  `UPDATE leads l
+   SET studio_id = COALESCE(
+     (SELECT u.studio_id FROM users u WHERE u.id = l.broker_id LIMIT 1),
+     '00000000-0000-4000-8000-000000000001'::uuid
+   )
+   WHERE l.studio_id IS NULL`,
+  `ALTER TABLE appointments ADD COLUMN IF NOT EXISTS studio_id uuid REFERENCES studios(id) ON DELETE CASCADE`,
+  `ALTER TABLE appointments ALTER COLUMN studio_id SET DEFAULT '00000000-0000-4000-8000-000000000001'::uuid`,
+  `UPDATE appointments ap
+   SET studio_id = COALESCE(
+     (SELECT u.studio_id FROM users u WHERE u.id = ap.broker_id LIMIT 1),
+     '00000000-0000-4000-8000-000000000001'::uuid
+   )
+   WHERE ap.studio_id IS NULL`,
+  `ALTER TABLE agency_development ADD COLUMN IF NOT EXISTS studio_id uuid REFERENCES studios(id) ON DELETE CASCADE`,
+  `ALTER TABLE agency_development ALTER COLUMN studio_id SET DEFAULT '00000000-0000-4000-8000-000000000001'::uuid`,
+  `UPDATE agency_development ad
+   SET studio_id = COALESCE(
+     (SELECT u.studio_id FROM users u WHERE u.id = ad.broker_id LIMIT 1),
+     '00000000-0000-4000-8000-000000000001'::uuid
+   )
+   WHERE ad.studio_id IS NULL`,
+  `CREATE INDEX IF NOT EXISTS idx_users_studio_id ON users (studio_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_applications_studio_id ON applications (studio_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_agency_resources_studio_id ON agency_resources (studio_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_bank_policies_studio_id ON bank_policies (studio_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_studio_invites_studio_id ON studio_invites (studio_id)`,
 ];
 
 export const PACKAGE_LINK_TTL_DAYS = 7;

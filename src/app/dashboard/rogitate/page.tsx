@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { and, desc, eq, ne, isNotNull } from "drizzle-orm";
-import { getSession } from "@/lib/auth";
+import { getSession, isAdminLike } from "@/lib/auth";
 import { db } from "@/db";
-import { applications, systemSettings, users } from "@/db/schema";
+import { applications, users } from "@/db/schema";
+import { getStudioSettings } from "@/lib/studio-context";
 import {
   DEFAULT_COLLABORATOR_SHARE,
   calculateClientProfitability,
@@ -40,6 +41,8 @@ export default async function RogitatePage() {
   const session = await getSession();
   if (!session) redirect("/login");
 
+  const adminLike = isAdminLike(session.role);
+
   const [viewer] = await db
     .select({
       id: users.id,
@@ -47,22 +50,26 @@ export default async function RogitatePage() {
       overrideOnOthersPercent: users.overrideOnOthersPercent,
     })
     .from(users)
-    .where(eq(users.id, session.id))
+    .where(and(eq(users.id, session.id), eq(users.studioId, session.studioId)))
     .limit(1);
 
   const myShare = viewer?.payoutSharePercent ?? DEFAULT_COLLABORATOR_SHARE;
   const overrideShare = viewer?.overrideOnOthersPercent ?? 0;
   /** Override/quote personali solo broker — admin non ha partecipazione economica. */
-  const canSeeOverride = session.role !== "ADMIN" && overrideShare > 0;
+  const canSeeOverride = !adminLike && overrideShare > 0;
 
-  const ownWhere =
-    session.role === "ADMIN"
-      ? and(eq(applications.status, "ROGITATA"), eq(applications.isTest, false))
-      : and(
-          eq(applications.status, "ROGITATA"),
-          eq(applications.brokerId, session.id),
-          eq(applications.isTest, false),
-        );
+  const ownWhere = adminLike
+    ? and(
+        eq(applications.studioId, session.studioId),
+        eq(applications.status, "ROGITATA"),
+        eq(applications.isTest, false),
+      )
+    : and(
+        eq(applications.studioId, session.studioId),
+        eq(applications.status, "ROGITATA"),
+        eq(applications.brokerId, session.id),
+        eq(applications.isTest, false),
+      );
 
   const selectCols = {
     id: applications.id,
@@ -83,7 +90,7 @@ export default async function RogitatePage() {
     brokerId: applications.brokerId,
   };
 
-  const [rows, allUsers, settingsRow, othersRows] = await Promise.all([
+  const [rows, allUsers, studioSettings, othersRows] = await Promise.all([
     db
       .select(selectCols)
       .from(applications)
@@ -95,18 +102,16 @@ export default async function RogitatePage() {
         name: users.name,
         payoutSharePercent: users.payoutSharePercent,
       })
-      .from(users),
-    db
-      .select()
-      .from(systemSettings)
-      .where(eq(systemSettings.id, "global"))
-      .limit(1),
+      .from(users)
+      .where(eq(users.studioId, session.studioId)),
+    getStudioSettings(session.studioId),
     canSeeOverride
       ? db
           .select(selectCols)
           .from(applications)
           .where(
             and(
+              eq(applications.studioId, session.studioId),
               eq(applications.status, "ROGITATA"),
               eq(applications.isTest, false),
               isNotNull(applications.brokerId),
@@ -118,7 +123,7 @@ export default async function RogitatePage() {
   ]);
 
   const fallbackShare =
-    settingsRow[0]?.collaboratorSharePercent ?? DEFAULT_COLLABORATOR_SHARE;
+    studioSettings.collaboratorSharePercent ?? DEFAULT_COLLABORATOR_SHARE;
 
   function shareForBroker(brokerId: string | null): number {
     if (!brokerId) return fallbackShare;
@@ -162,7 +167,7 @@ export default async function RogitatePage() {
   // Admin vede tutte le pratiche con la quota del broker titolare.
   // Broker vede solo le sue con la sua quota.
   const calculated = calcRows(rows as AppRow[], (r) =>
-    session.role === "ADMIN" ? shareForBroker(r.brokerId) : myShare,
+    adminLike ? shareForBroker(r.brokerId) : myShare,
   );
 
   const overrideRows = calcRows(othersRows as AppRow[], () => overrideShare);
@@ -187,7 +192,6 @@ export default async function RogitatePage() {
   const grandNotaio = calculated.reduce((s, r) => s + (r.commissionNotary ?? 0), 0);
   const grandPrestiti = calculated.reduce((s, r) => s + (r.commissionLoans ?? 0), 0);
   const grandRevenue = calculated.reduce((s, r) => s + r.revenue, 0);
-  const grandPayout = calculated.reduce((s, r) => s + r.payout, 0);
   const grandProfitability = grandErogato > 0 ? (grandRevenue / grandErogato) * 100 : null;
 
   const overrideRevenue = overrideRows.reduce((s, r) => s + r.revenue, 0);
@@ -199,7 +203,7 @@ export default async function RogitatePage() {
         <h1 className="text-3xl font-bold text-slate-900">Rogitate</h1>
         <p className="mt-2 text-slate-600">
           Audit gestionale pratiche concluse con metriche finanziarie complete (Erogato, Casa, LTC, Redditività, Provvigioni e Quote).{" "}
-          {session.role === "ADMIN" ? (
+          {adminLike ? (
             <>Quote per broker (impostate in Utenti o nella pratica).</>
           ) : (
             <>

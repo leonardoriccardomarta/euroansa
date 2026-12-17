@@ -40,15 +40,15 @@ function stepsForRole(isAdmin: boolean): TourStep[] {
     {
       id: "welcome",
       title: `Come si lavora con ${APP_NAME}`,
-      body: "Segui il percorso come in ufficio: arriva una mail cliente → si apre la pratica → il broker completa → si invia in segreteria. Questa guida ti accompagna passo passo.",
+      body: "Segui il flusso dello studio: apri una cartella cliente → carica i PDF → l'AI li classifica e verifica la checklist → compila i moduli e invia in segreteria.",
       path: "/dashboard",
     },
     {
       id: "auto",
-      title: "1. Le pratiche nascono da sole",
-      body: "Il cliente (o il broker) scrive alla Gmail di ufficio con il tag oggetto configurato e allega i PDF. Il sistema crea la pratica, le cartelle e classifica i documenti con l’AI. Non crei nulla a mano, di solito.",
+      title: "1. Carica i documenti nella pratica",
+      body: "Dalla sezione File o direttamente dentro la pratica carichi i PDF (singoli o in blocco). L'AI li legge, li rinomina e aggiorna automaticamente la checklist.",
       callout:
-        "La pratica «Guida Cliente Demo» è vuota di proposito (0/9): è un banco prova. In produzione checklist e file si riempiono dalle email.",
+        "La pratica «Guida Cliente Demo» è vuota di proposito (0/9): è un banco prova per testare checklist e compilazione moduli.",
       path: "/dashboard",
       showDemoCta: true,
     },
@@ -56,8 +56,8 @@ function stepsForRole(isAdmin: boolean): TourStep[] {
       id: "pratiche",
       title: "2. Elenco Pratiche",
       body: isAdmin
-        ? "Qui vedi tutte le pratiche. Filtra per stato (incompleti, da inoltrare, segreteria, rogitata…). Ogni card ha stato e, per te admin, il menu Broker."
-        : "Qui vedi solo le pratiche assegnate a te. Le altre non compaiono: l’admin te le assegna quando tocca a te.",
+        ? "Qui vedi tutte le pratiche dello studio. Filtra per stato (incompleti, da inoltrare, in banca, rogitata…). Ogni card ha stato e assegnazione Broker."
+        : "Qui vedi solo le pratiche assegnate a te o create da te.",
       anchor: "nav-pratiche",
       path: "/dashboard",
     },
@@ -67,8 +67,8 @@ function stepsForRole(isAdmin: boolean): TourStep[] {
     {
       id: "assign",
       title: "3. Assegna il broker",
-      body: "Sulla card (menu Broker) scegli il collega. Al salvataggio parte un’email con il link alla pratica. Il broker vede solo quella.",
-      callout: "Provalo sulla card Guida: assegna un broker e poi togli l’assegnazione se era solo prova.",
+      body: "Sulla card (menu Broker) scegli il collega. Se lo studio ha collegato l'email di invio in Impostazioni, il broker riceve il link diretto alla pratica.",
+      callout: "Provalo sulla card Guida: assegna un broker e poi togli l'assegnazione se era solo prova.",
       anchor: "tour-broker-assign",
       path: "/dashboard",
       showDemoCta: true,
@@ -76,7 +76,7 @@ function stepsForRole(isAdmin: boolean): TourStep[] {
     {
       id: "users-settings",
       title: "Utenti e Impostazioni",
-      body: "In Utenti crei i login dei broker. In Impostazioni colleghi la Gmail ufficio e l’email di segreteria. Solo l’admin fa queste due cose.",
+      body: "In Utenti crei i login dei tuoi broker in autonomia. In Impostazioni configuri i dati dello studio, l'email di segreteria e le provenienze.",
       anchor: "nav-settings",
       path: "/dashboard/settings",
     },
@@ -85,8 +85,8 @@ function stepsForRole(isAdmin: boolean): TourStep[] {
   const brokerMiddle: TourStep[] = [
     {
       id: "notify",
-      title: "3. Quando ti assegnano",
-      body: "Ricevi un’email con il link. Apri Pratiche e lavori solo sulla tua. Se l’invio in segreteria fallisce, arriva un’altra mail di alert.",
+      title: "3. Le tue pratiche",
+      body: "Apri Pratiche per vedere le pratiche assegnate o create da te e gestire checklist, relazione e compilazione moduli PDF.",
       path: "/dashboard",
     },
   ];
@@ -95,9 +95,9 @@ function stepsForRole(isAdmin: boolean): TourStep[] {
     {
       id: "open-demo",
       title: "4. Apri la pratica Guida",
-      body: "Ora entriamo nel dettaglio di una pratica finta. Serve a toccare checklist, upload e relazione senza rischiare dati reali.",
+      body: "Ora entriamo nel dettaglio di una pratica di prova. Serve a toccare checklist, upload, Compila PDF e relazione senza rischiare dati reali.",
       callout:
-        "Ricorda: incompleta = normale nella demo. Con le mail vere documenti e cartelle arrivano già, e tu sistematici i pezzi mancanti.",
+        "Ricorda: la pratica guida parte vuota apposta per farti provare l'upload dei documenti.",
       goDemo: true,
       showDemoCta: true,
       primaryLabel: "Apri e continua",
@@ -105,15 +105,15 @@ function stepsForRole(isAdmin: boolean): TourStep[] {
     {
       id: "checklist",
       title: "Checklist documenti",
-      body: "Qui segni cosa serve per quella banca. In produzione spesso parte già popolata o la regoli tu. La barra 0/9 della demo dice solo «mancano ancora i PDF».",
+      body: "Qui segni cosa serve per la banca scelta (i preset dipendente/autonomo/pensionato velocizzano la selezione).",
       callout: "Puoi togliere/aggiungere voci: è sicuro, è la pratica Guida.",
       anchor: "tour-checklist",
       goDemo: true,
     },
     {
       id: "upload",
-      title: "Documenti mancanti",
-      body: "Se manca qualcosa (o la mail non aveva tutti gli allegati), carichi qui i PDF. L’AI li legge, li rinomina e aggiorna la checklist.",
+      title: "Documenti e classificazione AI",
+      body: "Carica qui o nelle sottocartelle i PDF del cliente. L'AI li classifica, li rinomina e compila i dati anagrafici per moduli PDF.",
       callout:
         "Nella demo non ci sono file: prova a caricare un PDF qualsiasi, oppure vai avanti senza.",
       anchor: "tour-upload",
@@ -121,17 +121,15 @@ function stepsForRole(isAdmin: boolean): TourStep[] {
     },
     {
       id: "relazione-send",
-      title: "Relazione e invio segreteria",
-      body: "Carichi la relazione PDF (obbligatoria), poi «Invia a segreteria». Parte un link pacchetto valido 7 giorni. Senza relazione il pulsante resta bloccato.",
+      title: "Compila PDF, Relazione e invio",
+      body: "Dal tasto «Compila PDF» compili automaticamente i moduli banca/privacy con quadretti e firme. Carica la relazione PDF e usa «Invia a segreteria».",
       anchor: "tour-relazione",
       goDemo: true,
     },
     {
       id: "files-alt",
-      title: "File = scorciatoia manuale",
-      body: "La voce File non è il flusso principale. Serve se vuoi creare una cartella cliente a mano (senza mail) o navigare i PDF già salvati.",
-      callout:
-        "Non confonderla con «apri pratica»: la pratica si lavora da Pratiche → Apri. File è solo archivio / creazione cartella.",
+      title: "File e creazione cartelle",
+      body: "In File crei subito una nuova cartella cliente (singola o coppia) con le sottocartelle personalizzate del tuo studio.",
       anchor: "tour-create-folder",
       path: "/dashboard/files",
     },
@@ -139,8 +137,8 @@ function stepsForRole(isAdmin: boolean): TourStep[] {
       id: "done",
       title: "Fatto",
       body: isAdmin
-        ? "Flusso reale: mail → pratica → assegna broker → checklist/relazione → segreteria. Riapri la guida dal pulsante Guida. Puoi cancellare la pratica demo quando vuoi."
-        : "Flusso reale: ti assegnano → lavori documenti e relazione → invii in segreteria. Riapri la guida dal pulsante Guida.",
+        ? "Flusso pronto: crea cartella → carica PDF → assegna broker → Compila PDF & Relazione → invia in segreteria. Riapri la guida quando vuoi dal pulsante Guida."
+        : "Flusso pronto: apri o crea cartella → carica PDF → Compila PDF & Relazione → invia in segreteria. Riapri la guida quando vuoi.",
       path: "/dashboard",
       primaryLabel: "Ho capito",
     },

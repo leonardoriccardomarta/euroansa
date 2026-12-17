@@ -57,6 +57,7 @@ import {
 import { InteractivePdfCanvasEditor } from "@/components/pdf-compiler/InteractivePdfCanvasEditor";
 import {
   rasterizePdfToPages,
+  recompressPageJpegForAi,
   snapAllFieldsWithRasterizedPages,
   type RasterizedPdfPage,
 } from "@/lib/pdf/browser-pdf-rasterizer";
@@ -818,10 +819,22 @@ export function PdfCompilerSection({
         // Allega le pagine JPEG fino a un budget totale sicuro di 3.8 MB (sotto il limite body Vercel di 4.5 MB)
         let payloadBytes = selectedPdfBlob.size;
         const MAX_SAFE_BODY_BYTES = 3.8 * 1024 * 1024;
-        for (const p of pages.slice(0, 10)) {
-          if (payloadBytes + p.jpegBlob.size > MAX_SAFE_BODY_BYTES) break;
-          fd.append("pageImages", p.jpegBlob, `page-${p.pageNumber}.jpg`);
-          payloadBytes += p.jpegBlob.size;
+        const targetPages = pages.slice(0, 12);
+        const totalRawJpegs = targetPages.reduce((acc, p) => acc + p.jpegBlob.size, 0);
+        const needCompact =
+          selectedPdfBlob.size > 1.8 * 1024 * 1024 ||
+          payloadBytes + totalRawJpegs > MAX_SAFE_BODY_BYTES;
+
+        for (const p of targetPages) {
+          let imgBlob = needCompact
+            ? await recompressPageJpegForAi(p, 1020, 0.62)
+            : p.jpegBlob;
+          if (payloadBytes + imgBlob.size > MAX_SAFE_BODY_BYTES) {
+            imgBlob = await recompressPageJpegForAi(p, 840, 0.5);
+          }
+          if (payloadBytes + imgBlob.size > MAX_SAFE_BODY_BYTES) break;
+          fd.append("pageImages", imgBlob, `page-${p.pageNumber}.jpg`);
+          payloadBytes += imgBlob.size;
         }
 
         if (applicantSig.cleanedPngBase64) {

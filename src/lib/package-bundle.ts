@@ -2,6 +2,8 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { applications, documents, secretarySendLogs } from "@/db/schema";
 import { isEuroansaFolder } from "@/lib/config/documents";
+import { DEFAULT_EUROANSA_STUDIO_ID } from "@/lib/config/studio-config";
+import { getStudioConfigAndFolder } from "@/lib/studio-context";
 import { downloadBlob } from "@/lib/storage/blob";
 import { isSiteStorageKey } from "@/lib/storage/paths";
 import {
@@ -14,22 +16,24 @@ import { downloadFileFromDrive } from "@/lib/google/drive";
 export async function loadPackageFileBuffer(
   storageKey: string,
   brokerId: string | null,
+  studioId?: string | null,
 ): Promise<Buffer> {
   if (isSiteStorageKey(storageKey)) {
     const { buffer } = await downloadBlob(storageKey);
     return buffer;
   }
 
+  const effectiveStudioId = studioId ?? DEFAULT_EUROANSA_STUDIO_ID;
   let auth;
   if (brokerId) {
     try {
-      auth = await getGoogleAuthForUser(brokerId);
+      auth = await getGoogleAuthForUser(brokerId, effectiveStudioId);
     } catch {
       // fall through
     }
   }
   if (!auth) {
-    const connected = await listConnectedGoogleUsers();
+    const connected = await listConnectedGoogleUsers(effectiveStudioId);
     if (!connected[0]) {
       throw new Error("File non disponibile nello storage");
     }
@@ -90,6 +94,10 @@ export async function getPackageBundle(
     return { status: "expired", app };
   }
 
+  const studioCfg = await getStudioConfigAndFolder(
+    app.studioId ?? DEFAULT_EUROANSA_STUDIO_ID,
+  );
+
   const docs = await db
     .select()
     .from(documents)
@@ -132,7 +140,8 @@ export async function getPackageBundle(
       continue;
     }
     const include =
-      doc.isValid || isEuroansaFolder(doc.storageSubfolder ?? "");
+      doc.isValid ||
+      isEuroansaFolder(doc.storageSubfolder ?? "", studioCfg.officeFolderName);
     if (!include) continue;
     files.push({
       name: uniqueName(doc.renamedFileName),

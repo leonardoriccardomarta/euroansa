@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { agencyResources } from "@/db/schema";
@@ -20,7 +20,12 @@ export async function GET(
   const [row] = await db
     .select()
     .from(agencyResources)
-    .where(eq(agencyResources.id, id))
+    .where(
+      and(
+        eq(agencyResources.id, id),
+        eq(agencyResources.studioId, session.studioId),
+      ),
+    )
     .limit(1);
   if (!row) {
     return NextResponse.json({ error: "Not found" }, { status: 404 });

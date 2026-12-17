@@ -3,8 +3,15 @@ import JSZip from "jszip";
 import { and, eq, sql } from "drizzle-orm";
 import { GoogleGenAI, Type, type Part } from "@google/genai";
 import { db } from "@/db";
-import { applications, documents, users, type PreScoringData } from "@/db/schema";
+import {
+  applications,
+  documents,
+  studios,
+  users,
+  type PreScoringData,
+} from "@/db/schema";
 import { splitCoupleNames } from "@/lib/config/documents";
+import { DEFAULT_EUROANSA_STUDIO_ID } from "@/lib/config/studio-config";
 import { calculateDeterministicIncome, type PayslipItem } from "@/lib/financial-calculations";
 import { downloadBlob } from "@/lib/storage/blob";
 
@@ -70,7 +77,7 @@ export function toMasterDossier(p: PracticeMasterDossier): MasterDossier {
     },
     broker: {
       name: p.operation.brokerName,
-      agency: "Euroansa Inzago",
+      agency: p.operation.agencyName || "Euroansa Inzago",
       city: p.operation.signLocation || "Inzago",
     },
   };
@@ -216,9 +223,10 @@ export interface PracticeMasterDossier {
     cudGrossAnnual?: number;
   };
   operation: {
-    signLocation: string; // "INZAGO"
+    signLocation: string; // e.g. "INZAGO" or studio city
     signDate: string; // DD/MM/YYYY
     brokerName: string;
+    agencyName?: string;
   };
   /** Note chiave estratte dalla Relazione Broker e dalle cartelle (utili per crocette, garanti, regime patrimoniale, polizze) */
   extraNotesFromRelazione?: string;
@@ -797,8 +805,19 @@ export async function buildPracticeMasterDossier(
     }
   }
 
+  const studioId = app.studioId ?? DEFAULT_EUROANSA_STUDIO_ID;
+  const [studioRow] = await db
+    .select({ name: studios.name, city: studios.city })
+    .from(studios)
+    .where(eq(studios.id, studioId))
+    .limit(1);
+  const studioName = studioRow?.name?.trim() || "Euroansa Inzago";
+  const studioCity =
+    studioRow?.city?.trim()?.toUpperCase() ||
+    (studioId === DEFAULT_EUROANSA_STUDIO_ID ? "INZAGO" : "");
+
   // Broker assegnato
-  let brokerName = "Euroansa Inzago";
+  let brokerName = studioName;
   if (app.brokerId) {
     const [brokerUser] = await db
       .select({ name: users.name })
@@ -1576,9 +1595,10 @@ REGOLE CRITICHE ASSOLUTE:
       cudGrossAnnual: financialResult.cudGrossAnnual,
     },
     operation: {
-      signLocation: "INZAGO",
+      signLocation: studioCity,
       signDate: new Date().toLocaleDateString("it-IT"),
       brokerName,
+      agencyName: studioName,
     },
     extraNotesFromRelazione:
       facts?.extraNotesFromRelazione?.trim() || undefined,

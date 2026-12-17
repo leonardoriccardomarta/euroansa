@@ -1,14 +1,13 @@
 "use server";
 
 import { randomUUID } from "crypto";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import {
   agencyResources,
   applications,
   bankPolicies,
-  systemSettings,
   users,
   type BankPolicyRow,
   type PreventivoData,
@@ -19,6 +18,10 @@ import {
   ensureBankPolicySeed,
   syncBankPoliciesFromSeed,
 } from "@/lib/banks/ensure-seed";
+import {
+  assertStudioApplicationAccess,
+  getStudioSettings,
+} from "@/lib/studio-context";
 import { parseEuroExpression } from "@/lib/economics";
 import { buildPreventivoPdf } from "@/lib/pdf/relazione";
 import {
@@ -30,16 +33,11 @@ import { isSiteStorageKey } from "@/lib/storage/paths";
 
 async function assertCanAccessApp(applicationId: string) {
   const session = await requireSession();
-  const [app] = await db
-    .select()
-    .from(applications)
-    .where(eq(applications.id, applicationId))
-    .limit(1);
-  if (!app) return { error: "Pratica non trovata" as const, session, app: null };
-  if (session.role !== "ADMIN" && app.brokerId !== session.id) {
-    return { error: "Forbidden" as const, session, app: null };
+  const access = await assertStudioApplicationAccess(session, applicationId);
+  if ("error" in access) {
+    return { error: access.error, session, app: null };
   }
-  return { session, app, error: null };
+  return { session, app: access.app, error: null };
 }
 
 function slugify(name: string): string {
@@ -82,6 +80,7 @@ export async function uploadResourceAction(formData: FormData) {
 
   await db.insert(agencyResources).values({
     id,
+    studioId: session.studioId,
     title,
     category,
     fileName: file.name,
@@ -95,11 +94,16 @@ export async function uploadResourceAction(formData: FormData) {
 }
 
 export async function deleteResourceAction(id: string) {
-  await requireAdmin();
+  const session = await requireAdmin();
   const [row] = await db
     .select()
     .from(agencyResources)
-    .where(eq(agencyResources.id, id))
+    .where(
+      and(
+        eq(agencyResources.id, id),
+        eq(agencyResources.studioId, session.studioId),
+      ),
+    )
     .limit(1);
   if (!row) return { error: "Risorsa non trovata" };
   try {
@@ -107,7 +111,14 @@ export async function deleteResourceAction(id: string) {
   } catch (err) {
     console.error("delete resource blob", err);
   }
-  await db.delete(agencyResources).where(eq(agencyResources.id, id));
+  await db
+    .delete(agencyResources)
+    .where(
+      and(
+        eq(agencyResources.id, id),
+        eq(agencyResources.studioId, session.studioId),
+      ),
+    );
   revalidatePath("/dashboard/risorse");
   return { ok: true };
 }
@@ -122,16 +133,19 @@ export async function syncResourcesFromDriveAction() {
     "@/lib/resources/drive-catalog"
   );
 
-  const connected = await listConnectedGoogleUsers();
+  const connected = await listConnectedGoogleUsers(session.studioId);
   if (!connected[0]?.googleRefreshToken) {
     return {
       error:
-        "Google ufficio non collegato. Impostazioni → Collega Google, poi riprova.",
+        "Google ufficio non collegato per questo studio. Impostazioni → Collega Google, poi riprova.",
     };
   }
   const auth = oauthClientFromRefreshToken(connected[0].googleRefreshToken);
 
-  const existing = await db.select().from(agencyResources);
+  const existing = await db
+    .select()
+    .from(agencyResources)
+    .where(eq(agencyResources.studioId, session.studioId));
   const byTitle = new Map(
     existing.map((r) => [r.title.trim().toLowerCase(), r]),
   );
@@ -158,6 +172,7 @@ export async function syncResourcesFromDriveAction() {
       });
       await db.insert(agencyResources).values({
         id,
+        studioId: session.studioId,
         title: seed.title,
         category: seed.category,
         fileName: file.fileName,
@@ -181,13 +196,17 @@ export async function syncResourcesFromDriveAction() {
 //     Banche    
 
 export async function listBankPoliciesAction() {
-  await requireSession();
-  await ensureBankPolicySeed();
-  return db.select().from(bankPolicies).orderBy(asc(bankPolicies.sortOrder));
+  const session = await requireSession();
+  await ensureBankPolicySeed(session.studioId);
+  return db
+    .select()
+    .from(bankPolicies)
+    .where(eq(bankPolicies.studioId, session.studioId))
+    .orderBy(asc(bankPolicies.sortOrder));
 }
 
 export async function upsertBankPolicyAction(formData: FormData) {
-  await requireAdmin();
+  const session = await requireAdmin();
   const id = String(formData.get("id") ?? "").trim() || null;
   const bankName = String(formData.get("bankName") ?? "").trim();
   if (!bankName) return { error: "Nome banca obbligatorio" };
@@ -226,9 +245,15 @@ export async function upsertBankPolicyAction(formData: FormData) {
         sortOrder,
         updatedAt: new Date(),
       })
-      .where(eq(bankPolicies.id, id));
+      .where(
+        and(
+          eq(bankPolicies.id, id),
+          eq(bankPolicies.studioId, session.studioId),
+        ),
+      );
   } else {
     await db.insert(bankPolicies).values({
+      studioId: session.studioId,
       bankName,
       slug,
       summary,
@@ -244,16 +269,23 @@ export async function upsertBankPolicyAction(formData: FormData) {
 }
 
 export async function deleteBankPolicyAction(id: string) {
-  await requireAdmin();
-  await db.delete(bankPolicies).where(eq(bankPolicies.id, id));
+  const session = await requireAdmin();
+  await db
+    .delete(bankPolicies)
+    .where(
+      and(
+        eq(bankPolicies.id, id),
+        eq(bankPolicies.studioId, session.studioId),
+      ),
+    );
   revalidatePath("/dashboard/banche");
   return { ok: true as const };
 }
 
-/** Sincronizza scheda banche dal seed completo (upsert per slug). */
+/** Sincronizza scheda banche dello studio dal seed completo (upsert per slug). */
 export async function reseedBankPoliciesAction() {
-  await requireAdmin();
-  const { inserted, updated } = await syncBankPoliciesFromSeed();
+  const session = await requireAdmin();
+  const { inserted, updated } = await syncBankPoliciesFromSeed(session.studioId);
   revalidatePath("/dashboard/banche");
   revalidatePath("/dashboard");
   return { ok: true as const, inserted, updated };
@@ -299,11 +331,9 @@ export async function generatePreventivoAction(
 
   const data = preventivoFromForm(formData, access.app);
 
-  const [settings] = await db
-    .select()
-    .from(systemSettings)
-    .where(eq(systemSettings.id, "global"))
-    .limit(1);
+  const settings = await getStudioSettings(
+    access.app.studioId ?? access.session.studioId,
+  );
 
   let brokerName = settings?.brokerName ?? "Broker";
   let brokerEmail: string | null = null;

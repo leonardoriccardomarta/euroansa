@@ -234,15 +234,25 @@ export function expandMultiSlotTypes(types: DocumentType[]): DocumentType[] {
  * Collassa i tipi richiesti nelle righe del foglio (es. 3 buste → 1 riga).
  * Per multi-slot usa sempre tutti gli slot del foglio (così vedi 1/3).
  */
-export function sheetRowsForRequired(required: DocumentType[]): Array<{
+export function sheetRowsForRequired(
+  required: DocumentType[],
+  customCatalog?: {
+    sections?: SheetSection[];
+    labels?: Partial<Record<DocumentType, string>>;
+  },
+): Array<{
   label: string;
   types: DocumentType[];
 }> {
   const req = new Set(expandMultiSlotTypes(required));
   const rows: Array<{ label: string; types: DocumentType[] }> = [];
   const seen = new Set<string>();
+  const activeSections =
+    customCatalog?.sections && customCatalog.sections.length > 0
+      ? customCatalog.sections
+      : SHEET_SECTIONS;
 
-  for (const section of SHEET_SECTIONS) {
+  for (const section of activeSections) {
     for (const item of section.items) {
       const matched = item.types.filter((t) => req.has(t));
       if (matched.length === 0) continue;
@@ -255,10 +265,36 @@ export function sheetRowsForRequired(required: DocumentType[]): Array<{
     }
   }
 
+  // Fallback sul catalogo completo se un tipo legacy/extra non era nella sezione filtrata
+  if (activeSections !== SHEET_SECTIONS) {
+    for (const section of SHEET_SECTIONS) {
+      for (const item of section.items) {
+        const matched = item.types.filter(
+          (t) => req.has(t) && !rows.some((r) => r.types.includes(t)),
+        );
+        if (matched.length === 0) continue;
+        const primary = item.types[0]!;
+        const overrideLabel = customCatalog?.labels?.[primary]?.trim();
+        const label = overrideLabel || item.label;
+        const key = `${label}::${item.types.join(",")}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        rows.push({
+          label,
+          types: item.types.length > 1 ? item.types : matched,
+        });
+      }
+    }
+  }
+
   // Tipi non mappati sul foglio (legacy)
   for (const t of required) {
     if (rows.some((r) => r.types.includes(t))) continue;
-    rows.push({ label: DOCUMENT_TYPE_LABELS[t] ?? t, types: [t] });
+    const overrideLabel = customCatalog?.labels?.[t]?.trim();
+    rows.push({
+      label: overrideLabel || DOCUMENT_TYPE_LABELS[t] || t,
+      types: [t],
+    });
   }
 
   return rows;
@@ -328,10 +364,26 @@ export function storageSubfolderLabel(
   return kind;
 }
 
-/** Cartella fogli firmati / pratiche Euroansa (ex UFFICIO). */
-export function isEuroansaFolder(name: string | null | undefined): boolean {
+/** Cartella fogli firmati / moduli studio (Euroansa, Ufficio, Moduli Studio, Privacy...). */
+export function isEuroansaFolder(
+  name: string | null | undefined,
+  customOfficeFolder?: string | null,
+): boolean {
   const t = (name ?? "").trim().toUpperCase();
-  return t === "EUROANSA" || t === "UFFICIO";
+  if (!t) return false;
+  if (customOfficeFolder && t === customOfficeFolder.trim().toUpperCase()) {
+    return true;
+  }
+  return (
+    t === "EUROANSA" ||
+    t === "UFFICIO" ||
+    t === "MODULI STUDIO" ||
+    t === "MODULI" ||
+    t === "PRIVACY" ||
+    t === "PRIVACY & MODULI" ||
+    t.startsWith("STUDIO ") ||
+    t.startsWith("MODULI ")
+  );
 }
 
 /** Cartella documenti banca */

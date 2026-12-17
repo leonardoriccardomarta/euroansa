@@ -1,6 +1,6 @@
 import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { redirect } from "next/navigation";
-import { getSession } from "@/lib/auth";
+import { getSession, isAdminLike } from "@/lib/auth";
 import { db } from "@/db";
 import { applications, documents, users } from "@/db/schema";
 import { evaluateChecklist, evaluateCoupleChecklist } from "@/lib/checklist";
@@ -18,7 +18,7 @@ import {
   type EstimatedPayinItem,
 } from "@/components/dashboard/estimated-payin-panel";
 import { fullPracticeRevenue } from "@/lib/economics";
-import { PIPELINE_PRIORITY, normalizeStatus, statusBadgeClass } from "@/lib/pipeline-priority";
+import { normalizeStatus } from "@/lib/pipeline-priority";
 
 export const dynamic = "force-dynamic";
 
@@ -31,14 +31,15 @@ export default async function DashboardPage({
   if (!session) redirect("/login");
 
   const { status } = await searchParams;
+  const adminLike = isAdminLike(session.role);
 
-  const appWhere =
-    session.role === "ADMIN"
-      ? undefined
-      : and(
-          eq(applications.brokerId, session.id),
-          eq(applications.isTest, false),
-        );
+  const appWhere = adminLike
+    ? eq(applications.studioId, session.studioId)
+    : and(
+        eq(applications.studioId, session.studioId),
+        eq(applications.brokerId, session.id),
+        eq(applications.isTest, false),
+      );
 
   const appsQuery = db
     .select({
@@ -71,12 +72,10 @@ export default async function DashboardPage({
       commissionNotary: applications.commissionNotary,
     })
     .from(applications)
-    .$dynamic();
+    .where(appWhere);
 
   const [apps, brokerRows] = await Promise.all([
-    (appWhere ? appsQuery.where(appWhere) : appsQuery).orderBy(
-      desc(applications.updatedAt),
-    ),
+    appsQuery.orderBy(desc(applications.updatedAt)),
     db
       .select({
         id: users.id,
@@ -84,13 +83,19 @@ export default async function DashboardPage({
         email: users.email,
         role: users.role,
       })
-      .from(users),
+      .from(users)
+      .where(eq(users.studioId, session.studioId)),
   ]);
 
   // Reset any stuck pipeline error flag in DB (user requirement: strictly transient)
   db.update(applications)
     .set({ lastPipelineError: null, lastPipelineErrorAt: null })
-    .where(isNotNull(applications.lastPipelineError))
+    .where(
+      and(
+        eq(applications.studioId, session.studioId),
+        isNotNull(applications.lastPipelineError),
+      ),
+    )
     .catch(() => {});
 
   // Repair / split couple names and distinct CFs in memory and background
@@ -204,7 +209,7 @@ export default async function DashboardPage({
       email: b.email,
     }));
 
-  const isAdmin = session.role === "ADMIN";
+  const isAdmin = adminLike;
 
   const allPreparedApps: ApplicationItem[] = apps.map((app) => {
     const docs = docsByApp.get(app.id) ?? [];

@@ -4,7 +4,13 @@ import { eq } from "drizzle-orm";
 import { google } from "googleapis";
 import { db } from "@/db";
 import { users } from "@/db/schema";
-import { createGoogleOAuthClient, getGoogleRedirectUri, clearGoogleConnectionsExcept } from "@/lib/google/auth";
+import { isAdminLike } from "@/lib/auth";
+import { DEFAULT_EUROANSA_STUDIO_ID } from "@/lib/config/studio-config";
+import {
+  clearGoogleConnectionsExcept,
+  createGoogleOAuthClient,
+  getGoogleRedirectUri,
+} from "@/lib/google/auth";
 
 function getSecret() {
   const secret = process.env.AUTH_SECRET?.trim();
@@ -26,9 +32,7 @@ export async function GET(req: NextRequest) {
   const oauthError = req.nextUrl.searchParams.get("error");
 
   if (oauthError) {
-    return NextResponse.redirect(
-      `${base}/dashboard/settings?google=denied`,
-    );
+    return NextResponse.redirect(`${base}/dashboard/settings?google=denied`);
   }
 
   if (!code || !state) {
@@ -43,13 +47,17 @@ export async function GET(req: NextRequest) {
       throw new Error("State OAuth non valido");
     }
     const userId = String(payload.userId);
+    const stateStudioId =
+      typeof payload.studioId === "string" && payload.studioId.trim()
+        ? payload.studioId.trim()
+        : DEFAULT_EUROANSA_STUDIO_ID;
 
     const [user] = await db
-      .select({ id: users.id, role: users.role })
+      .select({ id: users.id, role: users.role, studioId: users.studioId })
       .from(users)
       .where(eq(users.id, userId))
       .limit(1);
-    if (!user || user.role !== "ADMIN") {
+    if (!user || !isAdminLike(user.role)) {
       return NextResponse.redirect(
         `${base}/dashboard?google=error&msg=${encodeURIComponent(
           "Solo admin può collegare Google",
@@ -60,7 +68,6 @@ export async function GET(req: NextRequest) {
     const client = createGoogleOAuthClient(getGoogleRedirectUri());
     const { tokens } = await client.getToken(code);
     if (!tokens.refresh_token) {
-      // Se Google non rilascia refresh (già autorizzato senza prompt), errore chiaro
       return NextResponse.redirect(
         `${base}/dashboard/settings?google=error&msg=${encodeURIComponent(
           "Nessun refresh_token: revoca l'accesso app su https://myaccount.google.com/permissions e riprova",
@@ -73,8 +80,13 @@ export async function GET(req: NextRequest) {
     const me = await oauth2.userinfo.get();
     const googleEmail = me.data.email?.toLowerCase() ?? null;
 
-    // Hub unico: togli OAuth da eventuali altri admin
-    await clearGoogleConnectionsExcept(userId);
+    const targetStudioId =
+      user.role === "SUPER_ADMIN"
+        ? stateStudioId
+        : (user.studioId ?? DEFAULT_EUROANSA_STUDIO_ID);
+
+    // Hub unico per questo studio: rimuovi OAuth da altri utenti dello stesso studio
+    await clearGoogleConnectionsExcept(userId, targetStudioId);
 
     await db
       .update(users)
@@ -84,18 +96,6 @@ export async function GET(req: NextRequest) {
         googleConnectedAt: new Date(),
       })
       .where(eq(users.id, userId));
-
-    // Copia su R2: il cron Gmail può girare senza svegliare Neon
-    try {
-      const { saveGoogleHubToR2 } = await import("@/lib/cron/neon-gate");
-      await saveGoogleHubToR2({
-        refreshToken: tokens.refresh_token,
-        userId,
-        googleEmail,
-      });
-    } catch (r2Err) {
-      console.error("saveGoogleHubToR2 failed", r2Err);
-    }
 
     return NextResponse.redirect(`${base}/dashboard/settings?google=ok`);
   } catch (error) {

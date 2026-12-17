@@ -2,7 +2,8 @@ import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
 import { db } from "@/db";
 import { applications } from "@/db/schema";
-import { getSession } from "@/lib/auth";
+import { getSession, isAdminLike } from "@/lib/auth";
+import { DEFAULT_EUROANSA_STUDIO_ID } from "@/lib/config/studio-config";
 import { createPresignedPutUrl } from "@/lib/storage/blob";
 
 export const maxDuration = 30;
@@ -41,6 +42,7 @@ export async function POST(req: Request) {
   const [app] = await db
     .select({
       id: applications.id,
+      studioId: applications.studioId,
       brokerId: applications.brokerId,
       isTest: applications.isTest,
     })
@@ -51,10 +53,14 @@ export async function POST(req: Request) {
   if (!app) {
     return NextResponse.json({ error: "Pratica non trovata" }, { status: 404 });
   }
-  if (app.isTest && session.role !== "ADMIN") {
+  const adminLike = isAdminLike(session.role);
+  if ((app.studioId ?? DEFAULT_EUROANSA_STUDIO_ID) !== session.studioId) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
-  if (session.role !== "ADMIN" && app.brokerId !== session.id) {
+  if (app.isTest && !adminLike) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
+  if (!adminLike && app.brokerId !== session.id) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 

@@ -1,12 +1,13 @@
 "use server";
 
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { PDFDocument, StandardFonts, rgb, PDFTextField, PDFCheckBox, PDFDropdown, PDFRadioGroup } from "pdf-lib";
-import { GoogleGenAI, Type } from "@google/genai";
+import { GoogleGenAI } from "@google/genai";
 import { db } from "@/db";
 import { applications, documents, type ApplicationStatus } from "@/db/schema";
-import { requireSession } from "@/lib/auth";
+import { requireSession, isAdminLike } from "@/lib/auth";
 import { APPLICATION_STATUS_LABELS } from "@/lib/config/documents";
+import { assertStudioApplicationAccess } from "@/lib/studio-context";
 
 export type ClientFolderOption = {
   id: string;
@@ -125,7 +126,19 @@ function decodeFiscalCode(cf: string | null | undefined): {
  * 1. Recupera la lista delle pratiche/cartelle cliente disponibili nel DB
  */
 export async function getClientFoldersAction(): Promise<ClientFolderOption[]> {
-  await requireSession();
+  const session = await requireSession();
+  const adminLike = isAdminLike(session.role);
+
+  const whereClause = adminLike
+    ? and(
+        eq(applications.studioId, session.studioId),
+        eq(applications.isTest, false),
+      )
+    : and(
+        eq(applications.studioId, session.studioId),
+        eq(applications.brokerId, session.id),
+        eq(applications.isTest, false),
+      );
 
   const rows = await db
     .select({
@@ -140,7 +153,7 @@ export async function getClientFoldersAction(): Promise<ClientFolderOption[]> {
       coApplicantName: applications.coApplicantName,
     })
     .from(applications)
-    .where(eq(applications.isTest, false))
+    .where(whereClause)
     .orderBy(desc(applications.updatedAt));
 
   return rows.map((r) => ({
@@ -155,17 +168,12 @@ export async function getClientFoldersAction(): Promise<ClientFolderOption[]> {
 export async function getClientDataForAutofillAction(
   applicationId: string,
 ): Promise<{ ok: true; data: ClientAutofillPayload } | { ok: false; error: string }> {
-  await requireSession();
-
-  const [app] = await db
-    .select()
-    .from(applications)
-    .where(eq(applications.id, applicationId))
-    .limit(1);
-
-  if (!app) {
-    return { ok: false, error: "Pratica cliente non trovata" };
+  const session = await requireSession();
+  const access = await assertStudioApplicationAccess(session, applicationId);
+  if ("error" in access) {
+    return { ok: false, error: access.error };
   }
+  const { app } = access;
 
   // Recupera i documenti con dati estratti
   const docs = await db
@@ -338,7 +346,7 @@ export async function fillUniversalPdfAction(params: {
 
   // Verifica presenza form interattivo (AcroForm)
   const form = pdfDoc.getForm();
-  let formFields: any[] = [];
+  let formFields: ReturnType<typeof form.getFields> = [];
   try {
     formFields = form.getFields();
   } catch {
@@ -397,10 +405,10 @@ Rispondi con un JSON valido strutturato come oggetto con le chiavi corrispondent
         },
       });
 
-      let mappedValues: Record<string, any> = {};
+      let mappedValues: Record<string, unknown> = {};
       try {
         const rawText = response.text?.trim() || "{}";
-        mappedValues = JSON.parse(rawText);
+        mappedValues = JSON.parse(rawText) as Record<string, unknown>;
       } catch (err) {
         console.error("Parse JSON error from Gemini AcroForm mapping:", err);
       }

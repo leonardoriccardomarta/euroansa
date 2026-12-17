@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import { useCallback, useMemo, useState, useTransition } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -361,6 +361,7 @@ export function PracticeDocumentsSection({
   requiredDocumentTypes,
   folders,
   isCouple,
+  officeFolderName,
 }: {
   applicationId: string;
   clientName: string;
@@ -368,6 +369,7 @@ export function PracticeDocumentsSection({
   requiredDocumentTypes: DocumentType[];
   folders?: string[];
   isCouple?: boolean;
+  officeFolderName?: string;
 }) {
   const defaultDocLabel = storageSubfolderLabel("DOC", clientName);
 
@@ -384,13 +386,22 @@ export function PracticeDocumentsSection({
   // Build initial folder map
   const computeByFolder = useCallback(() => {
     const byFolderRaw = new Map<string, Document[]>();
+    const targetOfficeFolder =
+      officeFolderName && allFolders.includes(officeFolderName)
+        ? officeFolderName
+        : allFolders.includes("EUROANSA")
+          ? "EUROANSA"
+          : null;
     for (const doc of docs) {
       let key = doc.storageSubfolder?.trim() || fallbackFolder;
       if (!allFolders.includes(key)) {
         if (/ DOC$/i.test(key) && allFolders.includes(defaultDocLabel)) {
           key = defaultDocLabel;
-        } else if (isEuroansaFolder(key) && allFolders.includes("EUROANSA")) {
-          key = "EUROANSA";
+        } else if (
+          isEuroansaFolder(key, officeFolderName) &&
+          targetOfficeFolder
+        ) {
+          key = targetOfficeFolder;
         }
       }
       const list = byFolderRaw.get(key) ?? [];
@@ -425,16 +436,18 @@ export function PracticeDocumentsSection({
       map.set(folderKey, folderDocs);
     }
     return map;
-  }, [docs, allFolders, defaultDocLabel, fallbackFolder]);
+  }, [docs, allFolders, defaultDocLabel, fallbackFolder, officeFolderName]);
 
-  const [folderState, setFolderState] = useState<Map<string, Document[]>>(computeByFolder);
+  const computedMap = useMemo(() => computeByFolder(), [computeByFolder]);
+  const [prevComputedMap, setPrevComputedMap] = useState(computedMap);
+  const [folderState, setFolderState] = useState<Map<string, Document[]>>(computedMap);
+  if (prevComputedMap !== computedMap) {
+    setPrevComputedMap(computedMap);
+    setFolderState(computedMap);
+  }
   const [draggedDocId, setDraggedDocId] = useState<string | null>(null);
   const [dragOverDocId, setDragOverDocId] = useState<string | null>(null);
   const [, startTransition] = useTransition();
-
-  useEffect(() => {
-    setFolderState(computeByFolder());
-  }, [computeByFolder]);
 
   // Zero-delay optimistic mutations across practice documents
   const handleMoveDocument = useCallback((docId: string, targetFolder: string) => {

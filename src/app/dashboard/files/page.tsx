@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { Folder } from "lucide-react";
-import { getSession } from "@/lib/auth";
+import { getSession, isAdminLike } from "@/lib/auth";
 import { db } from "@/db";
 import { applications, documents } from "@/db/schema";
 import { CreateClientFolderForm } from "@/components/dashboard/file-browser-actions";
@@ -23,12 +23,15 @@ export default async function FilesIndexPage({
   const { tab } = (await searchParams) ?? {};
   const currentTab = tab === "archiviate" ? "archiviate" : "tutte";
 
-  const appWhere =
-    session.role === "ADMIN"
-      ? undefined
-      : and(eq(applications.brokerId, session.id), eq(applications.isTest, false));
+  const appWhere = isAdminLike(session.role)
+    ? eq(applications.studioId, session.studioId)
+    : and(
+        eq(applications.studioId, session.studioId),
+        eq(applications.brokerId, session.id),
+        eq(applications.isTest, false),
+      );
 
-  const appsQuery = db
+  const apps = await db
     .select({
       id: applications.id,
       clientName: applications.clientName,
@@ -44,11 +47,8 @@ export default async function FilesIndexPage({
       relazioneStorageKey: applications.relazioneStorageKey,
     })
     .from(applications)
-    .$dynamic();
-
-  const apps = await (appWhere ? appsQuery.where(appWhere) : appsQuery).orderBy(
-    desc(applications.updatedAt),
-  );
+    .where(appWhere)
+    .orderBy(desc(applications.updatedAt));
 
   const activeApps = apps.filter((a) => a.status !== "ROGITATA");
   const archivedApps = apps.filter((a) => a.status === "ROGITATA");
@@ -75,12 +75,7 @@ export default async function FilesIndexPage({
       <div>
         <h1 className="text-3xl font-bold text-slate-900">File</h1>
         <p className="mt-2 text-slate-600">
-          Crea cartelle, carica file, sostituisci o elimina i documenti delle
-          pratiche.{" "}
-          <span className="text-slate-500">
-            Il flusso principale resta Pratiche (le mail creano tutto da sole):
-            qui è l&apos;archivio e la creazione manuale.
-          </span>
+          Crea cartelle clienti, carica documenti con classificazione AI, sostituisci o organizza i file delle pratiche.
         </p>
       </div>
 
@@ -116,7 +111,7 @@ export default async function FilesIndexPage({
           <div className="col-span-full rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
             {currentTab === "archiviate"
               ? "Nessuna cartella archiviata. Le cartelle delle pratiche completate (rogitate) compariranno qui."
-              : "Nessuna cartella attiva. Creane una sopra, oppure arriva dalle email / pratiche."}
+              : "Nessuna cartella attiva. Crea una nuova cartella qui sopra per iniziare."}
           </div>
         ) : (
           filtered.map((app) => {

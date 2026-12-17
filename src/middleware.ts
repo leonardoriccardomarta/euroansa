@@ -3,27 +3,6 @@ import { jwtVerify } from "jose";
 
 const COOKIE_NAME = "euroansa_session";
 
-export const ALLOWED_EMAILS = [
-  "info.inzago@euroansa.it",
-  "martaleo110@gmail.com",
-  "aiorchestratoor@gmail.com",
-  "leonardoriccar.marta01@universitadipavia.it",
-];
-
-function isEmailAuthorized(email?: string | null): boolean {
-  if (!email) return false;
-  const norm = email.trim().toLowerCase();
-  if (ALLOWED_EMAILS.some((a) => a.toLowerCase() === norm)) return true;
-  if (norm.endsWith("@euroansa.it")) return true;
-  if (
-    process.env.ADMIN_EMAIL &&
-    norm === process.env.ADMIN_EMAIL.trim().toLowerCase()
-  ) {
-    return true;
-  }
-  return false;
-}
-
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
@@ -39,6 +18,8 @@ export async function middleware(req: NextRequest) {
   // Public pages
   if (
     pathname.startsWith("/login") ||
+    pathname.startsWith("/signup") ||
+    pathname.startsWith("/centrale-setup") ||
     pathname.startsWith("/privacy") ||
     pathname.startsWith("/terms") ||
     pathname.startsWith("/package/") ||
@@ -56,7 +37,8 @@ export async function middleware(req: NextRequest) {
     pathname.startsWith("/api/google/callback") ||
     pathname.startsWith("/api/google/connect") ||
     pathname.startsWith("/api/packages") ||
-    pathname.startsWith("/api/share")
+    pathname.startsWith("/api/share") ||
+    pathname.startsWith("/api/setup")
   ) {
     return NextResponse.next();
   }
@@ -78,8 +60,7 @@ export async function middleware(req: NextRequest) {
         token,
         new TextEncoder().encode(secret),
       );
-      const email = String(payload.email || "");
-      if (!isEmailAuthorized(email)) {
+      if (!payload.id || !payload.email) {
         return NextResponse.json(
           { error: "Accesso non autorizzato" },
           { status: 403 },
@@ -105,9 +86,8 @@ export async function middleware(req: NextRequest) {
         token,
         new TextEncoder().encode(secret),
       );
-      const email = String(payload.email || "");
-      if (!isEmailAuthorized(email)) {
-        return NextResponse.redirect(new URL("/login?error=unauthorized", req.url));
+      if (!payload.id || !payload.email) {
+        return NextResponse.redirect(new URL("/login", req.url));
       }
       if (pathname === "/") {
         return NextResponse.redirect(new URL("/dashboard", req.url));
@@ -127,6 +107,8 @@ export const config = {
     "/dashboard/:path*",
     "/api/:path*",
     "/login",
+    "/signup",
+    "/centrale-setup",
     "/privacy",
     "/terms",
   ],

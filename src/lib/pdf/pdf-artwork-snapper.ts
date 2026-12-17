@@ -54,10 +54,12 @@ function buildInkMap(
     const g = rgba[idx + 1]!;
     const b = rgba[idx + 2]!;
     const minChannel = Math.min(r, g, b);
+    const maxChannel = Math.max(r, g, b);
     const lum = (r * 77 + g * 150 + b * 29) >> 8;
-    // Sia linee grigie sottili sia linee colorate scure producono valore > 30
-    const val = Math.max(232 - lum, Math.round((232 - minChannel) * 0.75));
-    ink[i] = val > 0 ? (val > 255 ? 255 : val) : 0;
+    const chroma = maxChannel - minChannel;
+    // Cattura anche griglie grigio chiaro (#D0D0D0-#E4E4E4) e dropout-ink ciano/salmone bancari
+    const raw = Math.max(246 - lum, Math.round(chroma * 1.15));
+    ink[i] = raw < 10 ? 0 : raw > 255 ? 255 : raw;
   }
   return ink;
 }
@@ -65,14 +67,24 @@ function buildInkMap(
 function isDateLikeField(field: DetectedPdfField): boolean {
   const val = (field.value ?? "").trim();
   const lbl = (field.label ?? "").toLowerCase();
+
+  // Sotto-campi singoli di una data divisa (Giorno, Mese, Anno) NON devono essere trattati come data intera!
+  if (/\b(giorno|mese|anno|gg|mm|aaaa)\b/i.test(lbl)) return false;
+  if (field.boxCount === 2 || field.boxCount === 4) return false;
+  if (/^\d{1,4}$/.test(val)) return false;
+
   if (/^\d{1,2}[/\-.]\d{1,2}[/\-.]\d{2,4}$/.test(val)) return true;
-  return (
+  if (/^\d{8}$/.test(val)) return true;
+
+  const looksLikeDateLabel =
     lbl.includes("data") ||
     lbl.includes("nascit") ||
     lbl.includes("nato il") ||
     lbl.includes("rilasci") ||
-    lbl.includes("scadenz")
-  );
+    lbl.includes("scadenz");
+  if (!looksLikeDateLabel) return false;
+
+  return !field.boxCount || field.boxCount >= 6;
 }
 
 function guessExpectedCombCount(field: DetectedPdfField): number | null {
@@ -99,7 +111,8 @@ function guessExpectedCombCount(field: DetectedPdfField): number | null {
 }
 
 /**
- * Cerca una riga orizzontale (continua, tratteggiata/puntinata o fondo di |__|__|) vicino a targetYpx.
+ * Cerca una riga orizzontale (continua, tratteggiata/puntinata o fondo di |__|__|) vicino a targetYpx,
+ * pesata per prossimità a `targetY` e bloccata da eventuali altri testi stampati in mezzo.
  */
 function findHorizontalRuleY(params: {
   ink: Uint8Array;
@@ -109,6 +122,8 @@ function findHorizontalRuleY(params: {
   x1: number;
   searchYMin: number;
   searchYMax: number;
+  targetY?: number;
+  barrierBaselinesPx?: number[];
   minCoverageRatio?: number;
 }): { y: number; strength: number } | null {
   const { ink, width, height } = params;
@@ -116,13 +131,25 @@ function findHorizontalRuleY(params: {
   const x1 = clamp(Math.round(params.x1), x0 + 8, width - 2);
   const yMin = clamp(Math.round(params.searchYMin), 4, height - 5);
   const yMax = clamp(Math.round(params.searchYMax), yMin, height - 5);
+  const targetY = params.targetY ?? (yMin + yMax) / 2;
+  const searchRadius = Math.max(8, Math.max(Math.abs(yMax - targetY), Math.abs(targetY - yMin)));
   const spanW = Math.max(1, x1 - x0 + 1);
-  const minCov = params.minCoverageRatio ?? 0.24;
+  const minCov = params.minCoverageRatio ?? 0.22;
+  const barriers = params.barrierBaselinesPx ?? [];
 
   let bestY = -1;
   let bestScore = 0;
 
   for (let y = yMin; y <= yMax; y++) {
+    // Barriera anti-salto riga: non attraversare un altro testo stampato nella stessa colonna orizzontale
+    if (barriers.length > 0) {
+      const lo = Math.min(targetY, y) + 3;
+      const hi = Math.max(targetY, y) - 3;
+      if (hi > lo && barriers.some((by) => by > lo && by < hi)) {
+        continue;
+      }
+    }
+
     const rowOff = y * width;
     const upOff = (y - 4) * width;
     const dnOff = (y + 4) * width;
@@ -131,11 +158,11 @@ function findHorizontalRuleY(params: {
 
     for (let x = x0; x <= x1; x++) {
       const c = ink[rowOff + x]!;
-      if (c < 28) continue;
+      if (c < 18) continue;
       // Filtra i muri verticali pieni: una riga orizzontale ha carta bianca sopra o sotto
       const vertWall = Math.min(ink[upOff + x]!, ink[dnOff + x]!);
       const net = c - (vertWall >> 1);
-      if (net >= 24) {
+      if (net >= 15) {
         hits += 1;
         energy += net;
       }
@@ -143,7 +170,9 @@ function findHorizontalRuleY(params: {
 
     const coverage = hits / spanW;
     if (coverage >= minCov) {
-      const score = energy / spanW;
+      const proximityWeight =
+        1 - 0.58 * Math.min(1, Math.abs(y - targetY) / searchRadius);
+      const score = (energy / spanW) * proximityWeight;
       if (score > bestScore) {
         bestScore = score;
         bestY = y;
@@ -184,10 +213,10 @@ function buildVerticalTickProfile(params: {
     for (let y = yTop; y <= yBot; y++) {
       const row = y * width;
       const c = ink[row + x]!;
-      if (c < 26) continue;
+      if (c < 16) continue;
       const horizNeighbor = Math.min(ink[row + x - 3]!, ink[row + x + 3]!);
       const net = c - (horizNeighbor >> 1);
-      if (net > 20) sum += net;
+      if (net > 14) sum += net;
     }
     raw[i] = sum / bandH;
   }
@@ -210,27 +239,29 @@ function buildVerticalTickProfile(params: {
 function fitUniformCombTicks(params: {
   xStart: number;
   profile: Float32Array;
+  pageWidth: number;
   boxCount: number;
   expectedLeftPx: number;
   expectedRightPx: number;
 }): { leftPx: number; rightPx: number; centersPx: number[]; hitRatio: number } | null {
-  const { xStart, profile, boxCount } = params;
+  const { xStart, profile, boxCount, pageWidth } = params;
   const len = profile.length;
-  if (len < boxCount * 5) return null;
+  if (len < boxCount * 8) return null;
 
-  const estSpan = Math.max(boxCount * 6, params.expectedRightPx - params.expectedLeftPx);
+  const estSpan = Math.max(boxCount * 10, params.expectedRightPx - params.expectedLeftPx);
   const estP = estSpan / boxCount;
-  const minP = Math.max(6.5, estP * 0.65);
-  const maxP = Math.min((len - 4) / boxCount, estP * 1.42);
+  // Passo fisico realistico su pagina A4: ogni casella misura almeno ~1.15% della larghezza pagina (no schiacciamento!)
+  const minP = Math.max(11, pageWidth * 0.0115);
+  const maxP = Math.min((len - 4) / boxCount, Math.max(estP * 1.75, pageWidth * 0.038));
   if (maxP <= minP) return null;
 
-  const tickThreshold = 16;
+  const tickThreshold = 11;
   let bestScore = 0;
   let bestI0 = -1;
-  let bestP = estP;
+  let bestP = Math.max(minP, estP);
   let bestHits = 0;
 
-  const stepP = Math.max(0.2, (maxP - minP) / 70);
+  const stepP = Math.max(0.2, (maxP - minP) / 80);
   for (let p = minP; p <= maxP; p += stepP) {
     const totalSpan = boxCount * p;
     const maxI0 = Math.floor(len - 1 - totalSpan);
@@ -247,9 +278,8 @@ function fitUniformCombTicks(params: {
       }
       const hitRatio = hits / (boxCount + 1);
       if (hitRatio < 0.56) continue;
-      // Piccolo bias di vicinanza alla posizione stimata per evitare di agganciare una griglia adiacente diversa
       const distPenalty =
-        Math.abs(xStart + i0 - params.expectedLeftPx) * 0.04;
+        Math.abs(xStart + i0 - params.expectedLeftPx) * 0.035;
       const score = (sum / (boxCount + 1)) * (0.5 + 0.5 * hitRatio) - distPenalty;
       if (score > bestScore) {
         bestScore = score;
@@ -260,7 +290,7 @@ function fitUniformCombTicks(params: {
     }
   }
 
-  if (bestI0 < 0 || bestScore < 14) return null;
+  if (bestI0 < 0 || bestScore < 10) return null;
 
   // Rifinitura locale ±2px di ciascuna tacca per precisione sub-pixel
   const tickPositions: number[] = [];
@@ -524,7 +554,7 @@ export function snapPageFieldsToArtwork(
 
     let xmin = field.xmin ?? 100;
     let ymin = field.ymin ?? 100;
-    const xmax = Math.max(xmin + 8, field.xmax ?? xmin + 100);
+    let xmax = Math.max(xmin + 8, field.xmax ?? xmin + 100);
     let ymax = Math.max(ymin + 8, field.ymax ?? ymin + 18);
 
     // 1. CROCETTA [ ]
@@ -547,13 +577,46 @@ export function snapPageFieldsToArtwork(
       return field;
     }
 
+    const expectedCombCount =
+      field.layout === "comb"
+        ? Math.max(
+            2,
+            Math.min(
+              50,
+              Math.round(field.boxCount || field.value.trim().length || 16),
+            ),
+          )
+        : guessExpectedCombCount(field);
+    const isCombLike = Boolean(expectedCombCount && expectedCombCount >= 2);
+
     // 2. PROTEZIONE SOVRAPPOSIZIONE ETICHETTE STAMPATE (es. "Data:", "Luogo:", "Cognome:")
+    //    + micro-didascalie interne in alto nei box chiusi
+    const origBoxW = xmax - xmin;
     let adjacentLabelBaselineY: number | null = null;
     for (const span of textSpans) {
       const cleanStr = span.str.trim();
-      if (!cleanStr || cleanStr === "/" || cleanStr === "_" || /^[_.\s]+$/.test(cleanStr)) {
+      if (
+        !cleanStr ||
+        cleanStr === "/" ||
+        cleanStr === "_" ||
+        /^[_.\-…\s]+$/.test(cleanStr)
+      ) {
         continue;
       }
+
+      // 2A. Didascalia stampata dentro la metà superiore di una cella chiusa (es. "Cognome" in alto a sx)
+      const boxHNorm = ymax - ymin;
+      if (
+        boxHNorm >= 20 &&
+        span.xmin >= xmin - 6 &&
+        span.xmax <= xmax + 12 &&
+        span.ymin >= ymin - 4 &&
+        span.ymax <= ymin + Math.max(12, boxHNorm * 0.56) &&
+        span.ymax < ymax - 8
+      ) {
+        ymin = Math.min(ymax - 10, Math.round(span.ymax + 2));
+      }
+
       const sameRow =
         Math.abs(span.baselineY - ymax) <= 15 ||
         (span.ymin < ymax - 2 && span.ymax > ymin + 2);
@@ -563,12 +626,47 @@ export function snapPageFieldsToArtwork(
       if (
         span.xmin <= xmin + 18 &&
         span.xmax > xmin - 12 &&
-        span.xmax < xmin + (xmax - xmin) * 0.55
+        span.xmax < xmin + origBoxW * 0.55
       ) {
         if (span.xmax + 4 > xmin) {
-          xmin = Math.min(xmax - 15, Math.round(span.xmax + 4));
+          const nextXmin = Math.round(span.xmax + 4);
+          if (isCombLike) {
+            // Mai schiacciare i quadretti spingendo xmin senza spostare xmax!
+            xmin = nextXmin;
+            xmax = Math.max(xmax, xmin + origBoxW);
+          } else {
+            xmin = Math.min(xmax - 15, nextXmin);
+          }
         }
         adjacentLabelBaselineY = span.baselineY;
+      }
+    }
+
+    // 2B. RILEVAMENTO DIRETTO RIGHE VETTORIALI DI PUNTINI/TRATTINI (es. ".........." o "________")
+    if (!isCombLike) {
+      const leaderSpan = textSpans.find((span) => {
+        const cleanStr = span.str.trim();
+        if (!(/[._…]{4,}/.test(cleanStr) || /^[\s._\-…]{5,}$/.test(cleanStr))) {
+          return false;
+        }
+        const overlapsX = span.xmax >= xmin - 10 && span.xmin <= xmax + 15;
+        const nearBottom = Math.abs(span.baselineY - ymax) <= 14;
+        return overlapsX && nearBottom;
+      });
+      if (leaderSpan) {
+        ymax = Math.round(leaderSpan.baselineY);
+        ymin = Math.max(0, ymax - 17);
+        if (leaderSpan.xmin > xmin - 12 && leaderSpan.xmin < xmin + 35) {
+          xmin = Math.min(xmax - 15, Math.round(leaderSpan.xmin + 1));
+        }
+        return {
+          ...field,
+          xmin,
+          ymin,
+          xmax: Math.max(xmin + 15, xmax),
+          ymax,
+          snappedToBaseline: true,
+        };
       }
     }
 
@@ -577,16 +675,29 @@ export function snapPageFieldsToArtwork(
     const px1 = (xmax / 1000) * width;
     const pyTop = (ymin / 1000) * height;
     const pyBot = (ymax / 1000) * height;
-    const searchMarginY = Math.max(12, Math.round(height * 0.016));
+    const searchMarginY = Math.max(10, Math.round(height * 0.013));
 
+    // Barriere testo nella stessa colonna per impedire salti alla riga sopra o sotto
+    const barrierBaselinesPx = textSpans
+      .filter((span) => {
+        const cleanStr = span.str.trim();
+        if (!cleanStr || /^[_.\-…\s]+$/.test(cleanStr)) return false;
+        const overlapsCol = span.xmax > xmin + 8 && span.xmin < xmax - 8;
+        return overlapsCol;
+      })
+      .map((span) => (span.baselineY / 1000) * height);
+
+    const minCellFloorPx = pyTop + Math.max(5, (pyBot - pyTop) * 0.45);
     const bottomRule = findHorizontalRuleY({
       ink,
       width,
       height,
       x0: px0,
       x1: px1,
-      searchYMin: Math.max(pyTop + 4, pyBot - searchMarginY),
-      searchYMax: pyBot + searchMarginY,
+      searchYMin: Math.max(minCellFloorPx, pyBot - searchMarginY * 0.7),
+      searchYMax: pyBot + searchMarginY * 0.85,
+      targetY: pyBot,
+      barrierBaselinesPx,
       minCoverageRatio: 0.22,
     });
 
@@ -609,12 +720,15 @@ export function snapPageFieldsToArtwork(
         x1: px1,
         searchYMin: effectiveBotPx - maxBoxH,
         searchYMax: effectiveBotPx - minBoxH,
+        targetY: pyTop,
         minCoverageRatio: 0.35,
       });
 
       if (topRule) {
         effectiveTopPx = topRule.y;
-        ymin = Math.round((effectiveTopPx / height) * 1000);
+        const candidateYmin = Math.round((effectiveTopPx / height) * 1000);
+        // Preserva eventuale spostamento verso il basso dovuto a didascalia interna nella cella
+        ymin = Math.max(ymin, candidateYmin);
         snappedToBaseline = false; // Box chiuso: centreremo tra topRule e bottomRule
       } else {
         // Riga aperta o pettine aperto |__|__|: appoggia il testo direttamente sopra bottomRule!
@@ -635,18 +749,21 @@ export function snapPageFieldsToArtwork(
     const boxHPx = Math.max(10, effectiveBotPx - effectiveTopPx);
     const padSearchX = Math.max(18, Math.round(width * 0.025));
 
-    // Profilo tacche verticali appena sopra la riga di base (cattura sia |__|__| sia [ ][ ])
+    // Profilo tacche verticali: se è un comb e Gemini ha sottostimato xmax, estendi la finestra orizzontale
     const tickBandBottom = effectiveBotPx - 2;
     const tickBandTop = Math.max(
       effectiveTopPx + 2,
       effectiveBotPx - Math.max(6, Math.round(boxHPx * 0.6)),
     );
+    const maxRealisticSpanPx = isCombLike
+      ? expectedCombCount! * width * 0.036
+      : px1 - px0;
     const tickData = buildVerticalTickProfile({
       ink,
       width,
       height,
       xMin: px0 - padSearchX,
-      xMax: px1 + padSearchX,
+      xMax: Math.max(px1 + padSearchX, px0 + maxRealisticSpanPx + padSearchX),
       bandYTop: tickBandTop,
       bandYBottom: tickBandBottom,
     });
@@ -703,6 +820,7 @@ export function snapPageFieldsToArtwork(
           const fitted = fitUniformCombTicks({
             xStart: subTick.xStart,
             profile: subTick.profile,
+            pageWidth: width,
             boxCount: nCells,
             expectedLeftPx: sLPx,
             expectedRightPx: sRPx,
@@ -762,15 +880,13 @@ export function snapPageFieldsToArtwork(
     }
 
     // 5. GRIGLIA UNIFORME A QUADRETTI `|__|__|__|...|` (es. Codice Fiscale 16 caselle, CAP 5, IBAN 27, Nome/Cognome a caselle)
-    const targetCombCount =
-      field.layout === "comb"
-        ? Math.max(2, Math.min(50, Math.round(field.boxCount || field.value.trim().length || 16)))
-        : guessExpectedCombCount(field);
+    const targetCombCount = expectedCombCount;
 
     if (targetCombCount && targetCombCount >= 2) {
       const combFitted = fitUniformCombTicks({
         xStart: tickData.xStart,
         profile: tickData.profile,
+        pageWidth: width,
         boxCount: targetCombCount,
         expectedLeftPx: px0,
         expectedRightPx: px1,
@@ -787,6 +903,42 @@ export function snapPageFieldsToArtwork(
           xmin: Math.round((combFitted.leftPx / width) * 1000),
           ymin,
           xmax: Math.round((combFitted.rightPx / width) * 1000),
+          ymax,
+          snappedToBaseline,
+        };
+      }
+
+      // Fallback anti-schiacciamento garantito (anche su scansioni sbiadite senza tacche visibili):
+      // impedisci che una griglia da 16+ caselle resti compressa (< 14 unità/casella su scala 0..1000)!
+      const currentCellNorm = (xmax - xmin) / targetCombCount;
+      if (currentCellNorm < 14) {
+        const nextSpan = textSpans
+          .filter((s) => {
+            const cleanStr = s.str.trim();
+            if (!cleanStr || /^[_.\-…/\s]+$/.test(cleanStr)) return false;
+            const sameBand =
+              Math.abs(s.baselineY - ymax) <= 15 ||
+              (s.ymin < ymax - 2 && s.ymax > ymin + 2);
+            return sameBand && s.xmin > xmin + 25;
+          })
+          .sort((a, b) => a.xmin - b.xmin)[0];
+        const rightBarrier = nextSpan ? nextSpan.xmin - 4 : 962;
+        const expandedXmax = Math.max(
+          xmax,
+          Math.min(rightBarrier, Math.round(xmin + targetCombCount * 17.5)),
+        );
+        const spanNorm = Math.max(targetCombCount * 10, expandedXmax - xmin);
+        const charPositions = Array.from({ length: targetCombCount }, (_, k) =>
+          Number((xmin + ((k + 0.5) * spanNorm) / targetCombCount).toFixed(2)),
+        );
+        return {
+          ...field,
+          layout: "comb",
+          boxCount: targetCombCount,
+          charPositions,
+          xmin,
+          ymin,
+          xmax: xmin + spanNorm,
           ymax,
           snappedToBaseline,
         };

@@ -1,14 +1,13 @@
 import { google, type Auth } from "googleapis";
 import { and, eq, isNotNull, ne } from "drizzle-orm";
 import { db } from "@/db";
-import { users } from "@/db/schema";
+import { users, type UserRole } from "@/db/schema";
+import { DEFAULT_EUROANSA_STUDIO_ID } from "@/lib/config/studio-config";
 
+/** Solo invio email (pacchetti segreteria / solleciti) + indirizzo profilo: nessuna lettura casella. */
 export const GOOGLE_OAUTH_SCOPES = [
-  "https://www.googleapis.com/auth/gmail.modify",
   "https://www.googleapis.com/auth/gmail.send",
   "https://www.googleapis.com/auth/userinfo.email",
-  // Allegati grandi via link Drive nella mail
-  "https://www.googleapis.com/auth/drive.readonly",
 ] as const;
 
 export type GoogleOAuthClient = Auth.OAuth2Client;
@@ -58,7 +57,7 @@ export function getGoogleOAuthClient(): GoogleOAuthClient {
   const refreshToken = process.env.GOOGLE_REFRESH_TOKEN?.trim();
   if (!refreshToken) {
     throw new Error(
-      "Nessun GOOGLE_REFRESH_TOKEN globale: collega Google da Impostazioni",
+      "Nessun token Google configurato: collega Gmail da Impostazioni",
     );
   }
   return oauthClientFromRefreshToken(refreshToken);
@@ -79,20 +78,23 @@ export async function getUserGoogleRefreshToken(
 
 export async function getGoogleAuthForUser(
   userId: string,
+  studioId = DEFAULT_EUROANSA_STUDIO_ID,
 ): Promise<GoogleOAuthClient> {
   const token = await getUserGoogleRefreshToken(userId);
   if (token) return oauthClientFromRefreshToken(token);
 
-  const hub = await getOfficeGoogleHub();
+  const hub = await getOfficeGoogleHub(studioId);
   if (hub?.googleRefreshToken) {
     return oauthClientFromRefreshToken(hub.googleRefreshToken);
   }
 
-  const legacy = process.env.GOOGLE_REFRESH_TOKEN?.trim();
-  if (legacy) return oauthClientFromRefreshToken(legacy);
+  if (studioId === DEFAULT_EUROANSA_STUDIO_ID) {
+    const legacy = process.env.GOOGLE_REFRESH_TOKEN?.trim();
+    if (legacy) return oauthClientFromRefreshToken(legacy);
+  }
 
   throw new Error(
-    "Google non collegato. Impostazioni → Collega Google (mail ufficio).",
+    "Email invio Google non collegata per questo studio (Impostazioni).",
   );
 }
 
@@ -112,19 +114,23 @@ export function getGmailClient(auth?: GoogleOAuthClient) {
 
 export type ConnectedGoogleUser = {
   id: string;
+  studioId: string | null;
   email: string;
   name: string;
-  role: "ADMIN" | "BROKER";
+  role: UserRole;
   googleEmail: string | null;
   googleRefreshToken: string;
   googleConnectedAt?: Date | null;
 };
 
-/** Un solo hub Google (mail/Drive ufficio) in tutto il sistema. */
-export async function getOfficeGoogleHub(): Promise<ConnectedGoogleUser | null> {
+/** Un hub Google (solo invio email/solleciti) per ciascuno studio. */
+export async function getOfficeGoogleHub(
+  studioId = DEFAULT_EUROANSA_STUDIO_ID,
+): Promise<ConnectedGoogleUser | null> {
   const [row] = await db
     .select({
       id: users.id,
+      studioId: users.studioId,
       email: users.email,
       name: users.name,
       role: users.role,
@@ -133,11 +139,16 @@ export async function getOfficeGoogleHub(): Promise<ConnectedGoogleUser | null> 
       googleConnectedAt: users.googleConnectedAt,
     })
     .from(users)
-    .where(isNotNull(users.googleRefreshToken))
+    .where(and(eq(users.studioId, studioId), isNotNull(users.googleRefreshToken)))
     .limit(1);
 
   if (row?.googleRefreshToken) {
     return row as ConnectedGoogleUser;
+  }
+
+  // Fallback legacy GOOGLE_REFRESH_TOKEN limitato ESCLUSIVAMENTE allo studio storico Euroansa Inzago
+  if (studioId !== DEFAULT_EUROANSA_STUDIO_ID) {
+    return null;
   }
 
   const legacy = process.env.GOOGLE_REFRESH_TOKEN?.trim();
@@ -146,6 +157,7 @@ export async function getOfficeGoogleHub(): Promise<ConnectedGoogleUser | null> 
   const [admin] = await db
     .select({
       id: users.id,
+      studioId: users.studioId,
       email: users.email,
       name: users.name,
       role: users.role,
@@ -153,7 +165,7 @@ export async function getOfficeGoogleHub(): Promise<ConnectedGoogleUser | null> 
       googleConnectedAt: users.googleConnectedAt,
     })
     .from(users)
-    .where(eq(users.role, "ADMIN"))
+    .where(and(eq(users.studioId, studioId), eq(users.role, "ADMIN")))
     .limit(1);
 
   if (!admin) return null;
@@ -163,8 +175,18 @@ export async function getOfficeGoogleHub(): Promise<ConnectedGoogleUser | null> 
   };
 }
 
-/** Rimuove OAuth da tutti tranne keepUserId. */
-export async function clearGoogleConnectionsExcept(keepUserId: string) {
+/** Rimuove OAuth da tutti gli utenti di uno studio tranne keepUserId. */
+export async function clearGoogleConnectionsExcept(
+  keepUserId: string,
+  studioId?: string,
+) {
+  const conds = [
+    isNotNull(users.googleRefreshToken),
+    ne(users.id, keepUserId),
+  ];
+  if (studioId) {
+    conds.push(eq(users.studioId, studioId));
+  }
   await db
     .update(users)
     .set({
@@ -172,10 +194,14 @@ export async function clearGoogleConnectionsExcept(keepUserId: string) {
       googleEmail: null,
       googleConnectedAt: null,
     })
-    .where(and(isNotNull(users.googleRefreshToken), ne(users.id, keepUserId)));
+    .where(and(...conds));
 }
 
-export async function clearAllGoogleConnections() {
+export async function clearAllGoogleConnections(studioId?: string) {
+  const conds = [isNotNull(users.googleRefreshToken)];
+  if (studioId) {
+    conds.push(eq(users.studioId, studioId));
+  }
   await db
     .update(users)
     .set({
@@ -183,14 +209,13 @@ export async function clearAllGoogleConnections() {
       googleEmail: null,
       googleConnectedAt: null,
     })
-    .where(isNotNull(users.googleRefreshToken));
+    .where(and(...conds));
 }
 
-/** Cron: al massimo un hub. */
-export async function listConnectedGoogleUsers(): Promise<
-  ConnectedGoogleUser[]
-> {
-  const hub = await getOfficeGoogleHub();
+export async function listConnectedGoogleUsers(
+  studioId = DEFAULT_EUROANSA_STUDIO_ID,
+): Promise<ConnectedGoogleUser[]> {
+  const hub = await getOfficeGoogleHub(studioId);
   return hub ? [hub] : [];
 }
 

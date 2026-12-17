@@ -16,8 +16,6 @@ import {
   isBancaFolder,
   isEuroansaFolder,
   STORAGE_FOLDER_KINDS,
-  clientSurnameShort,
-  defaultStorageFolders,
   normalizeStorageFolderName,
   sanitizeFolderName,
   splitCoupleNames,
@@ -25,6 +23,14 @@ import {
   storageSubfolderLabel,
   type StorageFolderKind,
 } from "@/lib/config/documents";
+import {
+  DEFAULT_EUROANSA_STUDIO_ID,
+  resolveStudioStorageFolders,
+} from "@/lib/config/studio-config";
+import {
+  assertStudioApplicationAccess,
+  getStudioConfigAndFolder,
+} from "@/lib/studio-context";
 import {
   getTargetApplicantSurname,
   processIncomingFiles,
@@ -43,19 +49,28 @@ async function assertCanAccessApp(
   session: SessionUser,
   applicationId: string,
 ) {
-  const [app] = await db
-    .select()
-    .from(applications)
-    .where(eq(applications.id, applicationId))
-    .limit(1);
-  if (!app) return { error: "Pratica non trovata" as const };
-  if (app.isTest && session.role !== "ADMIN") {
-    return { error: "Accesso negato" as const };
-  }
-  if (session.role !== "ADMIN" && app.brokerId !== session.id) {
-    return { error: "Accesso negato" as const };
-  }
-  return { app };
+  return assertStudioApplicationAccess(session, applicationId);
+}
+
+async function getDefaultFoldersForApp(app: {
+  studioId?: string | null;
+  clientName: string;
+  isCouple?: boolean | null;
+  coApplicantName?: string | null;
+}) {
+  const studioCfg = await getStudioConfigAndFolder(
+    app.studioId ?? DEFAULT_EUROANSA_STUDIO_ID,
+  );
+  return {
+    studioCfg,
+    folders: resolveStudioStorageFolders({
+      config: studioCfg.config,
+      isDefaultEuroansa: studioCfg.isDefaultEuroansa,
+      clientName: app.clientName,
+      isCouple: Boolean(app.isCouple),
+      coApplicantName: app.coApplicantName,
+    }),
+  };
 }
 
 function revalidateFiles(applicationId: string) {
@@ -81,8 +96,15 @@ async function ensureFoldersPersisted(
   current: string[] | null | undefined,
   discovered: string[],
   isCouple?: boolean,
+  studioId?: string | null,
+  coApplicantName?: string | null,
 ) {
-  const defaults = defaultStorageFolders(clientName, isCouple);
+  const { studioCfg, folders: defaults } = await getDefaultFoldersForApp({
+    studioId,
+    clientName,
+    isCouple,
+    coApplicantName,
+  });
   // Preserva l'ordine esatto definito dall'utente e non cancellare mai cartelle custom/vuote
   const base = current && current.length > 0 ? current : defaults;
   const existingSet = new Set(base.map((f) => f.trim().toUpperCase()));
@@ -103,10 +125,10 @@ async function ensureFoldersPersisted(
       .where(eq(applications.id, applicationId));
   }
 
-  // Migra etichetta legacy UFFICIO → EUROANSA sui documenti
+  // Migra etichetta legacy UFFICIO → cartella studio ufficiale (EUROANSA per Euroansa Inzago)
   await db
     .update(documents)
-    .set({ storageSubfolder: "EUROANSA" })
+    .set({ storageSubfolder: studioCfg.officeFolderName })
     .where(
       and(
         eq(documents.applicationId, applicationId),
@@ -231,7 +253,7 @@ export async function createStorageFolderAction(
 
   const existing = app.storageFolders?.length
     ? app.storageFolders
-    : defaultStorageFolders(app.clientName, app.isCouple);
+    : (await getDefaultFoldersForApp(app)).folders;
 
   if (existing.some((f) => f.toLowerCase() === name.toLowerCase())) {
     return { ok: true, folderName: name };
@@ -265,9 +287,9 @@ export async function renameStorageFolderAction(
 
   const currentFolders = app.storageFolders?.length
     ? app.storageFolders
-    : defaultStorageFolders(app.clientName, app.isCouple);
+    : (await getDefaultFoldersForApp(app)).folders;
 
-  let updatedFolders = currentFolders.map((f) =>
+  const updatedFolders = currentFolders.map((f) =>
     f.toLowerCase() === sanitizedOld.toLowerCase() ? sanitizedNew : f,
   );
 
@@ -309,7 +331,7 @@ export async function reorderStorageFolderAction(
   const currentFolders = [
     ...(app.storageFolders?.length
       ? app.storageFolders
-      : defaultStorageFolders(app.clientName, app.isCouple)),
+      : (await getDefaultFoldersForApp(app)).folders),
   ];
 
   const index = currentFolders.findIndex(
@@ -366,9 +388,11 @@ export async function moveDocumentFolderAction(
   // Assicura che la cartella sia salvata anche nell'elenco storageFolders della pratica
   const [app] = await db
     .select({
+      studioId: applications.studioId,
       storageFolders: applications.storageFolders,
       clientName: applications.clientName,
       isCouple: applications.isCouple,
+      coApplicantName: applications.coApplicantName,
     })
     .from(applications)
     .where(eq(applications.id, doc.applicationId))
@@ -377,7 +401,7 @@ export async function moveDocumentFolderAction(
   if (app) {
     const existing = app.storageFolders?.length
       ? app.storageFolders
-      : defaultStorageFolders(app.clientName, app.isCouple);
+      : (await getDefaultFoldersForApp(app)).folders;
     if (
       !existing.some((f) => f.toLowerCase() === sanitizedTarget.toLowerCase())
     ) {
@@ -442,7 +466,7 @@ export async function deleteStorageFolderAction(
   const base =
     app.storageFolders?.length > 0
       ? app.storageFolders
-      : defaultStorageFolders(app.clientName, app.isCouple);
+      : (await getDefaultFoldersForApp(app)).folders;
   const folders = base.filter(
     (f) => f.trim().toLowerCase() !== name.trim().toLowerCase(),
   );
@@ -529,7 +553,12 @@ export async function createClientFolderAction(
 
   if (!clientName) return { error: "Inserisci il nome cliente / richiedente" };
 
-  const folders = defaultStorageFolders(clientName, isCoppia, coApplicantName);
+  const { folders } = await getDefaultFoldersForApp({
+    studioId: session.studioId,
+    clientName,
+    isCouple: isCoppia,
+    coApplicantName,
+  });
   const email = `cartella.${Date.now()}@prontopratica.local`;
 
   const [created] = await db
@@ -547,6 +576,7 @@ export async function createClientFolderAction(
       requiredDocumentTypes: [],
       storageFolders: folders,
       brokerId: session.id,
+      studioId: session.studioId,
       isTest: false,
       driveFolderUrl: null,
       driveFolderId: null,
@@ -589,14 +619,10 @@ export async function uploadToFolderAction(
   if (incoming.length === 0) return { error: "Nessun file selezionato" };
 
   // assicura che la cartella esista nell'elenco
-  const folders = [
-    ...new Set([
-      ...(app.storageFolders?.length
-        ? app.storageFolders
-        : defaultStorageFolders(app.clientName)),
-      subfolder,
-    ]),
-  ];
+  const baseFolders = app.storageFolders?.length
+    ? app.storageFolders
+    : (await getDefaultFoldersForApp(app)).folders;
+  const folders = [...new Set([...baseFolders, subfolder])];
   if (
     !app.storageFolders?.includes(subfolder) ||
     folders.length !== (app.storageFolders?.length ?? 0)
@@ -817,8 +843,8 @@ export async function acceptDocumentAnywayAction(documentId: string) {
   if (!doc) return { error: "Documento non trovato" };
 
   const access = await assertCanAccessApp(session, doc.applicationId);
-  if ("error" in access && access.error) return { error: access.error };
-  const app = access.app!;
+  if ("error" in access) return { error: access.error };
+  const { app } = access;
 
   if (doc.documentType === "SCONOSCIUTO") {
     return {
@@ -879,8 +905,14 @@ export async function classifyUnknownDocumentAction(
   if (!doc) return { error: "Documento non trovato" };
 
   const access = await assertCanAccessApp(session, doc.applicationId);
-  if ("error" in access && access.error) return { error: access.error };
-  const app = access.app!;
+  if ("error" in access) return { error: access.error };
+  const { app } = access;
+  const studioCfg = await getStudioConfigAndFolder(
+    app.studioId ?? session.studioId,
+  );
+  const studioPrefix = studioCfg.isDefaultEuroansa
+    ? "Euroansa"
+    : studioCfg.officeFolderName.replace(/[^A-Za-z0-9]+/g, "") || "Studio";
 
   const ext = doc.rawFileName.includes(".")
     ? doc.rawFileName.slice(doc.rawFileName.lastIndexOf("."))
@@ -889,7 +921,10 @@ export async function classifyUnknownDocumentAction(
   // Strict Applicant Prefix Locking:
   const surname = getTargetApplicantSurname(app, doc.storageSubfolder);
   const isBanca = isBancaFolder(doc.storageSubfolder);
-  const isEuro = isEuroansaFolder(doc.storageSubfolder);
+  const isEuro = isEuroansaFolder(
+    doc.storageSubfolder,
+    studioCfg.officeFolderName,
+  );
 
   if (isBanca) {
     const bank = sanitizeNamePart(
@@ -919,7 +954,7 @@ export async function classifyUnknownDocumentAction(
   if (isEuro) {
     const cleanLabel = EUROANSA_DOCUMENT_LABELS[trimmed] ?? trimmed.replace(/[\\/:*?"<>|]+/g, " ");
     const cleanNamePart = sanitizeNamePart(trimmed);
-    const candidateName = `${surname}_Euroansa_${cleanNamePart}${ext}`;
+    const candidateName = `${surname}_${studioPrefix}_${cleanNamePart}${ext}`;
     const renamedFileName = await resolveUniqueFileName(app.id, candidateName, doc.id);
 
     await db
@@ -998,7 +1033,7 @@ export async function classifyUnknownDocumentAction(
 }
 
 /**
- * Modifica libera dell'etichetta per documenti (es. IMMOBILE o EUROANSA fuori checklist).
+ * Modifica libera dell'etichetta per documenti (es. IMMOBILE o moduli studio fuori checklist).
  */
 export async function updateDocumentCustomLabelAction(
   documentId: string,
@@ -1018,8 +1053,14 @@ export async function updateDocumentCustomLabelAction(
   if (!doc) return { error: "Documento non trovato" };
 
   const access = await assertCanAccessApp(session, doc.applicationId);
-  if ("error" in access && access.error) return { error: access.error };
-  const app = access.app!;
+  if ("error" in access) return { error: access.error };
+  const { app } = access;
+  const studioCfg = await getStudioConfigAndFolder(
+    app.studioId ?? session.studioId,
+  );
+  const studioPrefix = studioCfg.isDefaultEuroansa
+    ? "Euroansa"
+    : studioCfg.officeFolderName.replace(/[^A-Za-z0-9]+/g, "") || "Studio";
 
   const ext = doc.rawFileName.includes(".")
     ? doc.rawFileName.slice(doc.rawFileName.lastIndexOf("."))
@@ -1029,7 +1070,10 @@ export async function updateDocumentCustomLabelAction(
   const cleanNamePart = sanitizeNamePart(cleanLabel);
 
   const isBanca = isBancaFolder(doc.storageSubfolder);
-  const isEuro = isEuroansaFolder(doc.storageSubfolder);
+  const isEuro = isEuroansaFolder(
+    doc.storageSubfolder,
+    studioCfg.officeFolderName,
+  );
   let candidateName = `${surname}_${cleanNamePart}${ext}`;
   if (isBanca) {
     const bank = sanitizeNamePart(
@@ -1037,7 +1081,7 @@ export async function updateDocumentCustomLabelAction(
     ).toUpperCase();
     candidateName = `${surname}_${bank}_${cleanNamePart}${ext}`;
   } else if (isEuro) {
-    candidateName = `${surname}_Euroansa_${cleanNamePart}${ext}`;
+    candidateName = `${surname}_${studioPrefix}_${cleanNamePart}${ext}`;
   }
   const renamedFileName = await resolveUniqueFileName(app.id, candidateName, doc.id);
 
@@ -1111,5 +1155,7 @@ export async function syncStorageFoldersForApp(applicationId: string) {
     app.storageFolders,
     discovered,
     app.isCouple,
+    app.studioId,
+    app.coApplicantName,
   );
 }

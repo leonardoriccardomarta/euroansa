@@ -3,7 +3,9 @@ import JSZip from "jszip";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { applications, documents } from "@/db/schema";
-import { getSession } from "@/lib/auth";
+import { getSession, isAdminLike } from "@/lib/auth";
+import { DEFAULT_EUROANSA_STUDIO_ID } from "@/lib/config/studio-config";
+import { getStudioConfigAndFolder } from "@/lib/studio-context";
 import { loadPackageFileBuffer } from "@/lib/package-bundle";
 import {
   clientSurnameShort,
@@ -33,11 +35,16 @@ export async function GET(
     return NextResponse.json({ error: "Pratica non trovata" }, { status: 404 });
   }
 
-  if (session.role !== "ADMIN" && app.brokerId !== session.id) {
+  const adminLike = isAdminLike(session.role);
+  if ((app.studioId ?? DEFAULT_EUROANSA_STUDIO_ID) !== session.studioId) {
+    return NextResponse.json({ error: "Accesso negato" }, { status: 403 });
+  }
+  if ((app.isTest && !adminLike) || (!adminLike && app.brokerId !== session.id)) {
     return NextResponse.json({ error: "Accesso negato" }, { status: 403 });
   }
 
   const folderParam = req.nextUrl.searchParams.get("folder")?.trim();
+  const studioCfg = await getStudioConfigAndFolder(app.studioId ?? session.studioId);
 
   const allDocs = await db
     .select()
@@ -52,6 +59,7 @@ export async function GET(
   let targetDocs = allDocs;
   if (folderParam && folderParam.toLowerCase() !== "all") {
     const fUpper = folderParam.toUpperCase();
+    const officeUpper = studioCfg.officeFolderName.toUpperCase();
     targetDocs = allDocs.filter((d) => {
       const sub = (d.storageSubfolder ?? "").trim();
       if (sub.toLowerCase() === folderParam.toLowerCase()) return true;
@@ -63,8 +71,15 @@ export async function GET(
       if (fUpper === "IMMOBILE") {
         return kind === "IMMOBILE" || sub.toUpperCase() === "IMMOBILE";
       }
-      if (fUpper === "EUROANSA" || fUpper === "UFFICIO") {
-        return kind === "EUROANSA" || isEuroansaFolder(sub);
+      if (
+        fUpper === "EUROANSA" ||
+        fUpper === "UFFICIO" ||
+        fUpper === officeUpper
+      ) {
+        return (
+          kind === "EUROANSA" ||
+          isEuroansaFolder(sub, studioCfg.officeFolderName)
+        );
       }
       if (fUpper === "BANCA") {
         return kind === "BANCA" || sub.toUpperCase() === "BANCA";

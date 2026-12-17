@@ -1,21 +1,24 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
-import { eq } from "drizzle-orm";
-import { getSession } from "@/lib/auth";
-import { db } from "@/db";
-import { systemSettings } from "@/db/schema";
+import { getSession, isAdminLike } from "@/lib/auth";
 import { updateSettingsAction } from "@/actions/applications";
 import { disconnectGoogleAction } from "@/actions/google";
 import { getOfficeGoogleHub } from "@/lib/google/auth";
+import {
+  DEFAULT_EUROANSA_STUDIO_ID,
+} from "@/lib/config/studio-config";
+import {
+  getStudioConfigAndFolder,
+  getStudioSettings,
+} from "@/lib/studio-context";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { FileSignature, ArrowRight } from "lucide-react";
 import {
   DEFAULT_COLLABORATOR_SHARE,
   DEFAULT_PROVENANCE_OPTIONS,
 } from "@/lib/economics";
 import { DriveMigrationPanel } from "@/components/dashboard/drive-migration-panel";
+import { ChangeOwnPasswordCard } from "@/components/dashboard/change-password-card";
 
 export const dynamic = "force-dynamic";
 
@@ -26,18 +29,18 @@ export default async function SettingsPage({
 }) {
   const session = await getSession();
   if (!session) redirect("/login");
-  if (session.role !== "ADMIN") redirect("/dashboard");
+  if (!isAdminLike(session.role)) redirect("/dashboard");
 
   const params = await searchParams;
-  const hub = await getOfficeGoogleHub();
+  const [hub, settings, studioInfo] = await Promise.all([
+    getOfficeGoogleHub(session.studioId),
+    getStudioSettings(session.studioId),
+    getStudioConfigAndFolder(session.studioId),
+  ]);
+
   const googleConnected = Boolean(hub?.googleRefreshToken);
   const connectedByMe = hub?.id === session.id;
-
-  const [settings] = await db
-    .select()
-    .from(systemSettings)
-    .where(eq(systemSettings.id, "global"))
-    .limit(1);
+  const isDefaultEuroansa = session.studioId === DEFAULT_EUROANSA_STUDIO_ID;
 
   const sharePct = Math.round(
     (settings?.collaboratorSharePercent ?? DEFAULT_COLLABORATOR_SHARE) * 100,
@@ -52,13 +55,17 @@ export default async function SettingsPage({
       <div>
         <h1 className="text-3xl font-bold text-slate-900">Impostazioni</h1>
         <p className="mt-2 text-slate-600">
-          Configurazione filiale e account.
+          Configurazione studio{" "}
+          <span className="font-semibold text-slate-800">
+            {studioInfo.studio?.name ?? "Studio"}
+          </span>{" "}
+          e account.
         </p>
       </div>
 
       {params.google === "ok" ? (
         <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">
-          Google collegato. Resta attiva solo questa casella di ufficio.
+          Google collegato per l&apos;invio di pacchetti e solleciti di questo studio.
         </p>
       ) : null}
       {params.google === "denied" ? (
@@ -74,10 +81,10 @@ export default async function SettingsPage({
 
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
         <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
-          Google agenzia (uno solo)
+          Invio Email Ufficio (Opzionale)
         </p>
-        <h2 className="mb-4 text-lg font-semibold text-slate-900">
-          Gmail ufficio (lettura mail + invio segreteria)
+        <h2 className="mb-3 text-lg font-semibold text-slate-900">
+          Gmail Studio per Invio Segreteria &amp; Solleciti
         </h2>
         {googleConnected ? (
           <div className="space-y-4">
@@ -94,31 +101,11 @@ export default async function SettingsPage({
               ) : null}
             </p>
             <p className="text-xs text-slate-500">
-              Gestita da{" "}
-              <span className="font-medium">{hub?.email}</span>
-              {connectedByMe ? " (tu)" : ""}. Solo questa casella viene usata
-              per leggere le mail, i link Drive degli allegati grandi e scrivere
-              alla segreteria. Se hai collegato Google prima, usa Ricollega per
-              aggiornare i permessi.
-            </p>
-            {process.env.GMAIL_SUBJECT_TAG ? (
-              <p className="text-xs text-slate-500">
-                Oggetto mail clienti:{" "}
-                <code className="rounded bg-slate-100 px-1">
-                  {process.env.GMAIL_SUBJECT_TAG}
-                </code>
-                {" o "}
-                <code className="rounded bg-slate-100 px-1">
-                  EUROANSA MUTUO
-                </code>
-                {" · "}coppia:{" "}
-                <code className="rounded bg-slate-100 px-1">
-                  COPPIA EUROANSA MUTUO
-                </code>
-              </p>
-            ) : null}
-            <p className="text-xs text-slate-500">
-              Controllo automatico: la posta in arrivo viene verificata periodicamente in background per rilevare nuove pratiche.
+              Gestita da <span className="font-medium">{hub?.email}</span>
+              {connectedByMe ? " (tu)" : ""}. Questo account viene usato{" "}
+              <strong>solo per inviare</strong> pacchetti alla segreteria,
+              notifiche interne e solleciti ai clienti: la lettura automatica
+              della posta in arrivo è disattivata.
             </p>
             <div className="flex flex-wrap gap-2">
               <a href="/api/google/connect">
@@ -144,47 +131,28 @@ export default async function SettingsPage({
         ) : (
           <div className="space-y-4">
             <p className="text-sm text-slate-600">
-              Nessuna casella collegata. Autorizza la Gmail di{" "}
-              <strong>ufficio</strong> (una sola) per leggere le mail clienti e
-              inviare i pacchetti alla segreteria.
+              Nessuna casella collegata per questo studio. Se vuoi inviare
+              pacchetti alla segreteria e solleciti direttamente dall&apos;app,
+              autorizza una Gmail di studio (sola autorizzazione invio, nessuna
+              lettura delle email in ingresso).
             </p>
             <a href="/api/google/connect">
               <Button
                 type="button"
                 className="h-10 rounded-lg bg-primary-600 font-semibold shadow-md hover:bg-primary-700"
               >
-                Collega Google ufficio
+                Collega Gmail Invio Studio
               </Button>
             </a>
           </div>
         )}
       </div>
 
-      <DriveMigrationPanel />
-
-      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-slate-500">
-          Strumenti Interni / Area Sperimentale
-        </p>
-        <h2 className="mb-2 text-lg font-semibold text-slate-900">
-          Compilatore Moduli PDF (Beta Sperimentale)
-        </h2>
-        <p className="mb-4 text-sm text-slate-600">
-          Workspace di test interno per l'autocompilazione di moduli e modelli bancari.
-        </p>
-        <Link
-          href="/dashboard/pdf-compiler"
-          className="inline-flex h-10 items-center justify-center gap-2 rounded-lg bg-primary-600 px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-primary-700"
-        >
-          <FileSignature className="size-4" />
-          <span>Apri Compilatore</span>
-          <ArrowRight className="size-4 opacity-80" />
-        </Link>
-      </div>
+      {isDefaultEuroansa ? <DriveMigrationPanel /> : null}
 
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
         <p className="mb-4 text-xs font-semibold uppercase tracking-wide text-slate-500">
-          Configurazione agenzia
+          Configurazione studio
         </p>
         <form action={updateSettingsAction} className="space-y-4">
           <div className="space-y-2">
@@ -245,8 +213,7 @@ export default async function SettingsPage({
             />
             <p className="text-xs text-slate-500">
               Fallback se un utente non ha ancora la quota in Utenti. Le quote
-              reali (Filip 50%, altro 30%, override 20%) si impostano in{" "}
-              <strong>Utenti</strong>.
+              si personalizzano nella sezione <strong>Utenti</strong>.
             </p>
           </div>
           <div className="space-y-2">
@@ -261,7 +228,8 @@ export default async function SettingsPage({
               className="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm"
             />
             <p className="text-xs text-slate-500">
-              Comparono nella tendina Provenienza di ogni pratica.
+              Compaiono nella tendina Provenienza di ogni pratica di questo
+              studio.
             </p>
           </div>
           <Button
@@ -272,6 +240,8 @@ export default async function SettingsPage({
           </Button>
         </form>
       </div>
+
+      <ChangeOwnPasswordCard />
     </div>
   );
 }
