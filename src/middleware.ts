@@ -6,10 +6,20 @@ const COOKIE_NAME = "euroansa_session";
 export async function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
-  // Static assets and internal next paths
+  // Static assets, SEO & GEO crawlers, and internal next paths
   if (
+    pathname === "/" ||
     pathname.startsWith("/_next") ||
     pathname === "/favicon.ico" ||
+    pathname === "/favicon.jpg" ||
+    pathname === "/icon.png" ||
+    pathname === "/icon-192.png" ||
+    pathname === "/apple-touch-icon.png" ||
+    pathname === "/oauth-logo.png" ||
+    pathname === "/robots.txt" ||
+    pathname === "/sitemap.xml" ||
+    pathname === "/llms.txt" ||
+    pathname === "/llms-full.txt" ||
     pathname.startsWith("/public")
   ) {
     return NextResponse.next();
@@ -75,8 +85,8 @@ export async function middleware(req: NextRequest) {
     }
   }
 
-  // Protected Dashboard pages & root
-  if (pathname.startsWith("/dashboard") || pathname === "/") {
+  // Protected Dashboard pages
+  if (pathname.startsWith("/dashboard")) {
     if (!token || !secret) {
       return NextResponse.redirect(new URL("/login", req.url));
     }
@@ -89,9 +99,6 @@ export async function middleware(req: NextRequest) {
       if (!payload.id || !payload.email) {
         return NextResponse.redirect(new URL("/login", req.url));
       }
-      if (pathname === "/") {
-        return NextResponse.redirect(new URL("/dashboard", req.url));
-      }
       return NextResponse.next();
     } catch {
       return NextResponse.redirect(new URL("/login", req.url));
@@ -102,14 +109,5 @@ export async function middleware(req: NextRequest) {
 }
 
 export const config = {
-  matcher: [
-    "/",
-    "/dashboard/:path*",
-    "/api/:path*",
-    "/login",
-    "/signup",
-    "/centrale-setup",
-    "/privacy",
-    "/terms",
-  ],
+  matcher: ["/dashboard/:path*", "/api/:path*"],
 };

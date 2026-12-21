@@ -264,3 +264,163 @@
   }
 }
 
+/* ==========================================================================
+   Prontopratica Public Landing Design System (Vanilla CSS tokens & surfaces)
+   ========================================================================== */
+
+.pp-landing {
+  --pp-bg: hsl(216 30% 97%);
+  --pp-bg-alt: hsl(216 26% 94.5%);
+  --pp-paper: hsl(0 0% 100%);
+  --pp-ink: hsl(222 47% 11%);
+  --pp-ink-soft: hsl(218 22% 29%);
+  --pp-muted: hsl(216 15% 44%);
+  --pp-line: hsl(215 24% 88%);
+  --pp-line-strong: hsl(215 22% 80%);
+  --pp-cobalt: hsl(221 82% 47%);
+  --pp-cobalt-hover: hsl(222 84% 40%);
+  --pp-cobalt-wash: hsl(218 92% 96%);
+  --pp-emerald: hsl(158 76% 32%);
+  --pp-emerald-wash: hsl(154 62% 95%);
+  --pp-amber: hsl(34 88% 38%);
+  --pp-amber-wash: hsl(42 92% 95%);
+  --pp-shadow-paper:
+    0 1px 2px hsl(222 40% 12% / 0.04),
+    0 10px 28px -10px hsl(222 40% 12% / 0.08);
+  --pp-shadow-elevated:
+    0 2px 4px hsl(222 40% 12% / 0.04),
+    0 20px 44px -14px hsl(222 40% 12% / 0.11);
+
+  background-color: var(--pp-bg);
+  color: var(--pp-ink);
+  min-height: 100vh;
+}
+
+.pp-display {
+  font-family: var(--font-jakarta), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: -0.032em;
+  line-height: 1.08;
+}
+
+.pp-heading {
+  font-family: var(--font-jakarta), var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  letter-spacing: -0.024em;
+  line-height: 1.18;
+}
+
+.pp-eyebrow {
+  font-family: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--pp-cobalt);
+}
+
+.pp-paper-surface {
+  background-color: var(--pp-paper);
+  border: 1px solid var(--pp-line);
+  border-radius: 1rem;
+  box-shadow: var(--pp-shadow-paper);
+}
+
+.pp-stage-surface {
+  background: linear-gradient(180deg, hsl(0 0% 100%) 0%, hsl(216 33% 98.6%) 100%);
+  border: 1px solid var(--pp-line);
+  border-radius: 1.125rem;
+  box-shadow: var(--pp-shadow-elevated);
+}
+
+.pp-btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.875rem;
+  padding: 0.6875rem 1.375rem;
+  border-radius: 0.6875rem;
+  background-color: var(--pp-cobalt);
+  color: #ffffff;
+  font-weight: 600;
+  font-size: 0.9375rem;
+  line-height: 1.2;
+  box-shadow:
+    0 1px 2px hsl(222 60% 20% / 0.18),
+    inset 0 1px 0 hsl(0 0% 100% / 0.16);
+  transition:
+    background-color 160ms ease,
+    transform 140ms ease,
+    box-shadow 160ms ease;
+}
+
+.pp-btn-primary:hover {
+  background-color: var(--pp-cobalt-hover);
+  transform: translateY(-1px);
+  box-shadow:
+    0 8px 18px -6px hsl(221 82% 42% / 0.36),
+    inset 0 1px 0 hsl(0 0% 100% / 0.2);
+}
+
+.pp-btn-primary:active {
+  transform: translateY(0);
+}
+
+.pp-btn-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.875rem;
+  padding: 0.6875rem 1.25rem;
+  border-radius: 0.6875rem;
+  background-color: var(--pp-paper);
+  color: var(--pp-ink);
+  border: 1px solid var(--pp-line-strong);
+  font-weight: 600;
+  font-size: 0.9375rem;
+  line-height: 1.2;
+  box-shadow: 0 1px 2px hsl(222 40% 12% / 0.04);
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    transform 140ms ease;
+}
+
+.pp-btn-secondary:hover {
+  background-color: hsl(216 33% 98%);
+  border-color: hsl(218 24% 68%);
+  transform: translateY(-1px);
+}
+
+.pp-comb-strip {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  border: 1px solid hsl(215 24% 74%);
+  background-color: #ffffff;
+  border-radius: 0.25rem;
+  overflow: hidden;
+}
+
+.pp-comb-cell {
+  width: 1.45rem;
+  height: 1.85rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-right: 1px solid hsl(215 24% 82%);
+  font-family: var(--font-geist-mono), ui-monospace, monospace;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: hsl(222 58% 18%);
+  background-color: #ffffff;
+}
+
+.pp-comb-cell:last-child {
+  border-right: none;
+}
+
+.pp-faq-item summary::-webkit-details-marker {
+  display: none;
+}
+
+

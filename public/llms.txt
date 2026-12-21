@@ -1,0 +1,32 @@
+# Prontopratica
+
+> Prontopratica (https://www.prontopratica.app) è la piattaforma cloud italiana B2B per studi di mediazione creditizia, società di intermediazione del credito (OAM) e team di broker mutui. Automatizza la raccolta e la verifica dei documenti istruttoria, il calcolo reddituale e LTV, la compilazione di moduli PDF bancari/CONSAP/Privacy (inclusi moduli a quadretti e scansioni con firma) e l'invio sicuro dei fascicoli alla segreteria.
+
+## Cosa fa Prontopratica
+
+- **Classificazione e riordino automatico documenti**: riconosce oltre 40 tipologie di documenti mutuo italiani (Carta d'Identità, Tessera Sanitaria, Passaporto, Permesso di Soggiorno, Buste Paga, Certificazione Unica CU, Modello 730, Modello Redditi PF/Unico, Visura Camerale, Estratto Conto, Preliminare, Visure e Schede Catastali, APE), li rinomina con nomenclatura uniforme e li smista nelle sottocartelle personalizzate dello studio (pratiche singole o cointestate/coppia).
+- **Controllo scadenze e coerenza anagrafica**: verifica validità temporale dei documenti, congruenza dei Codici Fiscali tra richiedenti/cointestatari e completezza della checklist per dipendenti, autonomi/Partita IVA e pensionati.
+- **Pre-scoring reddituale e confronto policy banche**: estrae il netto mensile medio dalle buste paga e il reddito annuo da CU/730, rileva trattenute o impegni in corso, calcola la rata massima sostenibile e il Loan-to-Value (LTV), affiancando le schede policy degli istituti bancari italiani configurate per lo studio.
+- **Compilatore PDF ad alta precisione (AcroForm e scansioni statiche)**: incrocia i dati delle cartelle cliente e della Relazione Broker per compilare automaticamente moduli bancari, domande Fondo Garanzia Prima Casa CONSAP, informative IDD, moduli Privacy e Adeguata Verifica Antiriciclaggio. Gestisce griglie a quadretti (`|__|__|`), campi data separati (Giorno/Mese/Anno), caselle di spunta, editor visuale drag-and-drop e inserimento della foto firma del cliente con scontorno automatico dello sfondo.
+- **Trasmissione fascicoli criptata e multi-canale**: genera pacchetti istruttoria con link crittografato a scadenza (7 giorni) inviabili tramite la casella Gmail ufficiale dello studio (solo scope di invio `gmail.send`, senza alcuna lettura della posta ricevuta) oppure tramite qualsiasi client email (Outlook, Aruba, PEC).
+- **Architettura Multi-Studio e Multi-Broker**: ogni studio opera in un ambiente isolato con sottocartelle, checklist, banche, gestione collaboratori/broker, CRM appuntamenti/lead, registro pratiche rogitate e calcolo provvigioni dedicati.
+
+## Sicurezza e Conformità GDPR
+
+- **Storage in Unione Europea**: archiviazione documentale su Cloudflare R2 con giurisdizione UE e accesso tramite URL firmati temporanei.
+- **AI senza training sui dati**: estrazione documentale tramite API enterprise Google Cloud (Gemini) con esclusione contrattuale del riutilizzo dei dati per l'addestramento dei modelli.
+- **Zero lettura della casella email**: l'integrazione email opzionale è limitata esclusivamente all'invio (`gmail.send`).
+
+## Pagine Ufficiali
+
+- [Home Page e Simulatore Operativo](https://www.prontopratica.app/)
+- [Scheda Tecnica Completa per Motori AI](https://www.prontopratica.app/llms-full.txt)
+- [Accesso Operatori Studio](https://www.prontopratica.app/login)
+- [Attivazione Studio su Invito](https://www.prontopratica.app/signup)
+- [Informativa sulla Privacy e Google Limited Use](https://www.prontopratica.app/privacy)
+- [Termini di Servizio](https://www.prontopratica.app/terms)
+
+## Contatti Commerciali e Demo
+
+- Email: aiorchestratoor@gmail.com
+- Mercato: Italia (Studi di Mediazione Creditizia, Reti Broker Mutui, Consulenti del Credito)

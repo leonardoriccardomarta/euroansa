@@ -27,10 +27,13 @@ export function LoginForm({ showSetupLink }: { showSetupLink: boolean }) {
   return (
     <div className="min-h-screen bg-slate-50">
       <div className="mx-auto flex max-w-md flex-col justify-center px-4 py-16">
-        <div className="mb-8 flex items-center gap-3">
+        <Link
+          href="/"
+          className="mb-8 flex items-center gap-3 transition hover:opacity-90"
+        >
           <Image
             src="/favicon.jpg"
-            alt=""
+            alt={APP_NAME}
             width={44}
             height={44}
             className="h-11 w-11 rounded-xl shadow-md"
@@ -40,7 +43,7 @@ export function LoginForm({ showSetupLink }: { showSetupLink: boolean }) {
             <p className="text-lg font-bold text-slate-900">{APP_NAME}</p>
             <p className="text-sm text-slate-500">{APP_TAGLINE}</p>
           </div>
-        </div>
+        </Link>
 
         <div className="rounded-xl border border-slate-200 bg-white p-8 shadow-lg">
           <h1 className="text-2xl font-bold text-slate-900">Accedi</h1>

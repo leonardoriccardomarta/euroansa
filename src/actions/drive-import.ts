@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth";
+import { DEFAULT_EUROANSA_STUDIO_ID } from "@/lib/config/studio-config";
 import {
   listConnectedGoogleUsers,
   oauthClientFromRefreshToken,
@@ -12,8 +13,11 @@ import {
 } from "@/lib/resources/import-closed-practices";
 
 export async function syncClosedPracticesFromDriveAction() {
-  await requireAdmin();
-  const connected = await listConnectedGoogleUsers();
+  const session = await requireAdmin();
+  if (session.studioId !== DEFAULT_EUROANSA_STUDIO_ID) {
+    return { error: "Importazione storica Drive disponibile solo per Euroansa Inzago." };
+  }
+  const connected = await listConnectedGoogleUsers(DEFAULT_EUROANSA_STUDIO_ID);
   if (!connected[0]?.googleRefreshToken) {
     return {
       error:
@@ -31,7 +35,10 @@ export async function syncClosedPracticesFromDriveAction() {
 
 /** Solo riclassifica tipi da nome file + checklist (senza ridepositare da Drive). */
 export async function reclassifyImportedDocsAction() {
-  await requireAdmin();
+  const session = await requireAdmin();
+  if (session.studioId !== DEFAULT_EUROANSA_STUDIO_ID) {
+    return { error: "Operazione storica disponibile solo per Euroansa Inzago." };
+  }
   const result = await reclassifyImportedDocuments();
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/rogitate");

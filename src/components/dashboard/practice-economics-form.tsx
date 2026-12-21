@@ -191,9 +191,8 @@ export function PracticeEconomicsForm({
               className="h-10"
             />
             <p className="text-[11px] text-slate-500">
-              Non obbligatoria. Compilala qui quando la conosci: in elenco
-              compare solo se impostata. I documenti da mail si agganciano per
-              codice fiscale, non per mittente.
+              Non obbligatoria. Compilala qui quando la conosci: viene usata per
+              l&apos;invio rapido dei solleciti documentali e nel dossier PDF.
             </p>
           </div>
         </div>

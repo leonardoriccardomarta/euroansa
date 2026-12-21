@@ -54,6 +54,7 @@ import {
   practiceStoragePrefix,
   uploadPracticeFile,
 } from "@/lib/storage/blob";
+import { listConnectedGoogleUsers } from "@/lib/google/auth";
 import { sendApplicationToSecretary } from "@/lib/google/secretary-sender";
 import { setApplicationPipelineError } from "@/lib/applications/errors";
 import { notifySecretarySendFailed } from "@/lib/notify/broker-mail";
@@ -1852,30 +1853,32 @@ export async function refreshApplicationState(applicationId: string) {
   const checklist = evaluateChecklist(requiredDocumentTypes, docs);
   const hasRelazione = Boolean(app.relazioneStorageKey);
   if (checklist.isComplete && !coherenceIssues.length && hasRelazione) {
-    const settings = await getStudioSettings(
-      app.studioId ?? DEFAULT_EUROANSA_STUDIO_ID,
-    );
+    const studioId = app.studioId ?? DEFAULT_EUROANSA_STUDIO_ID;
+    const settings = await getStudioSettings(studioId);
 
     const autoSend = settings?.autoSendToSecretary ?? true;
     const alreadySent = Boolean(app.sentToSecretaryAt);
 
     if (autoSend && !alreadySent) {
-      try {
-        await sendApplicationToSecretary(applicationId, {
-          actorName: "Sistema (auto)",
-          regenerateToken: true,
-        });
-      } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
-        console.error("auto send secretary failed", err);
-        await setApplicationPipelineError(
-          applicationId,
-          `Invio automatico segreteria fallito: ${msg}`,
-        );
-        void notifySecretarySendFailed({
-          applicationId,
-          errorMessage: msg,
-        }).catch((e) => console.error("notify send fail mail", e));
+      const connectedGoogle = await listConnectedGoogleUsers(studioId);
+      if (connectedGoogle.length > 0) {
+        try {
+          await sendApplicationToSecretary(applicationId, {
+            actorName: "Sistema (auto)",
+            regenerateToken: true,
+          });
+        } catch (err) {
+          const msg = err instanceof Error ? err.message : String(err);
+          console.error("auto send secretary failed", err);
+          await setApplicationPipelineError(
+            applicationId,
+            `Invio automatico segreteria fallito: ${msg}`,
+          );
+          void notifySecretarySendFailed({
+            applicationId,
+            errorMessage: msg,
+          }).catch((e) => console.error("notify send fail mail", e));
+        }
       }
     }
   }

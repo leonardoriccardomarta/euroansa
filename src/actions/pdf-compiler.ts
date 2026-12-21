@@ -363,12 +363,15 @@ export async function loadPracticeDocumentPdfAction(
   }
 
   try {
-    const { buffer } = await downloadBlob(doc.driveFileId);
+    const [ { buffer }, studioCfg ] = await Promise.all([
+      downloadBlob(doc.driveFileId),
+      getStudioConfigAndFolder(access.app.studioId ?? session.studioId),
+    ]);
     return {
       ok: true,
       pdfBase64: buffer.toString("base64"),
       fileName: doc.renamedFileName || doc.rawFileName || "Modulo.pdf",
-      subfolder: (doc.storageSubfolder || "EUROANSA").trim(),
+      subfolder: (doc.storageSubfolder || studioCfg.officeFolderName).trim(),
     };
   } catch (err) {
     return {

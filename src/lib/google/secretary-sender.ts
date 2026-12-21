@@ -266,3 +266,124 @@ export async function sendApplicationToSecretary(
     legacySkipped: legacyCount,
   };
 }
+
+/**
+ * Genera e registra il pacchetto criptato per la segreteria senza richiedere Gmail OAuth,
+ * restituendo link 7 giorni, destinatario, oggetto e testo pronto per copia o client mail (Outlook/Aruba/PEC).
+ */
+export async function prepareManualSecretaryPackage(
+  applicationId: string,
+  options?: SendToSecretaryOptions,
+) {
+  const [app] = await db
+    .select()
+    .from(applications)
+    .where(eq(applications.id, applicationId))
+    .limit(1);
+
+  if (!app) throw new Error("Pratica non trovata");
+
+  if (!app.relazioneStorageKey || !isSiteStorageKey(app.relazioneStorageKey)) {
+    throw new Error(
+      "Relazione mancante sullo storage sito: carica la relazione PDF prima di generare il pacchetto",
+    );
+  }
+
+  const studioId = app.studioId ?? DEFAULT_EUROANSA_STUDIO_ID;
+  const [docs, settings, { officeFolderName }] = await Promise.all([
+    db
+      .select()
+      .from(documents)
+      .where(eq(documents.applicationId, applicationId)),
+    getStudioSettings(studioId),
+    getStudioConfigAndFolder(studioId),
+  ]);
+
+  const eligible = docs.filter((d) =>
+    isSecretaryPackageDoc(d, officeFolderName),
+  );
+  const selectedIds = options?.documentIds?.length
+    ? new Set(options.documentIds)
+    : null;
+  const selectedDocs = selectedIds
+    ? eligible.filter((d) => selectedIds.has(d.id))
+    : eligible;
+
+  const legacyCount = docs.filter(
+    (d) =>
+      (d.isValid || isEuroansaFolder(d.storageSubfolder ?? "")) &&
+      d.driveFileId &&
+      !isSiteStorageKey(d.driveFileId),
+  ).length;
+
+  if (selectedDocs.length === 0) {
+    throw new Error(
+      legacyCount > 0
+        ? "Documenti ancora su Drive: ricaricali nella sezione File (storage sito)"
+        : selectedIds
+          ? "Nessun documento selezionato tra quelli disponibili"
+          : "Nessun documento valido sullo storage sito",
+    );
+  }
+
+  const regenerated = await regeneratePackageToken(applicationId);
+  const packageToken = regenerated.packageToken;
+  const expiresAt = regenerated.expiresAt;
+  const packageUrl = regenerated.packageUrl;
+
+  const signature = await resolveEmailSignature(
+    app.brokerId,
+    settings.brokerName,
+  );
+  const draft = buildSecretaryEmailDraft({
+    clientName: app.clientName,
+    signature,
+    packageUrl,
+  });
+  const subject = options?.subject?.trim() || draft.subject;
+  const bodyText = applyPackageUrlToBody(
+    options?.bodyText?.trim() || draft.bodyText,
+    packageUrl,
+  );
+
+  const actorLabel =
+    options?.actorName?.trim() ||
+    (options?.actorUserId ? signature : "Operatore");
+  const sentByName = `${actorLabel} (Link pacchetto)`;
+  const sentAt = new Date();
+
+  await db
+    .update(applications)
+    .set({
+      status: "INVIATA_IN_BANCA",
+      sentToSecretaryAt: sentAt,
+      sentToSecretaryByUserId: options?.actorUserId ?? null,
+      sentToSecretaryByName: sentByName,
+      lastPipelineError: null,
+      lastPipelineErrorAt: null,
+      updatedAt: sentAt,
+    })
+    .where(eq(applications.id, applicationId));
+
+  await db.insert(secretarySendLogs).values({
+    applicationId,
+    sentByUserId: options?.actorUserId ?? null,
+    sentByName,
+    packageToken,
+    packageExpiresAt: expiresAt,
+    selectedDocumentIds: selectedDocs.map((d) => d.id),
+    emailSubject: subject,
+  });
+
+  return {
+    ok: true as const,
+    documents: selectedDocs.length,
+    packageUrl,
+    secretaryEmail: settings.secretaryEmail,
+    subject,
+    bodyText,
+    expiresAt,
+    legacySkipped: legacyCount,
+  };
+}
+

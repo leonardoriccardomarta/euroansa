@@ -616,10 +616,13 @@ export function heuristicValueForAcroField(
   }
 
   if (lower.includes("luogo_e_data") || lower.includes("luogo_data")) {
-    return `${dossier.operation.signLocation || "INZAGO"}, ${dossier.operation.signDate}`;
+    const loc = dossier.operation.signLocation?.trim();
+    return loc
+      ? `${loc}, ${dossier.operation.signDate}`
+      : dossier.operation.signDate || undefined;
   }
   if (lower.includes("luogo_firma") || lower === "luogo") {
-    return dossier.operation.signLocation || "INZAGO";
+    return dossier.operation.signLocation?.trim() || undefined;
   }
   if (
     lower.includes("data_firma") ||

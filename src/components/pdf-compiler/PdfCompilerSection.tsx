@@ -72,7 +72,7 @@ import { cn } from "@/lib/utils";
 const PRESET_TEMPLATES = [
   {
     id: "idd_euroansa",
-    name: "Allegato 3/4 IDD Euroansa (AcroForm + Crocette + Firme)",
+    name: "Allegato 3/4 IDD Intermediario (AcroForm + Crocette + Firme)",
     description:
       "Modulo informativo intermediario con campi AcroForm, crocette consenso, sezione Garante opzionale e riquadri firma",
     type: "acroform",
@@ -1867,7 +1867,7 @@ export function PdfCompilerSection({
                   {pdfFileName || "Seleziona o trascina qui un modulo PDF dal PC"}
                 </p>
                 <p className="text-[11px] text-slate-500">
-                  Moduli bancari, CONSAP, IDD Euroansa, Privacy, Adeguata Verifica o scansioni
+                  Moduli bancari, CONSAP, Informativa IDD, Privacy, Adeguata Verifica o scansioni
                 </p>
               </div>
             </div>

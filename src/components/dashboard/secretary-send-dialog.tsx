@@ -2,7 +2,11 @@
 
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { sendToSecretaryAction } from "@/actions/applications";
+import { Check, Copy, ExternalLink, Link2, Send } from "lucide-react";
+import {
+  prepareManualSecretaryPackageAction,
+  sendToSecretaryAction,
+} from "@/actions/applications";
 import { buildSecretaryEmailDraft } from "@/lib/google/secretary-sender-draft";
 import { Button } from "@/components/ui/button";
 import {
@@ -56,6 +60,13 @@ export function SecretarySendDialog({
   );
   const [subject, setSubject] = useState(draft.subject);
   const [bodyText, setBodyText] = useState(draft.bodyText);
+  const [manualResult, setManualResult] = useState<{
+    packageUrl: string;
+    secretaryEmail: string;
+    subject: string;
+    bodyText: string;
+  } | null>(null);
+  const [copiedLink, setCopiedLink] = useState(false);
 
   useEffect(() => {
     if (!open) return;
@@ -63,6 +74,8 @@ export function SecretarySendDialog({
     setSelected(new Set(docs.map((d) => d.id)));
     setSubject(draft.subject);
     setBodyText(draft.bodyText);
+    setManualResult(null);
+    setCopiedLink(false);
   }, [open, docs, draft.subject, draft.bodyText]);
 
   function toggle(id: string) {
@@ -78,6 +91,10 @@ export function SecretarySendDialog({
     setSelected(on ? new Set(docs.map((d) => d.id)) : new Set());
   }
 
+  const mailtoHref = manualResult
+    ? `mailto:${encodeURIComponent(manualResult.secretaryEmail || "")}?subject=${encodeURIComponent(manualResult.subject)}&body=${encodeURIComponent(manualResult.bodyText)}`
+    : "#";
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-h-[90vh] max-w-lg flex-col gap-0 overflow-hidden p-0 sm:max-w-xl">
@@ -86,12 +103,75 @@ export function SecretarySendDialog({
             {isResend ? "Reinvia a segreteria" : "Invia a segreteria"}
           </DialogTitle>
           <DialogDescription>
-            Scegli i file del pacchetto e controlla la mail. La relazione viene
-            sempre inclusa. Il link pacchetto si genera all&apos;invio.
+            Invia direttamente via Gmail di studio oppure genera il link
+            pacchetto criptato (valido 7 giorni) per Outlook, Aruba, PEC o
+            WhatsApp.
           </DialogDescription>
         </DialogHeader>
 
         <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
+          {manualResult ? (
+            <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
+              <p className="text-sm font-semibold text-emerald-950">
+                Pacchetto criptato pronto e registrato (valido 7 giorni)
+              </p>
+              <div className="flex items-center gap-2">
+                <Input
+                  readOnly
+                  value={manualResult.packageUrl}
+                  className="bg-white font-mono text-xs"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0 gap-1.5 bg-white"
+                  onClick={async () => {
+                    await navigator.clipboard
+                      .writeText(manualResult.packageUrl)
+                      .catch(() => {});
+                    setCopiedLink(true);
+                    toast.success("Link pacchetto copiato");
+                    setTimeout(() => setCopiedLink(false), 2000);
+                  }}
+                >
+                  {copiedLink ? (
+                    <Check className="h-3.5 w-3.5 text-emerald-600" />
+                  ) : (
+                    <Copy className="h-3.5 w-3.5" />
+                  )}
+                  Link
+                </Button>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <a
+                  href={mailtoHref}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-primary-600 px-3 text-xs font-semibold text-white shadow-2xs transition hover:bg-primary-700"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  Apri nel tuo Client Email
+                </a>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-9 gap-1.5 bg-white text-xs"
+                  onClick={async () => {
+                    await navigator.clipboard
+                      .writeText(
+                        `Oggetto: ${manualResult.subject}\n\n${manualResult.bodyText}`,
+                      )
+                      .catch(() => {});
+                    toast.success("Oggetto e testo con link copiati");
+                  }}
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  Copia Mail completa
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
           <div>
             <div className="mb-2 flex items-center justify-between gap-2">
               <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -165,7 +245,7 @@ export function SecretarySendDialog({
             <Textarea
               value={bodyText}
               onChange={(e) => setBodyText(e.target.value)}
-              rows={10}
+              rows={9}
               className="rounded-lg font-mono text-xs"
             />
             <p className="text-[11px] text-slate-500">
@@ -175,7 +255,7 @@ export function SecretarySendDialog({
           </div>
         </div>
 
-        <DialogFooter className="mx-0 mb-0 rounded-none border-t border-slate-100 bg-white px-5 py-4">
+        <DialogFooter className="mx-0 mb-0 flex-wrap gap-2 rounded-none border-t border-slate-100 bg-white px-5 py-4">
           <Button
             type="button"
             variant="outline"
@@ -183,12 +263,54 @@ export function SecretarySendDialog({
             className="rounded-lg"
             onClick={() => onOpenChange(false)}
           >
-            Annulla
+            Chiudi
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending || selected.size === 0}
+            className="gap-1.5 rounded-lg border-slate-300 font-medium"
+            onClick={() => {
+              const ids = [...selected];
+              startTransition(async () => {
+                const res = await prepareManualSecretaryPackageAction(
+                  applicationId,
+                  {
+                    documentIds: ids,
+                    subject,
+                    bodyText,
+                  },
+                );
+                if (res && "error" in res && res.error) {
+                  toast.error(res.error);
+                  return;
+                }
+                if (res && "ok" in res && res.ok) {
+                  setManualResult({
+                    packageUrl: res.packageUrl,
+                    secretaryEmail: res.secretaryEmail,
+                    subject: res.subject,
+                    bodyText: res.bodyText,
+                  });
+                  setBodyText(res.bodyText);
+                  await navigator.clipboard
+                    .writeText(res.packageUrl)
+                    .catch(() => {});
+                  toast.success(
+                    "Link pacchetto generato e copiato negli appunti!",
+                  );
+                  router.refresh();
+                }
+              });
+            }}
+          >
+            <Link2 className="h-4 w-4 text-primary-600" />
+            Genera link / Client Mail
           </Button>
           <Button
             type="button"
             disabled={pending || selected.size === 0}
-            className="rounded-lg bg-primary-600 font-semibold hover:bg-primary-700"
+            className="gap-1.5 rounded-lg bg-primary-600 font-semibold hover:bg-primary-700"
             onClick={() => {
               const ids = [...selected];
               startTransition(async () => {
@@ -217,7 +339,8 @@ export function SecretarySendDialog({
               });
             }}
           >
-            {pending ? "Invio..." : isResend ? "Reinvia ora" : "Invia ora"}
+            <Send className="h-3.5 w-3.5" />
+            {pending ? "Invio..." : isResend ? "Reinvia via Gmail" : "Invia via Gmail"}
           </Button>
         </DialogFooter>
       </DialogContent>

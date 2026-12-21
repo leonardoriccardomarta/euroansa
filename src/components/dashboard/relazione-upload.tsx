@@ -11,11 +11,13 @@ export function RelazioneUpload({
   hasRelazione,
   fileName,
   uploadedAt,
+  officeFolderName = "MODULI STUDIO",
 }: {
   applicationId: string;
   hasRelazione: boolean;
   fileName: string | null;
   uploadedAt: Date | string | null;
+  officeFolderName?: string;
 }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -32,7 +34,7 @@ export function RelazioneUpload({
           <h3 className="font-semibold text-slate-900">Relazione broker</h3>
           <p className="mt-1 text-sm text-slate-600">
             Obbligatoria prima dell&apos;invio a segreteria. I fogli firmati dal
-            cliente vanno in cartella EUROANSA e partono nel pacchetto insieme a
+            cliente vanno in cartella {officeFolderName} e partono nel pacchetto insieme a
             questo PDF.
           </p>
           {hasRelazione ? (

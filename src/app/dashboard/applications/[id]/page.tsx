@@ -765,6 +765,7 @@ export default async function ApplicationDetailPage({
         )}
         fileName={current.relazioneFileName}
         uploadedAt={current.relazioneUploadedAt}
+        officeFolderName={studioCfg.officeFolderName}
       />
 
       <PracticeDocumentsSection

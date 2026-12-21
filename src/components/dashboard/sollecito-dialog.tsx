@@ -1,7 +1,7 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
-import { Mail, Copy, Check, Send, AlertCircle } from "lucide-react";
+import { useState, useTransition } from "react";
+import { Mail, Copy, Check, Send } from "lucide-react";
 import { toast } from "sonner";
 import { sendSollecitoEmailAction } from "@/actions/applications";
 import { Button } from "@/components/ui/button";
@@ -23,13 +23,21 @@ export function SollecitoDialog({
 }) {
   const [email, setEmail] = useState(initialEmail);
   const [text, setText] = useState(initialText);
+  const [prevInitial, setPrevInitial] = useState({
+    initialEmail,
+    initialText,
+  });
   const [copied, setCopied] = useState(false);
   const [isPending, startTransition] = useTransition();
 
-  useEffect(() => {
+  if (
+    prevInitial.initialEmail !== initialEmail ||
+    prevInitial.initialText !== initialText
+  ) {
+    setPrevInitial({ initialEmail, initialText });
     setEmail(initialEmail);
     setText(initialText);
-  }, [initialEmail, initialText]);
+  }
 
   if (!open) return null;
 
@@ -64,7 +72,7 @@ export function SollecitoDialog({
           toast.success("Email inviata con successo al cliente");
           onOpenChange(false);
         }
-      } catch (err) {
+      } catch {
         toast.error("Errore durante l'invio dell'email");
       }
     });
@@ -124,24 +132,33 @@ export function SollecitoDialog({
         </div>
 
         <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={handleCopy}
-            className="gap-1.5 text-xs font-medium"
-          >
-            {copied ? (
-              <>
-                <Check className="h-4 w-4 text-emerald-600" />
-                Copiato!
-              </>
-            ) : (
-              <>
-                <Copy className="h-4 w-4 text-slate-500" />
-                Copia Testo
-              </>
-            )}
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={handleCopy}
+              className="gap-1.5 text-xs font-medium"
+            >
+              {copied ? (
+                <>
+                  <Check className="h-4 w-4 text-emerald-600" />
+                  Copiato!
+                </>
+              ) : (
+                <>
+                  <Copy className="h-4 w-4 text-slate-500" />
+                  Copia Testo
+                </>
+              )}
+            </Button>
+            <a
+              href={`mailto:${encodeURIComponent(email.trim())}?subject=${encodeURIComponent(`Sollecito documenti per pratica mutuo - ${clientName}`)}&body=${encodeURIComponent(text)}`}
+              className="inline-flex h-9 items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-xs font-medium text-slate-700 shadow-2xs transition hover:bg-slate-50"
+            >
+              <Mail className="h-3.5 w-3.5 text-primary-600" />
+              Apri App Mail
+            </a>
+          </div>
 
           <div className="flex items-center gap-2">
             <Button
@@ -159,7 +176,7 @@ export function SollecitoDialog({
               className="gap-1.5 bg-primary-600 text-xs font-semibold text-white hover:bg-primary-700"
             >
               <Send className="h-4 w-4" />
-              {isPending ? "Invio in corso..." : "Invia Email al Cliente"}
+              {isPending ? "Invio in corso..." : "Invia via Gmail"}
             </Button>
           </div>
         </div>

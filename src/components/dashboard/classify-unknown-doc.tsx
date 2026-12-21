@@ -39,6 +39,7 @@ export function ClassifyUnknownDoc({
   const [pending, startTransition] = useTransition();
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState("");
+  const [customText, setCustomText] = useState("");
 
   const isBanca = isBancaFolder(currentFolder);
   const isEuro = isEuroansaFolder(currentFolder);
@@ -47,7 +48,6 @@ export function ClassifyUnknownDoc({
 
   const isUnknown = !currentType || currentType === "SCONOSCIUTO";
   const label = isUnknown ? "Classifica…" : "Cambia tipo…";
-  const [customText, setCustomText] = useState("");
 
   const isCustomMode = value === "__CUSTOM__";
   const canConfirm = isCustomMode ? customText.trim().length > 0 : Boolean(value);
@@ -88,13 +88,28 @@ export function ClassifyUnknownDoc({
               </>
             ) : isEuro ? (
               <>
-                <option value="">Tipo Euroansa…</option>
-                {EUROANSA_DOCUMENT_OPTIONS.map((opt) => (
-                  <option key={opt.value} value={opt.value}>
-                    {opt.label}
-                  </option>
-                ))}
-                <option value="__CUSTOM__">+ Altra etichetta Euroansa…</option>
+                <option value="">
+                  {currentFolder?.trim().toUpperCase() === "EUROANSA"
+                    ? "Tipo Euroansa…"
+                    : "Tipo modulo studio…"}
+                </option>
+                {EUROANSA_DOCUMENT_OPTIONS.map((opt) => {
+                  const displayLabel =
+                    opt.value === "Modulo_Euroansa" &&
+                    currentFolder?.trim().toUpperCase() !== "EUROANSA"
+                      ? "Modulo Generico Studio"
+                      : opt.label;
+                  return (
+                    <option key={opt.value} value={opt.value}>
+                      {displayLabel}
+                    </option>
+                  );
+                })}
+                <option value="__CUSTOM__">
+                  {currentFolder?.trim().toUpperCase() === "EUROANSA"
+                    ? "+ Altra etichetta Euroansa…"
+                    : "+ Altra etichetta modulo studio…"}
+                </option>
               </>
             ) : (
               <>

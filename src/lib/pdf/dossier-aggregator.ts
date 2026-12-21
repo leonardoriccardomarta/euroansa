@@ -77,8 +77,8 @@ export function toMasterDossier(p: PracticeMasterDossier): MasterDossier {
     },
     broker: {
       name: p.operation.brokerName,
-      agency: p.operation.agencyName || "Euroansa Inzago",
-      city: p.operation.signLocation || "Inzago",
+      agency: p.operation.agencyName || "Studio Mediazione",
+      city: p.operation.signLocation || "",
     },
   };
 }
@@ -793,6 +793,8 @@ export async function buildPracticeMasterDossier(
         ) {
           cachedDossier.loan.targetBank = app.bankName.trim();
         }
+      } else if (cachedDossier.loan.targetBank === "Euroansa Partner") {
+        cachedDossier.loan.targetBank = "";
       }
       cachedDossier.sourcesSummary = {
         ...cachedDossier.sourcesSummary,
@@ -811,7 +813,11 @@ export async function buildPracticeMasterDossier(
     .from(studios)
     .where(eq(studios.id, studioId))
     .limit(1);
-  const studioName = studioRow?.name?.trim() || "Euroansa Inzago";
+  const studioName =
+    studioRow?.name?.trim() ||
+    (studioId === DEFAULT_EUROANSA_STUDIO_ID
+      ? "Euroansa Inzago"
+      : "Studio Mediazione");
   const studioCity =
     studioRow?.city?.trim()?.toUpperCase() ||
     (studioId === DEFAULT_EUROANSA_STUDIO_ID ? "INZAGO" : "");
@@ -1573,7 +1579,7 @@ REGOLE CRITICHE ASSOLUTE:
       durationYears:
         facts?.loan.durationYears || app.preventivoData?.durationYears || 25,
       targetBank:
-        facts?.loan.bank?.trim() || app.bankName || "Euroansa Partner",
+        facts?.loan.bank?.trim() || app.bankName?.trim() || "",
       rateType:
         facts?.loan.rateType?.trim() ||
         app.preventivoData?.rateNote ||

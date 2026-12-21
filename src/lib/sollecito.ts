@@ -6,9 +6,9 @@ function formatBrokerSignature(
   studioName?: string,
 ): string {
   const b = (brokerName || "").trim();
-  const s = (studioName || "").trim() || "Euroansa Inzago";
+  const s = (studioName || "").trim() || "Studio Mediazione";
   if (!b) return s;
-  if (b.toLowerCase().includes(s.toLowerCase()) || /euroansa/i.test(b)) return b;
+  if (b.toLowerCase().includes(s.toLowerCase())) return b;
   return `${b} - ${s}`;
 }
 

@@ -663,8 +663,8 @@ export function PracticeDocumentsSection({
             Cartelle e documenti
           </h2>
           <p className="text-sm text-slate-600">
-            Mail/AI → solo DOC e IMMOBILE (checklist). BANCA e EUROANSA = firmati
-            / operativo. Trascina i file verticalmente per riordinarli, modifica liberamente le etichette o rinomina le cartelle.
+            Cartelle DOC e IMMOBILE alimentano la checklist automatica; BANCA e{" "}
+            {officeFolderName} raccolgono la modulistica firmata e operativa. Trascina i file verticalmente per riordinarli, modifica liberamente le etichette o rinomina le cartelle.
           </p>
         </div>
         <ZipDownloadButton
@@ -681,7 +681,7 @@ export function PracticeDocumentsSection({
 
       {combinedFolders.map((label, idx) => {
         const list = folderState.get(label) ?? [];
-        const isEuro = label === "EUROANSA" || label === "UFFICIO";
+        const isEuro = isEuroansaFolder(label, officeFolderName);
 
         return (
           <div

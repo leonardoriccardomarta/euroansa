@@ -14,6 +14,7 @@ import {
 import { requireAdmin, requireSession } from "@/lib/auth";
 import { processIncomingFiles, refreshApplicationState } from "@/lib/pipeline";
 import {
+  prepareManualSecretaryPackage,
   regeneratePackageToken,
   sendApplicationToSecretary,
 } from "@/lib/google/secretary-sender";
@@ -215,6 +216,45 @@ export async function sendToSecretaryAction(
     }).catch((e) => console.error("notify send fail mail", e));
     revalidatePath(`/dashboard/applications/${applicationId}`);
     revalidatePath("/dashboard");
+    return { error: msg };
+  }
+}
+
+export async function prepareManualSecretaryPackageAction(
+  applicationId: string,
+  options?: {
+    documentIds?: string[];
+    subject?: string;
+    bodyText?: string;
+  },
+) {
+  const session = await requireSession();
+  const access = await assertStudioApplicationAccess(session, applicationId);
+  if ("error" in access) return { error: access.error };
+
+  try {
+    const result = await prepareManualSecretaryPackage(applicationId, {
+      actorUserId: session.id,
+      actorName: session.name,
+      regenerateToken: true,
+      documentIds: options?.documentIds,
+      subject: options?.subject,
+      bodyText: options?.bodyText,
+    });
+    revalidatePath(`/dashboard/applications/${applicationId}`);
+    revalidatePath("/dashboard");
+    return {
+      ok: true as const,
+      packageUrl: result.packageUrl,
+      secretaryEmail: result.secretaryEmail,
+      subject: result.subject,
+      bodyText: result.bodyText,
+      documents: result.documents,
+      legacySkipped: result.legacySkipped,
+    };
+  } catch (err) {
+    const msg =
+      err instanceof Error ? err.message : "Generazione pacchetto fallita";
     return { error: msg };
   }
 }
@@ -442,6 +482,7 @@ export async function sendSollecitoEmailAction(
   let sendError: string | null = null;
 
   try {
+    const targetStudioId = app.studioId ?? session.studioId;
     const brokerUserId = app.brokerId || session.id;
     const [brokerUser] = await db
       .select({
@@ -449,7 +490,9 @@ export async function sendSollecitoEmailAction(
         name: users.name,
       })
       .from(users)
-      .where(eq(users.id, brokerUserId))
+      .where(
+        and(eq(users.id, brokerUserId), eq(users.studioId, targetStudioId)),
+      )
       .limit(1);
 
     const html = `<pre style="font-family:Arial,sans-serif;font-size:14px;white-space:pre-wrap;line-height:1.5;">${emailText
