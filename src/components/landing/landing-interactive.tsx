@@ -41,8 +41,8 @@ const STAGES: Array<{
   {
     id: "pdf",
     step: "03",
-    title: "PDF a Quadretti & Firma",
-    subtitle: "Allineamento caselle comb, crocette e foto firma",
+    title: "Moduli pre-compilati",
+    subtitle: "Dati della pratica riportati sui moduli",
   },
   {
     id: "dispatch",

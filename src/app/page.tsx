@@ -27,7 +27,7 @@ const SITE_URL = (
 export const metadata: Metadata = {
   title: `${APP_NAME} — Software Gestionale Istruttoria Mutui & Compilatore PDF per Mediatori Creditizi`,
   description:
-    "Piattaforma cloud italiana per studi di mediazione creditizia e broker mutui: riordino automatico documenti, checklist e calcolo rata/LTV, compilazione moduli PDF a quadretti e scansioni con firma scontornata, invio fascicoli criptati in segreteria.",
+    "Piattaforma cloud italiana per studi di mediazione creditizia e broker mutui: riordino automatico documenti, checklist e calcolo rata/LTV, pre-compilazione moduli, invio fascicoli criptati in segreteria.",
   alternates: {
     canonical: "/",
   },
@@ -39,12 +39,8 @@ const FAQ_ITEMS = [
     a: "Prontopratica è una piattaforma cloud B2B progettata in Italia specificamente per studi di mediazione creditizia, società iscritte OAM e team di broker mutui (da 1 a oltre 25 collaboratori). Unisce in un unico flusso l'archiviazione ordinata dei documenti cliente, la verifica della checklist istruttoria, il calcolo reddituale e LTV, la compilazione automatica di moduli PDF e il controllo di pratiche rogitate e provvigioni.",
   },
   {
-    q: "Il compilatore PDF funziona anche su scansioni e moduli con i quadretti per Codice Fiscale e Date?",
-    a: "Sì. Oltre ai moduli PDF con campi AcroForm nativi, Prontopratica analizza geometricamente PDF piatti e scansioni (domande Fondo Prima Casa CONSAP, informative IDD, moduli Privacy, Adeguata Verifica Antiriciclaggio e questionari bancari). Inserisce una lettera o cifra per ogni casella delle griglie a quadretti, separa correttamente Giorno/Mese/Anno, spunta le crocette e permette di spostare o ricalibrare qualsiasi campo direttamente sull'anteprima.",
-  },
-  {
-    q: "Come funziona l'inserimento della firma del cliente sui moduli PDF?",
-    a: "È sufficiente caricare una foto scattata con lo smartphone alla firma del cliente (o del cointestatario/garante) su un foglio bianco: Prontopratica rimuove automaticamente lo sfondo della carta, trasforma il tratto in inchiostro nitido trasparente e posiziona la firma sulle righe dedicate del modulo PDF, salvando il documento pronto direttamente nella cartella della pratica.",
+    q: "Prontopratica compila anche i moduli PDF?",
+    a: "Sì. Prontopratica pre-compila i moduli PDF (CONSAP, informative IDD, Privacy, Adeguata Verifica e questionari bancari) con i dati già presenti nella pratica. Funziona su PDF con campi nativi e su scansioni; ogni campo resta rivedibile e correggibile sull'anteprima prima del salvataggio nella cartella della pratica.",
   },
   {
     q: "Ogni studio può personalizzare sottocartelle, checklist documenti e banche?",
@@ -105,7 +101,7 @@ const STRUCTURED_DATA_GRAPH = {
         "Classificazione e rinomina automatica di oltre 40 documenti mutuo italiani",
         "Checklist istruttoria separata per pratiche singole e coppie cointestate",
         "Estrazione netto mensile buste paga, reddito CU/730, calcolo rata sostenibile e LTV",
-        "Compilatore PDF per moduli AcroForm e scansioni con griglie a quadretti comb e scontorno foto firma",
+        "Pre-compilazione assistita dei moduli PDF dai dati della pratica, sempre rivedibile prima del salvataggio",
         "Invio pacchetti documentali crittografati con scadenza a 7 giorni per segreteria e banche",
         "Gestione multi-studio e multi-broker con CRM appuntamenti, pratiche rogitate e calcolo provvigioni",
         "Archiviazione documentale in Unione Europea conforme GDPR",
@@ -157,7 +153,7 @@ export default function LandingPage() {
                 {APP_NAME}
               </span>
               <span className="hidden text-[11px] font-medium text-slate-500 sm:block">
-                Istruttoria mutui &amp; moduli PDF per studi
+                Istruttoria mutui per studi e broker
               </span>
             </div>
           </Link>
@@ -240,8 +236,7 @@ export default function LandingPage() {
               <p className="mt-5 max-w-3xl text-base leading-relaxed text-slate-600 sm:text-lg">
                 Prontopratica riordina e rinomina i file dei clienti, verifica
                 scadenze e coerenza dei codici fiscali, calcola rata sostenibile
-                e LTV, compila al millimetro i moduli PDF con quadretti e foto
-                firma scontornata e prepara il pacchetto criptato per la
+                e LTV, pre-compila i moduli dai dati della pratica e prepara il pacchetto criptato per la
                 segreteria. Configurato su misura per il tuo studio e i tuoi
                 broker.
               </p>
@@ -290,14 +285,14 @@ export default function LandingPage() {
 
               <div className="sm:border-l sm:border-slate-200 sm:pl-6">
                 <dt className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Compilatore PDF &amp; Scansioni
+                  Moduli &amp; Pacchetto
                 </dt>
                 <dd className="pp-heading mt-1.5 text-2xl font-extrabold text-slate-950">
-                  Griglie |__| &amp; Firme
+                  Moduli pre-compilati
                 </dd>
                 <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                  Allineamento casella per casella su CONSAP, IDD, Privacy e
-                  moduli banca, con scontorno foto firma.
+                  Dati della pratica riportati su CONSAP, IDD, Privacy e
+                  moduli banca, da rivedere prima dell&apos;invio.
                 </p>
               </div>
 
@@ -341,7 +336,7 @@ export default function LandingPage() {
               <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
                 Clicca sulle 4 fasi qui sotto per vedere come lavora
                 Prontopratica su una pratica mutuo reale: riordino allegati,
-                calcolo reddituale, compilazione quadretti PDF e gestione team.
+                calcolo reddituale, moduli pre-compilati e gestione team.
               </p>
             </div>
 
@@ -411,12 +406,11 @@ export default function LandingPage() {
                     </td>
                     <td className="px-5 py-4 text-slate-600">
                       Ricopiatura manuale degli stessi dati anagrafici e
-                      catastali; testo schiacciato fuori dai quadretti
+                      catastali su ogni modulo
                     </td>
                     <td className="px-5 py-4 font-medium text-slate-900">
-                      Incrocio automatico cartelle + Relazione Broker, una
-                      lettera per quadretto, editor drag-and-drop e foto firma
-                      scontornata
+                      Incrocio automatico cartelle + Relazione Broker, con
+                      editor per rivedere e correggere ogni campo
                     </td>
                   </tr>
                   <tr>
