@@ -29,67 +29,81 @@ const STAGES: Array<{
   {
     id: "ocr",
     step: "01",
-    title: "Documenti & Checklist",
-    subtitle: "File ordinati in cartelle e checklist per pratica",
+    title: "File & Checklist",
+    subtitle: "Rinomina standard e smistamento nelle cartelle",
   },
   {
     id: "scoring",
     step: "02",
-    title: "Redditi, LTV & Banche",
-    subtitle: "Rata sostenibile e policy delle banche",
+    title: "Pre-scoring & Banche",
+    subtitle: "Netto cedolini, rata max 35% e schede banche",
   },
   {
     id: "pdf",
     step: "03",
-    title: "Moduli",
-    subtitle: "Dati della pratica riportati sui moduli",
+    title: "Compila documenti",
+    subtitle: "Moduli PDF compilati e salvati in cartella",
   },
   {
     id: "dispatch",
     step: "04",
-    title: "Invio & Team",
-    subtitle: "Link per la segreteria e controllo dei rogiti",
+    title: "Segreteria, CRM & Rogitate",
+    subtitle: "Pacchetto 7 giorni, account broker e quote",
   },
+];
+
+const COUPLE_FOLDERS = [
+  "ROSSI DOC",
+  "BIANCHI DOC",
+  "BANCA",
+  "IMMOBILE",
+  "MODULI STUDIO",
 ];
 
 const RAW_FILES = [
   {
     raw: "WhatsApp_Image_2026_19_41.jpeg",
-    clean: "ROSSI_Carta_Identita_FronteRetro.pdf",
+    clean: "ROSSI_CartaIdentita.pdf",
     folder: "ROSSI DOC",
     badge: "Valido · Scad. 14/08/2033",
     ok: true,
   },
   {
     raw: "scan_finale_2(1).pdf",
-    clean: "ROSSI_Busta_Paga_11_2026.pdf",
+    clean: "ROSSI_BustaPaga_11_2026.pdf",
     folder: "ROSSI DOC",
-    badge: "Netto € 2.180 · Indeterminato",
+    badge: "Valido · Netto € 2.180",
     ok: true,
   },
   {
     raw: "cu_2026_firmata.pdf",
-    clean: "ROSSI_Certificazione_Unica_2026.pdf",
+    clean: "ROSSI_Modello_CU.pdf",
     folder: "ROSSI DOC",
-    badge: "Imponibile € 34.900 · Coerente CF",
+    badge: "Valido · CU € 34.900",
     ok: true,
   },
   {
-    raw: "visura_appartamento_via_verdi.pdf",
-    clean: "ROSSI_Visura_Catastale_Fg12_Part440.pdf",
+    raw: "estratto_intesa_ott_dic.pdf",
+    clean: "ROSSI_EC_INTESA_Q4_2026.pdf",
+    folder: "ROSSI DOC",
+    badge: "Valido · Intesa Sanpaolo",
+    ok: true,
+  },
+  {
+    raw: "preliminare_via_verdi.pdf",
+    clean: "ROSSI_Preliminare_Compravendita.pdf",
     folder: "IMMOBILE",
-    badge: "Cat. A/2 · Milano (MI)",
+    badge: "Valido · Via G. Verdi 18",
     ok: true,
   },
   {
     raw: "IMG_0089_tessera.jpg",
-    clean: "BIANCHI_Tessera_Sanitaria.pdf",
+    clean: "BIANCHI_TesseraSanitaria.pdf",
     folder: "BIANCHI DOC",
-    badge: "Scaduta il 03/2026 · Sollecito pronto",
+    badge: "Scaduta 03/2026 · Sollecito pronto",
     ok: false,
   },
 ];
-
 
 export function LandingWorkflowSimulator() {
   const [activeStage, setActiveStage] = useState<StageId>("ocr");
@@ -101,12 +115,12 @@ export function LandingWorkflowSimulator() {
   const [privacyAccepted, setPrivacyAccepted] = useState(true);
 
   return (
-    <div className="space-y-6">
-      {/* Selettore fasi orizzontale responsive */}
+    <div className="space-y-5 sm:space-y-6">
+      {/* Selettore fasi responsive */}
       <div
         role="tablist"
         aria-label="Fasi del flusso operativo Prontopratica"
-        className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4"
+        className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4"
       >
         {STAGES.map((stage) => {
           const active = stage.id === activeStage;
@@ -144,20 +158,23 @@ export function LandingWorkflowSimulator() {
       </div>
 
       {/* Contenuto interattivo della fase selezionata */}
-      <div className="pp-stage-surface p-5 sm:p-8">
+      <div className="pp-stage-surface p-4 sm:p-8">
         {activeStage === "ocr" ? (
           <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
             <div className="space-y-4 lg:col-span-5">
-              <p className="pp-eyebrow">01 · Documenti</p>
-              <h3 className="pp-heading text-2xl font-bold text-slate-950">
-                Carica i file così come li manda il cliente. Al resto pensa Prontopratica.
+              <p className="pp-eyebrow">01 · File &amp; Checklist</p>
+              <h3 className="pp-heading text-xl font-bold text-slate-950 sm:text-2xl">
+                Carica i file così come arrivano dal cliente. Vanno già al loro posto.
               </h3>
               <p className="text-sm leading-relaxed text-slate-600">
-                Trascina in blocco PDF multipagina o foto scattate da WhatsApp:
-                Prontopratica riconosce oltre 40 documenti mutuo, li rinomina
-                con lo standard del tuo studio, li divide per cointestatario e
-                prepara già il messaggio di sollecito per ciò che manca o è
-                scaduto.
+                Trascina PDF o foto da WhatsApp: Prontopratica riconosce il
+                documento, applica la rinomina fissa dello studio (es.{" "}
+                <span className="font-mono text-xs text-slate-800">
+                  COGNOME_TipoDocumento.pdf
+                </span>
+                ), lo smista nella sottocartella del richiedente giusto, aggiorna
+                la checklist e prepara il testo di sollecito per ciò che manca o
+                è scaduto.
               </p>
               <div className="flex flex-wrap gap-2 pt-1">
                 <button
@@ -170,7 +187,7 @@ export function LandingWorkflowSimulator() {
                       : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
                   }`}
                 >
-                  Prima: File grezzi cliente (5)
+                  Prima: file caricati (6)
                 </button>
                 <button
                   id="btn-toggle-clean-files"
@@ -182,34 +199,48 @@ export function LandingWorkflowSimulator() {
                       : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
                   }`}
                 >
-                  Dopo: Fascicolo ordinato AI
+                  Dopo: rinominati in cartella
                 </button>
               </div>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-5 lg:col-span-7">
+            <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 lg:col-span-7">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
-                <div className="flex items-center gap-2">
-                  <FolderOpen className="h-4 w-4 text-amber-600" />
-                  <span className="text-xs font-bold uppercase tracking-wide text-slate-800">
+                <div className="flex min-w-0 items-center gap-2">
+                  <FolderOpen className="h-4 w-4 shrink-0 text-amber-600" />
+                  <span className="truncate text-xs font-bold uppercase tracking-wide text-slate-800">
                     Pratica Coppia · Rossi Marco &amp; Bianchi Giulia
                   </span>
                 </div>
                 <span className="rounded-md bg-emerald-50 px-2.5 py-1 font-mono text-xs font-semibold text-emerald-800">
                   {showStructuredFiles
-                    ? "Checklist 14/15 · 1 anomalia rilevata"
+                    ? "Checklist 14/15 · 1 scaduto"
                     : "In caricamento"}
                 </span>
               </div>
 
-              <ul className="mt-3 divide-y divide-slate-100">
+              {showStructuredFiles ? (
+                <div className="mt-3 flex flex-wrap gap-1.5 border-b border-slate-100 pb-3">
+                  {COUPLE_FOLDERS.map((folder) => (
+                    <span
+                      key={folder}
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700"
+                    >
+                      <FolderOpen className="h-3 w-3 text-slate-400" />
+                      {folder}
+                    </span>
+                  ))}
+                </div>
+              ) : null}
+
+              <ul className="mt-2 divide-y divide-slate-100">
                 {RAW_FILES.map((item) => (
                   <li
                     key={item.raw}
-                    className="flex flex-col justify-between gap-2 py-2.5 sm:flex-row sm:items-center"
+                    className="flex flex-col justify-between gap-1.5 py-2.5 sm:flex-row sm:items-center sm:gap-3"
                   >
                     <div className="min-w-0">
-                      <p className="truncate font-mono text-xs font-semibold text-slate-900">
+                      <p className="break-all font-mono text-xs font-semibold text-slate-900 sm:truncate">
                         {showStructuredFiles ? item.clean : item.raw}
                       </p>
                       <p className="mt-0.5 text-xs text-slate-500">
@@ -220,16 +251,16 @@ export function LandingWorkflowSimulator() {
                     </div>
                     {showStructuredFiles ? (
                       <span
-                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium ${
+                        className={`inline-flex shrink-0 items-center gap-1.5 self-start rounded-md px-2.5 py-1 text-xs font-medium sm:self-auto ${
                           item.ok
                             ? "bg-emerald-50 text-emerald-800"
                             : "bg-amber-50 text-amber-900"
                         }`}
                       >
                         {item.ok ? (
-                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600" />
+                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
                         ) : (
-                          <AlertTriangle className="h-3.5 w-3.5 text-amber-600" />
+                          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
                         )}
                         {item.badge}
                       </span>
@@ -248,15 +279,16 @@ export function LandingWorkflowSimulator() {
         {activeStage === "scoring" ? (
           <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
             <div className="space-y-4 lg:col-span-5">
-              <p className="pp-eyebrow">02 · Calcolo reddito</p>
-              <h3 className="pp-heading text-2xl font-bold text-slate-950">
-                Netto mensile, trattenute e LTV calcolati dai documenti della pratica.
+              <p className="pp-eyebrow">02 · Pre-scoring &amp; Banche</p>
+              <h3 className="pp-heading text-xl font-bold text-slate-950 sm:text-2xl">
+                Netto medio dai cedolini, trattenute, rata massima e Centro Banche.
               </h3>
               <p className="text-sm leading-relaxed text-slate-600">
-                Niente più somme manuali tra cedolini, tredicesime, CU e
-                finanziamenti in corso: la scheda pratica calcola rata massima
-                sostenibile e rapporto rata/reddito, affiancando le policy
-                aggiornate delle banche attive per il tuo studio.
+                La scheda pratica legge netto e trattenute dalle buste paga e il
+                lordo annuo dalla CU/730, calcola la rata massima sostenibile al
+                35% e verifica la coerenza dei codici fiscali. Nella sezione{" "}
+                <strong>Banche</strong> confronti subito matrice rapida e policy
+                complete degli istituti attivi per il tuo studio.
               </p>
               <div className="flex flex-wrap gap-2 pt-1">
                 <button
@@ -269,7 +301,7 @@ export function LandingWorkflowSimulator() {
                       : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
                   }`}
                 >
-                  Scenario Coppia Cointestata
+                  Pratica Coppia
                 </button>
                 <button
                   id="btn-profile-single"
@@ -281,7 +313,7 @@ export function LandingWorkflowSimulator() {
                       : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
                   }`}
                 >
-                  Scenario Singolo Under 36 CONSAP
+                  Pratica Singolo
                 </button>
               </div>
             </div>
@@ -292,15 +324,15 @@ export function LandingWorkflowSimulator() {
                   <p className="text-xs font-medium text-slate-500">
                     Netto mensile
                   </p>
-                  <p className="mt-1 font-mono text-lg font-bold text-slate-950">
+                  <p className="mt-1 font-mono text-base font-bold text-slate-950 sm:text-lg">
                     {scoringProfile === "couple" ? "€ 3.840" : "€ 1.960"}
                   </p>
                 </div>
                 <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-3">
                   <p className="text-xs font-medium text-slate-500">
-                    Impegni rilevati
+                    Trattenute / Impegni
                   </p>
-                  <p className="mt-1 font-mono text-lg font-bold text-slate-950">
+                  <p className="mt-1 font-mono text-base font-bold text-slate-950 sm:text-lg">
                     {scoringProfile === "couple" ? "€ 210" : "€ 0"}
                   </p>
                 </div>
@@ -308,42 +340,42 @@ export function LandingWorkflowSimulator() {
                   <p className="text-xs font-medium text-slate-500">
                     Rata max (35%)
                   </p>
-                  <p className="mt-1 font-mono text-lg font-bold text-blue-700">
+                  <p className="mt-1 font-mono text-base font-bold text-blue-700 sm:text-lg">
                     {scoringProfile === "couple" ? "€ 1.270" : "€ 686"}
                   </p>
                 </div>
                 <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-3">
                   <p className="text-xs font-medium text-slate-500">
-                    LTV Operazione
+                    Lordo annuo CU
                   </p>
-                  <p className="mt-1 font-mono text-lg font-bold text-emerald-700">
-                    {scoringProfile === "couple" ? "78,5%" : "95,0%"}
+                  <p className="mt-1 font-mono text-base font-bold text-emerald-700 sm:text-lg">
+                    {scoringProfile === "couple" ? "€ 54.200" : "€ 28.400"}
                   </p>
                 </div>
               </div>
 
               <div className="border-t border-slate-100 pt-3">
                 <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                  Riscontro rapido Schede Policy Banche dello Studio
+                  Note Pre-scoring &amp; Centro Banche Studio
                 </p>
                 <div className="mt-2.5 space-y-2 text-xs">
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-emerald-50/70 px-3 py-2 text-emerald-950">
                     <span className="font-semibold">
                       {scoringProfile === "couple"
-                        ? "Intesa Sanpaolo / Crédit Agricole — Tasso Fisso 30 anni"
-                        : "BPER / Banco BPM — Fondo Prima Casa CONSAP Under 36"}
+                        ? "Media 3 cedolini vs stima CU (72% su 13 mensilità)"
+                        : "Media 3 cedolini vs stima CU · Zero trattenute in busta"}
                     </span>
                     <span className="font-mono font-semibold text-emerald-800">
-                      RRR &le; 33% · Compatibile
+                      Coerenza CF OK
                     </span>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-slate-700">
                     <span>
-                      Verifica coerenza anagrafica tra CU, buste paga e
-                      preliminare
+                      Schede Banche studio: matrice rapida (LTV, RRR, età,
+                      contratti) + policy estesa per istituto
                     </span>
                     <span className="font-mono font-semibold text-slate-900">
-                      100% Verificata
+                      Sempre consultabili
                     </span>
                   </div>
                 </div>
@@ -355,30 +387,32 @@ export function LandingWorkflowSimulator() {
         {activeStage === "pdf" ? (
           <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
             <div className="space-y-4 lg:col-span-5">
-              <p className="pp-eyebrow">03 · Moduli</p>
-              <h3 className="pp-heading text-2xl font-bold text-slate-950">
-                I dati del cliente nei moduli, senza ricopiarli.
+              <p className="pp-eyebrow">03 · Compilazione documenti</p>
+              <h3 className="pp-heading text-xl font-bold text-slate-950 sm:text-2xl">
+                I dati della pratica e della Relazione riportati nei moduli PDF.
               </h3>
               <p className="text-sm leading-relaxed text-slate-600">
-                Scegli la pratica e il modulo (privacy, informative, domande
-                alle banche): Prontopratica compila i campi con i dati già
-                presenti nella pratica. Controlli l&apos;anteprima, ritocchi
-                quello che serve e salvi il PDF nella cartella del cliente.
+                Da <strong>Compila documenti</strong> scegli la pratica e carichi
+                un modulo PDF (oppure ne apri uno già presente nelle cartelle
+                della pratica). Prontopratica incrocia i documenti e la
+                Relazione Broker, compila campi e caselle, ti permette di
+                ritoccare ogni voce e salva il PDF direttamente nella cartella
+                scelta.
               </p>
             </div>
 
-            <div className="rounded-xl border border-slate-300 bg-white p-4 sm:p-6 lg:col-span-7">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+            <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6 lg:col-span-7">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
                 <div>
                   <p className="font-mono text-xs font-semibold uppercase text-slate-500">
-                    Esempio di modulo compilato
+                    Dossier Pratica + Relazione letta
                   </p>
                   <p className="text-xs text-slate-600">
-                    Dati presi dalla pratica Rossi
+                    ROSSI MARCO · RSSMRC88M14F205Z
                   </p>
                 </div>
-                <span className="rounded bg-blue-50 px-2.5 py-1 font-mono text-xs font-semibold text-blue-800">
-                  Campi compilati
+                <span className="rounded-md bg-blue-50 px-2.5 py-1 font-mono text-xs font-semibold text-blue-800">
+                  Salva in: MODULI STUDIO
                 </span>
               </div>
 
@@ -390,10 +424,10 @@ export function LandingWorkflowSimulator() {
                   ["Residenza", "Via G. Verdi 18, Milano (MI)"],
                 ].map(([label, value]) => (
                   <div key={label}>
-                    <p className="mb-1 font-mono text-xs font-semibold text-slate-600">
+                    <p className="mb-1 font-mono text-xs font-semibold text-slate-500">
                       {label.toUpperCase()}
                     </p>
-                    <div className="border-b border-slate-400 px-1 py-1 font-mono text-xs font-semibold text-slate-900">
+                    <div className="border-b border-slate-300 px-1 py-1 font-mono text-xs font-semibold text-slate-900">
                       {value}
                     </div>
                   </div>
@@ -429,6 +463,15 @@ export function LandingWorkflowSimulator() {
                   </span>
                 </button>
               </div>
+
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+                <span className="break-all font-mono font-semibold text-slate-900">
+                  MODULI STUDIO / ROSSI_STUDIO_Allegato_1_Privacy.pdf
+                </span>
+                <span className="font-semibold text-emerald-700">
+                  Salvato in pratica
+                </span>
+              </div>
             </div>
           </div>
         ) : null}
@@ -436,42 +479,65 @@ export function LandingWorkflowSimulator() {
         {activeStage === "dispatch" ? (
           <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
             <div className="space-y-4 lg:col-span-5">
-              <p className="pp-eyebrow">04 · Invio e team</p>
-              <h3 className="pp-heading text-2xl font-bold text-slate-950">
-                Fascicolo per la segreteria e controllo di
-                broker, rogiti e provvigioni.
+              <p className="pp-eyebrow">04 · Segreteria, CRM &amp; Rogitate</p>
+              <h3 className="pp-heading text-xl font-bold text-slate-950 sm:text-2xl">
+                Pacchetto per la segreteria, CRM per ogni broker e quote sul rogitato.
               </h3>
               <p className="text-sm leading-relaxed text-slate-600">
-                Invia il fascicolo completo con un link a scadenza (7 giorni), con Gmail dello studio o con la tua email abituale.
-                L&apos;Admin dello studio crea in autonomia gli account dei
-                propri broker e monitora in tempo reale pipeline, rogitato e
-                compensi.
+                Allegata la Relazione Broker, invii il pacchetto (anteprima dei
+                singoli PDF + ZIP ordinato con scadenza 7 giorni) via Gmail
+                dello studio oppure copiando il link per la tua email abituale.
+                Ogni broker lavora nel proprio spazio con Lead, Appuntamenti,
+                Sviluppo agenzie e pratiche rogitate.
               </p>
             </div>
 
             <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 lg:col-span-7">
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/60 px-3.5 py-2.5">
                 <div className="flex items-center gap-2">
-                  <Lock className="h-4 w-4 text-emerald-700" />
+                  <Lock className="h-4 w-4 shrink-0 text-emerald-700" />
                   <span className="text-xs font-semibold text-emerald-950">
-                    Pacchetto Segreteria · Valido 7 giorni (ZIP + Anteprima
-                    singoli PDF)
+                    Pacchetto Segreteria · Link 7 giorni (Anteprima PDF + ZIP)
                   </span>
                 </div>
                 <span className="font-mono text-xs font-semibold text-emerald-800">
-                  16 file + Relazione
+                  14 file + Relazione
                 </span>
               </div>
 
-              <div className="overflow-x-auto">
+              {/* Mobile: lista compatta */}
+              <div className="space-y-2 sm:hidden">
+                {[
+                  ["Laura Ferri", "8 pratiche", "3 Deliberate · 2 Rogitate", "€ 28.400"],
+                  ["Davide Conti", "6 pratiche", "4 Istruttoria banca", "€ 19.850"],
+                  ["Sara Riva", "5 pratiche", "2 Completa da inoltrare", "€ 16.200"],
+                ].map(([name, count, state, payin]) => (
+                  <div
+                    key={name}
+                    className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-3 text-xs"
+                  >
+                    <div className="flex items-center justify-between font-semibold text-slate-900">
+                      <span>{name}</span>
+                      <span className="font-mono">{payin}</span>
+                    </div>
+                    <div className="mt-1 flex items-center justify-between text-slate-600">
+                      <span className="font-mono">{count}</span>
+                      <span>{state}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop/Tablet: tabella */}
+              <div className="hidden overflow-x-auto sm:block">
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-slate-200 text-slate-500">
-                      <th className="py-2 font-semibold">Collaboratore</th>
-                      <th className="py-2 font-semibold">Pratiche Attive</th>
-                      <th className="py-2 font-semibold">Stato pratica</th>
+                      <th className="py-2 font-semibold">Broker</th>
+                      <th className="py-2 font-semibold">Pratiche</th>
+                      <th className="py-2 font-semibold">Stato in dashboard</th>
                       <th className="py-2 text-right font-semibold">
-                        Pay-in Stimato
+                        Pay-in / Rogitato
                       </th>
                     </tr>
                   </thead>
@@ -480,7 +546,7 @@ export function LandingWorkflowSimulator() {
                       <td className="py-2.5 font-semibold">Laura Ferri</td>
                       <td className="py-2.5 font-mono">8 pratiche</td>
                       <td className="py-2.5 text-emerald-700">
-                        3 deliberate · 2 a rogito
+                        3 Deliberate · 2 Rogitate
                       </td>
                       <td className="py-2.5 text-right font-mono font-semibold">
                         € 28.400
@@ -490,7 +556,7 @@ export function LandingWorkflowSimulator() {
                       <td className="py-2.5 font-semibold">Davide Conti</td>
                       <td className="py-2.5 font-mono">6 pratiche</td>
                       <td className="py-2.5 text-blue-700">
-                        4 inviate in banca
+                        4 Istruttoria banca
                       </td>
                       <td className="py-2.5 text-right font-mono font-semibold">
                         € 19.850
@@ -500,7 +566,7 @@ export function LandingWorkflowSimulator() {
                       <td className="py-2.5 font-semibold">Sara Riva</td>
                       <td className="py-2.5 font-mono">5 pratiche</td>
                       <td className="py-2.5 text-slate-600">
-                        2 pronte da inoltrare
+                        2 Completa da inoltrare
                       </td>
                       <td className="py-2.5 text-right font-mono font-semibold">
                         € 16.200
@@ -521,7 +587,6 @@ export function LandingRoiCalculator() {
   const [brokers, setBrokers] = useState(5);
   const [practicesPerMonth, setPracticesPerMonth] = useState(25);
 
-  // Stima conservativa: ~2.2 ore risparmiate per pratica (rinomina/controllo 50m + ricalcolo/solleciti 30m + compilazione PDF/firme/pacchetto 52m)
   const hoursSavedMonth = Math.round(practicesPerMonth * 2.2);
   const workDaysRecovered = (hoursSavedMonth / 8).toFixed(1).replace(".", ",");
   const pdfModulesCompiled = practicesPerMonth * 4;
@@ -530,24 +595,24 @@ export function LandingRoiCalculator() {
     .replace(".", ",");
 
   return (
-    <div className="pp-paper-surface p-6 sm:p-8">
+    <div className="pp-paper-surface p-5 sm:p-8">
       <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
         <div className="space-y-5 lg:col-span-6">
           <div>
-            <p className="pp-eyebrow">Simulazione Impatto Operativo</p>
-            <h3 className="pp-heading mt-1.5 text-2xl font-bold text-slate-950">
+            <p className="pp-eyebrow">Risparmio di Tempo</p>
+            <h3 className="pp-heading mt-1.5 text-xl font-bold text-slate-950 sm:text-2xl">
               Quanto tempo recupera il tuo studio ogni mese?
             </h3>
             <p className="mt-2 text-sm text-slate-600">
               Sposta i cursori in base alla dimensione del tuo studio per
-              stimare le ore di data-entry, rinomina file e compilazione moduli
-              eliminate.
+              stimare le ore di rinomina file, controlli manuali e compilazione
+              moduli risparmiate.
             </p>
           </div>
 
           <div className="space-y-4">
             <div>
-              <div className="flex items-center justify-between text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-1 text-sm">
                 <label
                   htmlFor="input-calc-brokers"
                   className="font-semibold text-slate-800"
@@ -555,7 +620,7 @@ export function LandingRoiCalculator() {
                   Broker attivi nello studio
                 </label>
                 <span className="font-mono font-bold text-blue-700">
-                  {brokers} {brokers === 1 ? "broker" : "broker"}
+                  {brokers} broker
                 </span>
               </div>
               <input
@@ -565,17 +630,17 @@ export function LandingRoiCalculator() {
                 max={25}
                 value={brokers}
                 onChange={(e) => setBrokers(Number(e.target.value))}
-                className="mt-2 w-full accent-blue-700"
+                className="mt-2 h-2 w-full cursor-pointer accent-blue-700"
               />
             </div>
 
             <div>
-              <div className="flex items-center justify-between text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-1 text-sm">
                 <label
                   htmlFor="input-calc-practices"
                   className="font-semibold text-slate-800"
                 >
-                  Pratiche mutuo istruite al mese (totale studio)
+                  Pratiche mutuo al mese (totale studio)
                 </label>
                 <span className="font-mono font-bold text-blue-700">
                   {practicesPerMonth} pratiche / mese
@@ -589,7 +654,7 @@ export function LandingRoiCalculator() {
                 step={5}
                 value={practicesPerMonth}
                 onChange={(e) => setPracticesPerMonth(Number(e.target.value))}
-                className="mt-2 w-full accent-blue-700"
+                className="mt-2 h-2 w-full cursor-pointer accent-blue-700"
               />
             </div>
           </div>

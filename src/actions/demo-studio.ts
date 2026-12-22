@@ -50,7 +50,7 @@ const DEMO_DOCS: DemoDoc[] = [
   {
     type: "CARTA_IDENTITA",
     title: "CARTA DI IDENTITA (FAC-SIMILE DEMO)",
-    fileName: "ROSSI_Carta_Identita.pdf",
+    fileName: "ROSSI_CartaIdentita.pdf",
     lines: [
       "Cognome: ROSSI",
       "Nome: MARIO",
@@ -70,7 +70,7 @@ const DEMO_DOCS: DemoDoc[] = [
   {
     type: "TESSERA_SANITARIA",
     title: "TESSERA SANITARIA (FAC-SIMILE DEMO)",
-    fileName: "ROSSI_Tessera_Sanitaria.pdf",
+    fileName: "ROSSI_TesseraSanitaria.pdf",
     lines: [
       "Cognome: ROSSI",
       "Nome: MARIO",
@@ -86,9 +86,9 @@ const DEMO_DOCS: DemoDoc[] = [
     },
   },
   ...([
-    ["BUSTA_PAGA_1", "Ottobre 2026", "2026-10", "ROSSI_Busta_Paga_10_2026.pdf"],
-    ["BUSTA_PAGA_2", "Novembre 2026", "2026-11", "ROSSI_Busta_Paga_11_2026.pdf"],
-    ["BUSTA_PAGA_3", "Dicembre 2026", "2026-12", "ROSSI_Busta_Paga_12_2026.pdf"],
+    ["BUSTA_PAGA_1", "Ottobre 2026", "2026-10", "ROSSI_BustaPaga_10_2026.pdf"],
+    ["BUSTA_PAGA_2", "Novembre 2026", "2026-11", "ROSSI_BustaPaga_11_2026.pdf"],
+    ["BUSTA_PAGA_3", "Dicembre 2026", "2026-12", "ROSSI_BustaPaga_12_2026.pdf"],
   ] as const).map(
     ([type, label, ref, fileName]): DemoDoc => ({
       type,
@@ -115,7 +115,7 @@ const DEMO_DOCS: DemoDoc[] = [
   {
     type: "MODELLO_CUD",
     title: "CERTIFICAZIONE UNICA 2026 (DEMO)",
-    fileName: "ROSSI_Certificazione_Unica_2026.pdf",
+    fileName: "ROSSI_Modello_CU.pdf",
     lines: [
       "Percipiente: ROSSI MARIO",
       `Codice fiscale: ${DEMO_FISCAL_CODE}`,
@@ -133,7 +133,7 @@ const DEMO_DOCS: DemoDoc[] = [
   {
     type: "ESTRATTO_CONTO",
     title: "ESTRATTO CONTO TRIMESTRALE (DEMO)",
-    fileName: "ROSSI_Estratto_Conto.pdf",
+    fileName: "ROSSI_EC_BancaDemoItalia.pdf",
     lines: [
       "Istituto: Banca Demo Italia S.p.A.",
       "Intestatario conto: ROSSI MARIO",
@@ -151,7 +151,7 @@ const DEMO_DOCS: DemoDoc[] = [
   {
     type: "LISTA_MOVIMENTI_3_MESI",
     title: "LISTA MOVIMENTI ULTIMI 3 MESI (DEMO)",
-    fileName: "ROSSI_Lista_Movimenti_3_Mesi.pdf",
+    fileName: "ROSSI_ListaMovimenti_BancaDemoItalia.pdf",
     lines: [
       "Istituto: Banca Demo Italia S.p.A.",
       "Intestatario: ROSSI MARIO",
@@ -169,7 +169,7 @@ const DEMO_DOCS: DemoDoc[] = [
   {
     type: "ATTO_IMMOBILE",
     title: "PROPOSTA DI ACQUISTO IMMOBILE (DEMO)",
-    fileName: "ROSSI_Proposta_Acquisto_Immobile.pdf",
+    fileName: "ROSSI_Atto_Provenienza.pdf",
     lines: [
       "Immobile ad uso abitativo: Via Giuseppe Verdi 18, Milano (MI)",
       "Prezzo di compravendita concordato: 240.000,00 EUR",

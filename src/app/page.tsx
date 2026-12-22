@@ -56,6 +56,44 @@ const FAQ_ITEMS = [
   },
 ] as const;
 
+const COMPARISON_ROWS = [
+  {
+    task: "Rinomina e smistamento documenti",
+    before:
+      "Apertura manuale di ogni file WhatsApp o scanner, rinomina e spostamento a mano tra cartelle",
+    after:
+      "File riconosciuti e rinominati con lo standard dello studio (es. ROSSI_CartaIdentita.pdf), divisi per richiedente anche in coppia",
+  },
+  {
+    task: "Controllo scadenze e solleciti cliente",
+    before:
+      "Spunta su foglio separato e scrittura manuale della lista documenti mancanti",
+    after:
+      "Checklist aggiornata in automatico su documenti scaduti o mancanti e messaggio di sollecito pronto da inviare",
+  },
+  {
+    task: "Compilazione dei moduli",
+    before:
+      "Ricopiatura manuale degli stessi dati anagrafici e catastali su ogni modulo",
+    after:
+      "Campi compilati dai documenti in cartella e dalla Relazione Broker, modificabili prima del salvataggio in pratica",
+  },
+  {
+    task: "Invio del fascicolo in segreteria",
+    before:
+      "Allegati pesanti respinti via mail o cartelle cloud senza scadenza né storico invii",
+    after:
+      "Link pacchetto valido 7 giorni (anteprima singoli PDF + ZIP ordinato), via Gmail dello studio o con la tua email abituale",
+  },
+  {
+    task: "Collaboratori, CRM e pratiche rogitate",
+    before:
+      "Fogli provvigioni separati dall'archivio pratiche, nessuna visibilità in tempo reale",
+    after:
+      "Account dedicati per ogni broker con Lead, Appuntamenti, Sviluppo agenzie, pratiche rogitate e calcolo quote",
+  },
+] as const;
+
 const STRUCTURED_DATA_GRAPH = {
   "@context": "https://schema.org",
   "@graph": [
@@ -134,84 +172,80 @@ export default function LandingPage() {
 
       {/* Top Navigation */}
       <header className="sticky top-0 z-40 border-b border-slate-200/90 bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-4 py-3.5 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <Link
             id="nav-brand-home"
             href="/"
-            className="flex items-center gap-2.5 text-slate-950"
+            className="flex shrink-0 items-center gap-2.5 whitespace-nowrap text-slate-950"
           >
             <Image
               src="/icon-192.png"
               alt={`Logo ${APP_NAME}`}
-              width={38}
-              height={38}
-              className="h-9 w-9 rounded-xl shadow-xs"
+              width={36}
+              height={36}
+              className="h-9 w-9 shrink-0 rounded-xl shadow-xs"
               priority
             />
-            <div>
-              <span className="pp-heading block text-base font-extrabold tracking-tight text-slate-950">
-                {APP_NAME}
-              </span>
-              <span className="hidden text-[11px] font-medium text-slate-500 sm:block">
-                Istruttoria mutui per studi e broker
-              </span>
-            </div>
+            <span className="pp-heading text-lg font-extrabold tracking-tight text-slate-950">
+              {APP_NAME}
+            </span>
           </Link>
 
           <nav
             aria-label="Navigazione principale"
-            className="hidden items-center gap-7 text-sm font-medium text-slate-600 lg:flex"
+            className="hidden items-center gap-6 text-sm font-medium text-slate-600 lg:flex xl:gap-8"
           >
             <a
               id="nav-link-simulatore"
               href="#simulatore"
-              className="transition hover:text-slate-950"
+              className="whitespace-nowrap transition hover:text-slate-950"
             >
-              Flusso Operativo
+              Come funziona
             </a>
             <a
               id="nav-link-confronto"
               href="#confronto"
-              className="transition hover:text-slate-950"
+              className="whitespace-nowrap transition hover:text-slate-950"
             >
-              Perché cambia il lavoro
+              Confronto
             </a>
             <a
               id="nav-link-risparmio"
               href="#risparmio"
-              className="transition hover:text-slate-950"
+              className="whitespace-nowrap transition hover:text-slate-950"
             >
-              Calcolo Ore
+              Risparmio
             </a>
             <a
               id="nav-link-sicurezza"
               href="#sicurezza"
-              className="transition hover:text-slate-950"
+              className="whitespace-nowrap transition hover:text-slate-950"
             >
-              Multi-Studio &amp; GDPR
+              Sicurezza
             </a>
             <a
               id="nav-link-faq"
               href="#faq"
-              className="transition hover:text-slate-950"
+              className="whitespace-nowrap transition hover:text-slate-950"
             >
-              Domande Frequenti
+              FAQ
             </a>
           </nav>
 
-          <div className="flex items-center gap-2 sm:gap-2.5">
+          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
             <Link
               id="nav-btn-login"
               href="/login"
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 sm:text-sm"
+              className="inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 sm:px-3.5 sm:text-sm"
             >
-              <LogIn className="h-4 w-4 text-blue-700" />
-              <span>Area Studio</span>
+              <LogIn className="hidden h-4 w-4 text-blue-700 sm:inline" />
+              <span className="sm:hidden">Accedi</span>
+              <span className="hidden sm:inline">Area Studio</span>
             </Link>
             <a
               id="nav-btn-demo"
               href="#contatti"
-              className="inline-flex min-h-10 items-center gap-1.5 rounded-lg bg-blue-700 px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-800 sm:px-4 sm:text-sm"
+              className="inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-700 px-3.5 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-800 sm:px-4 sm:text-sm"
             >
               <span>Richiedi Demo</span>
               <ArrowRight className="hidden h-4 w-4 sm:inline" />
@@ -349,8 +383,35 @@ export default function LandingPage() {
               </h2>
             </div>
 
-            <div className="mt-8 overflow-x-auto rounded-xl border border-slate-200">
-              <table className="w-full min-w-[680px] border-collapse text-left text-sm">
+            {/* Mobile: card impilate senza scroll orizzontale */}
+            <div className="mt-8 space-y-3 md:hidden">
+              {COMPARISON_ROWS.map((row) => (
+                <div
+                  key={row.task}
+                  className="rounded-xl border border-slate-200 bg-slate-50/40 p-4"
+                >
+                  <p className="text-sm font-bold text-slate-950">{row.task}</p>
+                  <div className="mt-2.5 space-y-2 text-xs leading-relaxed">
+                    <div className="rounded-lg border border-slate-200/80 bg-white px-3 py-2 text-slate-600">
+                      <span className="block font-mono text-[10px] font-semibold uppercase tracking-wide text-slate-400">
+                        Come si lavora di solito
+                      </span>
+                      {row.before}
+                    </div>
+                    <div className="rounded-lg border border-blue-200 bg-blue-50/60 px-3 py-2 font-medium text-slate-900">
+                      <span className="block font-mono text-[10px] font-semibold uppercase tracking-wide text-blue-700">
+                        Con {APP_NAME}
+                      </span>
+                      {row.after}
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop: tabella completa */}
+            <div className="mt-8 hidden overflow-x-auto rounded-xl border border-slate-200 md:block">
+              <table className="w-full border-collapse text-left text-sm">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50">
                     <th className="px-5 py-4 font-semibold text-slate-700">
@@ -365,66 +426,17 @@ export default function LandingPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200">
-                  <tr>
-                    <td className="px-5 py-4 font-semibold text-slate-900">
-                      Rinomina e smistamento documenti
-                    </td>
-                    <td className="px-5 py-4 text-slate-600">
-                      Apertura manuale di ogni file WhatsApp/scanner, rinomina e
-                      spostamento a mano tra cartelle
-                    </td>
-                    <td className="px-5 py-4 font-medium text-slate-900">
-                      File riconosciuti e rinominati in modo uniforme, divisi per richiedente anche nelle pratiche in coppia
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="px-5 py-4 font-semibold text-slate-900">
-                      Controllo scadenze e solleciti cliente
-                    </td>
-                    <td className="px-5 py-4 text-slate-600">
-                      Spunta su foglio separato e scrittura manuale della lista
-                      documenti mancanti
-                    </td>
-                    <td className="px-5 py-4 font-medium text-slate-900">
-                      Avviso su documenti scaduti o mancanti e messaggio di sollecito pronto da inviare
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="px-5 py-4 font-semibold text-slate-900">
-                      Compilazione dei moduli
-                    </td>
-                    <td className="px-5 py-4 text-slate-600">
-                      Ricopiatura manuale degli stessi dati anagrafici e
-                      catastali su ogni modulo
-                    </td>
-                    <td className="px-5 py-4 font-medium text-slate-900">
-                      Campi compilati con i dati già presenti nella pratica, modificabili prima del salvataggio
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="px-5 py-4 font-semibold text-slate-900">
-                      Invio del fascicolo
-                    </td>
-                    <td className="px-5 py-4 text-slate-600">
-                      Allegati pesanti respinti via mail o cartelle cloud senza
-                      scadenza né log degli invii
-                    </td>
-                    <td className="px-5 py-4 font-medium text-slate-900">
-                      Link con scadenza (anteprima + ZIP ordinato), da inviare con la tua email o con Gmail dello studio
-                    </td>
-                  </tr>
-                  <tr>
-                    <td className="px-5 py-4 font-semibold text-slate-900">
-                      Gestione collaboratori, pipeline e rogiti
-                    </td>
-                    <td className="px-5 py-4 text-slate-600">
-                      Fogli provvigioni separati dall&apos;archivio pratiche,
-                      nessuna visibilità in tempo reale
-                    </td>
-                    <td className="px-5 py-4 font-medium text-slate-900">
-                      Account per ogni broker, appuntamenti, pratiche rogitate e calcolo delle quote
-                    </td>
-                  </tr>
+                  {COMPARISON_ROWS.map((row) => (
+                    <tr key={row.task}>
+                      <td className="px-5 py-4 font-semibold text-slate-900">
+                        {row.task}
+                      </td>
+                      <td className="px-5 py-4 text-slate-600">{row.before}</td>
+                      <td className="px-5 py-4 font-medium text-slate-900">
+                        {row.after}
+                      </td>
+                    </tr>
+                  ))}
                 </tbody>
               </table>
             </div>
@@ -644,7 +656,7 @@ export default function LandingPage() {
               href="/llms.txt"
               className="hover:text-slate-950 hover:underline"
             >
-              Scheda AI (llms.txt)
+              llms.txt
             </a>
           </div>
         </div>
