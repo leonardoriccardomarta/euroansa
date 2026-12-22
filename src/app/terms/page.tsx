@@ -86,8 +86,8 @@ export default function TermsPage() {
             </h2>
             <p>
               Per supporto o segnalazioni tecniche:{" "}
-              <a className="text-primary-700 underline" href="mailto:aiorchestratoor@gmail.com">
-                aiorchestratoor@gmail.com
+              <a className="text-primary-700 underline" href="mailto:supporto@prontopratica.app">
+                supporto@prontopratica.app
               </a>
               .
             </p>

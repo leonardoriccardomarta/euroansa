@@ -7,7 +7,7 @@ import {
 } from "@/lib/google/auth";
 import { sendGmailHtml } from "@/lib/google/gmail";
 
-const DEMO_INBOX = "aiorchestratoor@gmail.com";
+const DEMO_INBOX = "supporto@prontopratica.app";
 
 function esc(v: string): string {
   return v.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -58,7 +58,7 @@ ${notes ? `<p><b>Note:</b><br/>${esc(notes).replace(/\n/g, "<br/>")}</p>` : ""}
         body: JSON.stringify({
           from:
             process.env.DEMO_FROM_EMAIL?.trim() ||
-            "Prontopratica <onboarding@resend.dev>",
+            "Prontopratica <supporto@prontopratica.app>",
           to: [process.env.DEMO_REQUEST_TO?.trim() || DEMO_INBOX],
           ...(contact.includes("@") && !contact.includes(" ")
             ? { reply_to: contact }

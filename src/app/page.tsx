@@ -65,7 +65,7 @@ const STRUCTURED_DATA_GRAPH = {
       name: APP_NAME,
       url: SITE_URL,
       logo: `${SITE_URL}/icon.jpg`,
-      email: "aiorchestratoor@gmail.com",
+      email: "supporto@prontopratica.app",
       areaServed: {
         "@type": "Country",
         name: "Italia",

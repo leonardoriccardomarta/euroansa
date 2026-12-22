@@ -667,7 +667,7 @@ export function LandingDemoRequestForm() {
     .filter(Boolean)
     .join("\n");
 
-  const mailtoUrl = `mailto:aiorchestratoor@gmail.com?subject=${encodeURIComponent(
+  const mailtoUrl = `mailto:supporto@prontopratica.app?subject=${encodeURIComponent(
     `Richiesta Demo Prontopratica — ${studioName.trim() || "Nuovo Studio"}`,
   )}&body=${encodeURIComponent(summaryText)}`;
 
@@ -835,7 +835,7 @@ export function LandingDemoRequestForm() {
               await navigator.clipboard.writeText(summaryText);
               setCopied(true);
               toast.success(
-                "Riepilogo copiato! Puoi incollarlo via email a aiorchestratoor@gmail.com",
+                "Riepilogo copiato! Puoi incollarlo via email a supporto@prontopratica.app",
               );
               setTimeout(() => setCopied(false), 2500);
             } catch {
@@ -865,7 +865,7 @@ export function LandingDemoRequestForm() {
         </span>
         <span className="inline-flex items-center gap-1.5">
           <Mail className="h-3.5 w-3.5 text-blue-700" />
-          Contatto diretto: aiorchestratoor@gmail.com
+          Contatto diretto: supporto@prontopratica.app
         </span>
         <span className="inline-flex items-center gap-1.5">
           <FilePenLine className="h-3.5 w-3.5 text-slate-600" />

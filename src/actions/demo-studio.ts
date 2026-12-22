@@ -31,7 +31,7 @@ import { TUTORIAL_REQUIRED_DOCS } from "@/lib/tutorial";
 
 const DEMO_STUDIO_NAME = "Studio Demo";
 const DEMO_ADMIN_EMAIL = "demo@prontopratica.app";
-const DEMO_SECRETARY_EMAIL = "aiorchestratoor@gmail.com";
+const DEMO_SECRETARY_EMAIL = "supporto@prontopratica.app";
 const DEMO_CLIENT_NAME = "Mario Rossi";
 const DEMO_CLIENT_EMAIL = "mario.rossi.demo@prontopratica.local";
 /** Codice fiscale di fantasia (non appartiene a una persona reale). */
