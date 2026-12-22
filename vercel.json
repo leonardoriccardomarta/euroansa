@@ -3,6 +3,10 @@
     {
       "path": "/api/cron/check-emails",
       "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/cron/sync-banks",
+      "schedule": "0 5 * * 1"
     }
   ],
   "functions": {

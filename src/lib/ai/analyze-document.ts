@@ -133,35 +133,57 @@ export function buildStandardizedFileName(
   const surname = lockedSurname || extractedSurname || "DOC";
   const origLower = originalFileName.toLowerCase();
   const folderUpper = (targetFolder ?? "").trim().toUpperCase();
+  const isEuroansaStudioFolder =
+    !folderUpper || folderUpper === "EUROANSA" || folderUpper === "UFFICIO";
+  const customOfficeToken = !isEuroansaStudioFolder
+    ? sanitizeNamePart(
+        (targetFolder ?? "")
+          .replace(/\bmoduli\b/gi, "")
+          .trim() || "Studio",
+      )
+    : "Euroansa";
+  const compliancePrefix = isEuroansaStudioFolder
+    ? "Euroansa"
+    : customOfficeToken && customOfficeToken !== "NA"
+      ? customOfficeToken
+      : "Studio";
 
-  // 1. EUROANSA Folder (Signed Compliance Forms - OUTSIDE Requirements Checklist)
+  // 1. Cartella Moduli Studio / EUROANSA (Signed Compliance Forms - OUTSIDE Requirements Checklist)
   if (extracted.euroansaDocType) {
-    return `${surname}_Euroansa_${extracted.euroansaDocType}${safeExt}`;
+    const cleanDocKind = isEuroansaStudioFolder
+      ? extracted.euroansaDocType
+      : extracted.euroansaDocType.replace(/Euroansa/gi, "Studio");
+    return `${surname}_${compliancePrefix}_${cleanDocKind}${safeExt}`;
   }
   if (/youdomus|antiriciclaggio.*lar|lar.*antiriciclaggio|adeguata.*verifica.*youdomus/i.test(origLower)) {
-    return `${surname}_Euroansa_Youdomus_Adeguata_Verifica${safeExt}`;
+    return `${surname}_${compliancePrefix}_Youdomus_Adeguata_Verifica${safeExt}`;
   }
   if (/relazione.*mutuo|dati.*pratica.*mutuo|relazione.*tipo/i.test(origLower)) {
-    return `${surname}_Euroansa_Relazione_Mutuo${safeExt}`;
+    return `${surname}_${compliancePrefix}_Relazione_Mutuo${safeExt}`;
   }
   if (/priv.*rev|allegato.*1.*privacy|informativa.*privacy.*euroansa/i.test(origLower)) {
-    return `${surname}_Euroansa_Allegato_1_Privacy${safeExt}`;
+    return `${surname}_${compliancePrefix}_Allegato_1_Privacy${safeExt}`;
   }
   if (/cmcc.*rev|contratto.*mediazione|consulenza.*mediazione/i.test(origLower)) {
-    return `${surname}_Euroansa_Contratto_Mediazione_CMCC${safeExt}`;
+    return `${surname}_${compliancePrefix}_Contratto_Mediazione_CMCC${safeExt}`;
   }
   if (/avc.*r|adeguata.*verifica.*clientela|art\.?\s*22.*231/i.test(origLower)) {
-    return `${surname}_Euroansa_Adeguata_Verifica_AVC${safeExt}`;
+    return `${surname}_${compliancePrefix}_Adeguata_Verifica_AVC${safeExt}`;
   }
   if (/afi-tr|trasparenza.*banca.*d'?italia|attestazione.*trasparenza/i.test(origLower)) {
-    return `${surname}_Euroansa_Attestazione_Trasparenza_AFI-TR${safeExt}`;
+    return `${surname}_${compliancePrefix}_Attestazione_Trasparenza_AFI-TR${safeExt}`;
   }
   if (/valutazione.*rischio.*riciclaggio|scheda.*rischio.*antiriciclaggio/i.test(origLower)) {
-    return `${surname}_Euroansa_Scheda_Rischio_Antiriciclaggio${safeExt}`;
+    return `${surname}_${compliancePrefix}_Scheda_Rischio_Antiriciclaggio${safeExt}`;
   }
-  if (folderUpper === "EUROANSA" || folderUpper === "UFFICIO") {
+  if (
+    folderUpper === "EUROANSA" ||
+    folderUpper === "UFFICIO" ||
+    folderUpper === "MODULI STUDIO" ||
+    folderUpper.includes("MODULI")
+  ) {
     const cleanPart = sanitizeNamePart(originalFileName.replace(/\.[^/.]+$/, "")).toUpperCase();
-    return `${surname}_Euroansa_${cleanPart || "Modulo"}${safeExt}`;
+    return `${surname}_${compliancePrefix}_${cleanPart || "Modulo"}${safeExt}`;
   }
 
   // 2. BANCA Folder (Signed Bank Forms - OUTSIDE Checklist)

@@ -1016,6 +1016,7 @@ export function resolveFolderForDocument(params: {
   extractedLastName?: string | null;
   bancaDocType?: string | null;
   euroansaDocType?: string | null;
+  officeFolderName?: string | null;
 }): string {
   const {
     documentType,
@@ -1032,6 +1033,7 @@ export function resolveFolderForDocument(params: {
     extractedLastName,
     bancaDocType,
     euroansaDocType,
+    officeFolderName,
   } = params;
 
   if (bancaDocType) {
@@ -1039,9 +1041,9 @@ export function resolveFolderForDocument(params: {
   }
   if (euroansaDocType) {
     const existingOffice = (storageFolders || []).find((f) =>
-      isEuroansaFolder(f),
+      isEuroansaFolder(f, officeFolderName ?? undefined),
     );
-    return existingOffice || "EUROANSA";
+    return existingOffice || officeFolderName?.trim() || "EUROANSA";
   }
 
   const folderKind = storageFolderKindForDocument(documentType);
@@ -1352,9 +1354,15 @@ export async function processIncomingFiles(
       } as typeof app;
     }
 
+    const officeFolderName = (
+      await getStudioConfigAndFolder(
+        (app as { studioId?: string | null }).studioId ?? DEFAULT_EUROANSA_STUDIO_ID,
+      )
+    ).officeFolderName;
     const subfolder =
       options?.subfolder?.trim() ||
       resolveFolderForDocument({
+        officeFolderName,
         documentType: analysis.documentType,
         clientName: app.clientName,
         isCouple: app.isCouple,
@@ -1376,7 +1384,7 @@ export async function processIncomingFiles(
       });
 
     const isBanca = isBancaFolder(subfolder);
-    const isEuro = isEuroansaFolder(subfolder);
+    const isEuro = isEuroansaFolder(subfolder, officeFolderName);
 
     const lockedSurname = getTargetApplicantSurname(app, subfolder);
     if (analysis.extractedData) {
@@ -2385,7 +2393,14 @@ export async function processPendingDocumentAnalyses(limit = 2) {
         .from(documents)
         .where(eq(documents.applicationId, targetApp.id));
 
+      const officeFolderName = (
+        await getStudioConfigAndFolder(
+          (targetApp as { studioId?: string | null }).studioId ??
+            DEFAULT_EUROANSA_STUDIO_ID,
+        )
+      ).officeFolderName;
       const docFolder = resolveFolderForDocument({
+        officeFolderName,
         documentType: analysis.documentType,
         clientName: targetApp.clientName,
         isCouple: targetApp.isCouple,
@@ -2447,6 +2462,7 @@ export async function processPendingDocumentAnalyses(limit = 2) {
           finalAnalysis.extractedData,
           doc.rawFileName,
           lockedSurname,
+          docFolder,
         );
       }
       if (wasDup) {

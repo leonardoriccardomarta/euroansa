@@ -163,10 +163,13 @@ export function PdfCompilerSection({
   initialApplicationId,
   initialClients = [],
   initialDossier = null,
+  signaturesEnabled = false,
 }: {
   initialApplicationId?: string;
   initialClients?: ClientFolderSummary[];
   initialDossier?: PracticeMasterDossier | null;
+  /** Foto firma scontornata: solo Euroansa Inzago */
+  signaturesEnabled?: boolean;
 }) {
   const defaultSelectedId =
     (initialApplicationId &&
@@ -905,7 +908,7 @@ export function PdfCompilerSection({
         setCompileMethod(res.method);
         setPageCount(res.pageCount);
         setFields(alignedFields);
-        setSignatureSlots(res.signatureSlots);
+        setSignatureSlots(signaturesEnabled ? res.signatureSlots : []);
         setHasAnalyzed(true);
         setHasDirtyEdits(false);
         setLastSavedInfo(null);
@@ -1567,10 +1570,12 @@ export function PdfCompilerSection({
             <FolderCheck className="h-3.5 w-3.5 text-emerald-600" />
             Multi-Cartella + Relazione + Salvataggio R2
           </span>
+          {signaturesEnabled ? (
           <span className="inline-flex items-center gap-1.5 rounded-lg border border-primary-200 bg-primary-50 px-3 py-1.5 font-medium text-primary-800">
             <PenTool className="h-3.5 w-3.5 text-primary-600" />
             Foto Firma Scontornata
           </span>
+          ) : null}
         </div>
       </div>
 
@@ -1960,7 +1965,7 @@ export function PdfCompilerSection({
           </div>
 
           {/* STEP 3: FIRME RILEVATE & FOTO FIRMA SU SFONDO BIANCO */}
-          {hasAnalyzed ? (
+          {hasAnalyzed && signaturesEnabled ? (
             <div className="space-y-4 rounded-2xl border border-primary-200 bg-white p-5 shadow-sm">
               <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
                 <div>

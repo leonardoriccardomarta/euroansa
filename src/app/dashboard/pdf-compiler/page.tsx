@@ -4,6 +4,7 @@ import {
   getPracticeDossierAction,
 } from "@/actions/pdf-compiler";
 import { PdfCompilerSection } from "@/components/pdf-compiler/PdfCompilerSection";
+import { DEFAULT_EUROANSA_STUDIO_ID } from "@/lib/config/studio-config";
 import { requireSession } from "@/lib/auth";
 import type { PracticeMasterDossier } from "@/lib/pdf/dossier-aggregator";
 
@@ -20,7 +21,7 @@ export default async function PdfCompilerPage({
 }: {
   searchParams: Promise<{ applicationId?: string }>;
 }) {
-  await requireSession();
+  const session = await requireSession();
   const { applicationId } = await searchParams;
 
   const initialClients = await getClientFoldersForCompilerAction();
@@ -44,6 +45,7 @@ export default async function PdfCompilerPage({
         initialApplicationId={selectedId || applicationId}
         initialClients={initialClients}
         initialDossier={initialDossier}
+        signaturesEnabled={session.studioId === DEFAULT_EUROANSA_STUDIO_ID}
       />
     </div>
   );

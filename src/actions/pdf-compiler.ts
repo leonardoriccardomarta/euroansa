@@ -11,6 +11,7 @@ import {
   type ApplicationStatus,
   type ExtractedDocumentData,
 } from "@/db/schema";
+import { DEFAULT_EUROANSA_STUDIO_ID } from "@/lib/config/studio-config";
 import { isAdminLike, requireSession, type SessionUser } from "@/lib/auth";
 import {
   APPLICATION_STATUS_LABELS,
@@ -1076,6 +1077,7 @@ export async function analyzePdfForCompilationAction(
 > {
   try {
     const session = await requireSession();
+    const signaturesAllowed = session.studioId === DEFAULT_EUROANSA_STUDIO_ID;
     const applicationId = String(formData.get("applicationId") ?? "").trim();
     if (!applicationId) {
       return { ok: false, error: "Seleziona una pratica cliente." };
@@ -1238,13 +1240,15 @@ export async function analyzePdfForCompilationAction(
       finalSignatureSlots = analyzed.signatureSlots;
     }
 
+    if (!signaturesAllowed) finalSignatureSlots = [];
+
     const rendered = await renderPdfWithFieldsAndSignatures({
       pdfBytes,
       fields: finalFields,
       signatureSlots: finalSignatureSlots,
-      applicantSignaturePngBase64: applicantSignaturePngBase64 || null,
-      coApplicantSignaturePngBase64: coApplicantSignaturePngBase64 || null,
-      guarantorSignaturePngBase64: guarantorSignaturePngBase64 || null,
+      applicantSignaturePngBase64: signaturesAllowed ? applicantSignaturePngBase64 || null : null,
+      coApplicantSignaturePngBase64: signaturesAllowed ? coApplicantSignaturePngBase64 || null : null,
+      guarantorSignaturePngBase64: signaturesAllowed ? guarantorSignaturePngBase64 || null : null,
       flatten: true,
     });
 
@@ -1306,7 +1310,8 @@ export async function renderCompiledPdfAction(formData: FormData): Promise<
     }
 > {
   try {
-    await requireSession();
+    const session = await requireSession();
+    const signaturesAllowed = session.studioId === DEFAULT_EUROANSA_STUDIO_ID;
 
     const fileEntry = formData.get("file");
     let pdfBytes: Buffer;
@@ -1339,10 +1344,11 @@ export async function renderCompiledPdfAction(formData: FormData): Promise<
     const rendered = await renderPdfWithFieldsAndSignatures({
       pdfBytes,
       fields: Array.isArray(fields) ? fields : [],
-      signatureSlots: Array.isArray(signatureSlots) ? signatureSlots : [],
-      applicantSignaturePngBase64: applicantSignaturePngBase64 || null,
-      coApplicantSignaturePngBase64: coApplicantSignaturePngBase64 || null,
-      guarantorSignaturePngBase64: guarantorSignaturePngBase64 || null,
+      signatureSlots:
+        signaturesAllowed && Array.isArray(signatureSlots) ? signatureSlots : [],
+      applicantSignaturePngBase64: signaturesAllowed ? applicantSignaturePngBase64 || null : null,
+      coApplicantSignaturePngBase64: signaturesAllowed ? coApplicantSignaturePngBase64 || null : null,
+      guarantorSignaturePngBase64: signaturesAllowed ? guarantorSignaturePngBase64 || null : null,
       flatten: true,
     });
 

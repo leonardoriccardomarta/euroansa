@@ -108,7 +108,7 @@ export function BanksClient({
                 });
               }}
             >
-              Sync da seed
+              Sincronizza ora
             </Button>
           </>
         ) : null}
