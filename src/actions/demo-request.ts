@@ -15,7 +15,7 @@ function esc(v: string): string {
 
 /**
  * Richiesta demo dalla landing (pubblica). Invia una mail alla casella
- * del team usando l'account Google collegato allo studio principale.
+ * del team tramite Resend (RESEND_API_KEY) oppure, in fallback, Gmail dello studio principale.
  */
 export async function submitDemoRequestAction(input: {
   studioName: string;
@@ -36,12 +36,7 @@ export async function submitDemoRequestAction(input: {
     return { ok: false, error: "Compila nome studio, città e un contatto valido." };
   }
 
-  try {
-    const hub = await getOfficeGoogleHub(DEFAULT_EUROANSA_STUDIO_ID);
-    if (!hub?.googleRefreshToken) {
-      return { ok: false, error: "Invio non disponibile al momento." };
-    }
-    const html = `<div style="font-family:Arial,sans-serif;font-size:14px">
+  const html = `<div style="font-family:Arial,sans-serif;font-size:14px">
 <h3>Richiesta demo Prontopratica</h3>
 <p><b>Studio:</b> ${esc(studioName)}<br/>
 <b>Città:</b> ${esc(city)}<br/>
@@ -49,12 +44,43 @@ export async function submitDemoRequestAction(input: {
 <b>Contatto:</b> ${esc(contact)}</p>
 ${notes ? `<p><b>Note:</b><br/>${esc(notes).replace(/\n/g, "<br/>")}</p>` : ""}
 </div>`;
+  const subject = `Richiesta demo Prontopratica — ${studioName}`;
+
+  try {
+    const resendKey = process.env.RESEND_API_KEY?.trim();
+    if (resendKey) {
+      const res = await fetch("https://api.resend.com/emails", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${resendKey}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from:
+            process.env.DEMO_FROM_EMAIL?.trim() ||
+            "Prontopratica <onboarding@resend.dev>",
+          to: [process.env.DEMO_REQUEST_TO?.trim() || DEMO_INBOX],
+          ...(contact.includes("@") && !contact.includes(" ")
+            ? { reply_to: contact }
+            : {}),
+          subject,
+          html,
+        }),
+      });
+      if (!res.ok) {
+        console.error("resend failed", res.status, await res.text());
+        return { ok: false, error: "Invio non riuscito." };
+      }
+      return { ok: true };
+    }
+
+    // Fallback: Gmail dello studio principale
+    const hub = await getOfficeGoogleHub(DEFAULT_EUROANSA_STUDIO_ID);
+    if (!hub?.googleRefreshToken) {
+      return { ok: false, error: "Invio non disponibile al momento." };
+    }
     await sendGmailHtml(
-      {
-        to: DEMO_INBOX,
-        subject: `Richiesta demo Prontopratica — ${studioName}`,
-        html,
-      },
+      { to: DEMO_INBOX, subject, html },
       oauthClientFromRefreshToken(hub.googleRefreshToken),
     );
     return { ok: true };
