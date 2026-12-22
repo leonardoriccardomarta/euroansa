@@ -30,7 +30,6 @@ import {
   Search,
   ShieldAlert,
   SlidersHorizontal,
-  Sparkles,
   Square,
   Trash2,
   Upload,
@@ -1597,16 +1596,16 @@ export function PdfCompilerSection({
                 type="button"
                 disabled={isBusy || !selectedClientId || !selectedPdfBlob}
                 onClick={handleAnalyzeAndCompile}
-                className="h-11 w-full gap-2 bg-gradient-to-r from-primary-600 to-indigo-600 text-sm font-bold text-white shadow-md hover:from-primary-500 hover:to-indigo-500 disabled:opacity-50"
+                className="h-10 w-full gap-2 rounded-lg bg-primary-600 text-sm font-semibold text-white shadow-sm hover:bg-primary-700"
               >
                 {isAnalyzing ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin text-white" />
-                    <span>Rilevamento spazi, crocette e righe firma...</span>
+                    <span>Compilazione documento in corso...</span>
                   </>
                 ) : (
                   <>
-                    <Sparkles className="h-4 w-4 text-amber-300" />
+                    <FileCheck className="h-4 w-4" />
                     <span>
                       {hasAnalyzed
                         ? "Ricompila documento"
@@ -2499,20 +2498,20 @@ export function PdfCompilerSection({
               }}
               onDrop={handleViewerDrop}
               className={cn(
-                "relative flex min-h-[680px] w-full items-center justify-center overflow-hidden rounded-2xl border bg-slate-900 shadow-sm transition-all duration-200",
+                "relative flex min-h-[680px] w-full items-center justify-center overflow-hidden rounded-2xl border bg-white shadow-sm transition-all duration-200",
                 isDraggingOverViewer
-                  ? "border-2 border-dashed border-primary-400 bg-primary-950/40 ring-4 ring-primary-500/20"
+                  ? "border-2 border-dashed border-primary-400 bg-primary-50/40 ring-4 ring-primary-500/15"
                   : "border-slate-200",
               )}
             >
               {isDraggingOverViewer ? (
-                <div className="pointer-events-none absolute inset-0 z-50 flex flex-col items-center justify-center bg-slate-900/80 p-6 text-white backdrop-blur-xs">
-                  <Upload className="mb-3 h-16 w-16 animate-bounce text-primary-400" />
-                  <p className="text-base font-bold text-white">
+                <div className="pointer-events-none absolute inset-0 z-50 flex flex-col items-center justify-center bg-white/90 p-6 text-slate-900 backdrop-blur-xs">
+                  <Upload className="mb-3 h-14 w-14 animate-bounce text-primary-600" />
+                  <p className="text-base font-bold text-slate-900">
                     Rilascia qui qualsiasi modulo PDF
                   </p>
-                  <p className="mt-1 max-w-sm text-center text-xs text-slate-300">
-                    Verranno rilevati tutti gli spazi, i campi a quadretti, tutte le crocette [X], eventuali sezioni Garante e le righe firma
+                  <p className="mt-1 max-w-sm text-center text-xs text-slate-600">
+                    I campi e le caselle verranno compilati con i dati già presenti nella pratica.
                   </p>
                 </div>
               ) : null}
@@ -2525,26 +2524,26 @@ export function PdfCompilerSection({
                   className="h-[780px] w-full bg-white"
                 />
               ) : (
-              <div
-                onClick={() => fileInputRef.current?.click()}
-                className="group flex cursor-pointer flex-col items-center justify-center p-8 text-center text-slate-400"
-              >
-                <div className="mb-4 flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-800 transition group-hover:bg-slate-700">
-                  <FileText className="h-8 w-8 text-slate-400 transition group-hover:text-primary-400" />
+                <div
+                  onClick={() => fileInputRef.current?.click()}
+                  className="group flex cursor-pointer flex-col items-center justify-center p-8 text-center"
+                >
+                  <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl border border-slate-200 bg-slate-50 transition group-hover:border-primary-200 group-hover:bg-primary-50">
+                    <FileText className="h-7 w-7 text-slate-400 transition group-hover:text-primary-600" />
+                  </div>
+                  <p className="text-sm font-semibold text-slate-900">
+                    Trascina qui un modulo PDF o sceglilo dalle cartelle della pratica
+                  </p>
+                  <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-slate-500">
+                    Incrocia i documenti delle cartelle e la Relazione Broker, compila automaticamente spazi e caselle e ti permette di salvare il PDF direttamente nella cartella cliente.
+                  </p>
+                  <div className="mt-4 inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-xs font-semibold text-slate-700 shadow-2xs transition group-hover:border-primary-300 group-hover:bg-slate-50">
+                    <Upload className="h-3.5 w-3.5 text-primary-600" />
+                    Sfoglia PDF dal computer
+                  </div>
                 </div>
-                <p className="text-sm font-semibold text-slate-200">
-                  Trascina qui qualsiasi modulo PDF o sceglilo dalle cartelle della pratica
-                </p>
-                <p className="mt-1.5 max-w-sm text-xs leading-relaxed text-slate-400">
-                  Legge tutte le cartelle della pratica e la Relazione Broker (sia su pratiche nuove che già esistenti), elenca tutti gli spazi e le crocette per farti scegliere cosa compilare, applica le foto firma scontornate e salva il PDF direttamente nella pratica.
-                </p>
-                <div className="mt-4 inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-1.5 text-[11px] font-medium text-slate-300 transition group-hover:border-slate-600">
-                  <Upload className="h-3.5 w-3.5 text-primary-400" />
-                  Sfoglia PDF dal computer
-                </div>
-              </div>
-            )}
-          </div>
+              )}
+            </div>
           )}
         </div>
       </div>
