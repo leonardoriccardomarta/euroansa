@@ -12,10 +12,12 @@ import {
   KeyRound,
   Landmark,
   Link2,
+  Loader2,
   LogIn,
   Plus,
   Settings2,
   ShieldCheck,
+  Sparkles,
   Trash2,
   UserPlus,
   Users,
@@ -23,6 +25,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { switchSuperAdminStudioAction } from "@/actions/auth";
+import { createDemoStudioAction } from "@/actions/demo-studio";
 import {
   centraleCreateStudioUserAction,
   centraleDeleteUserAction,
@@ -171,10 +174,13 @@ export function CentraleOperativaClient({
   const [newAdminEmail, setNewAdminEmail] = useState("");
   const [newAdminPassword, setNewAdminPassword] = useState("");
   const [newGenerateInvite, setNewGenerateInvite] = useState(true);
+  const [creatingDemo, setCreatingDemo] = useState(false);
   const [createdBanner, setCreatedBanner] = useState<{
     studioName: string;
     inviteUrl: string | null;
     adminEmail: string | null;
+    adminPassword?: string | null;
+    demoStudioId?: string | null;
   } | null>(null);
 
   // Pannello modifica studio esistente
@@ -333,6 +339,32 @@ export function CentraleOperativaClient({
     });
   }
 
+  function handleCreateDemoStudio() {
+    setCreatingDemo(true);
+    startTransition(async () => {
+      try {
+        const res = await createDemoStudioAction();
+        if ("error" in res) {
+          toast.error(res.error);
+          return;
+        }
+        setCreatedBanner({
+          studioName: res.studioName,
+          inviteUrl: null,
+          adminEmail: res.adminEmail,
+          adminPassword: res.adminPassword,
+          demoStudioId: res.studioId,
+        });
+        toast.success(
+          "Studio Demo pronto con pratica finta Mario Rossi (9 PDF + Relazione)!",
+        );
+        router.refresh();
+      } finally {
+        setCreatingDemo(false);
+      }
+    });
+  }
+
   function handleSaveStudioConfig() {
     if (!editingStudio) return;
     startTransition(async () => {
@@ -393,14 +425,31 @@ export function CentraleOperativaClient({
           </p>
         </div>
 
-        <Button
-          type="button"
-          onClick={() => setCreateOpen((prev) => !prev)}
-          className="h-11 shrink-0 gap-2 rounded-xl bg-primary-600 px-5 font-bold text-white shadow-md hover:bg-primary-700"
-        >
-          <Plus className="h-4 w-4" />
-          {createOpen ? "Chiudi Nuovo Studio" : "Nuovo Studio"}
-        </Button>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <Button
+            type="button"
+            variant="outline"
+            disabled={pending || creatingDemo}
+            onClick={handleCreateDemoStudio}
+            className="h-11 shrink-0 gap-2 rounded-xl border-amber-300 bg-amber-50 px-4 font-bold text-amber-900 hover:bg-amber-100"
+          >
+            {creatingDemo ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : (
+              <Sparkles className="h-4 w-4 text-amber-600" />
+            )}
+            {creatingDemo ? "Creazione Demo..." : "Crea Studio Demo"}
+          </Button>
+
+          <Button
+            type="button"
+            onClick={() => setCreateOpen((prev) => !prev)}
+            className="h-11 shrink-0 gap-2 rounded-xl bg-primary-600 px-5 font-bold text-white shadow-md hover:bg-primary-700"
+          >
+            <Plus className="h-4 w-4" />
+            {createOpen ? "Chiudi Nuovo Studio" : "Nuovo Studio"}
+          </Button>
+        </div>
       </div>
 
       {/* KPI globali */}
@@ -448,11 +497,55 @@ export function CentraleOperativaClient({
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-2">
               <p className="text-sm font-bold text-emerald-900">
-                Studio &ldquo;{createdBanner.studioName}&rdquo; creato con successo!
+                Studio &ldquo;{createdBanner.studioName}&rdquo; pronto!
               </p>
               {createdBanner.adminEmail ? (
                 <p className="text-xs text-emerald-800">
-                  Account Admin pronto: <strong>{createdBanner.adminEmail}</strong>
+                  Email Admin: <strong>{createdBanner.adminEmail}</strong>
+                </p>
+              ) : null}
+              {createdBanner.adminPassword ? (
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <span className="text-xs text-emerald-800">Password Admin:</span>
+                  <code className="rounded-lg border border-emerald-200 bg-white px-2.5 py-1 text-xs font-bold text-emerald-950">
+                    {createdBanner.adminPassword}
+                  </code>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      copyText(
+                        `${createdBanner.adminEmail}\n${createdBanner.adminPassword}`,
+                        "Credenziali Studio Demo",
+                      )
+                    }
+                    className="gap-1.5 border-emerald-300 bg-white text-emerald-900"
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                    Copia Credenziali
+                  </Button>
+                  {createdBanner.demoStudioId ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() =>
+                        handleEnterStudio(
+                          createdBanner.demoStudioId!,
+                          createdBanner.studioName,
+                        )
+                      }
+                      className="gap-1.5 bg-emerald-700 text-white hover:bg-emerald-800"
+                    >
+                      <LogIn className="h-3.5 w-3.5" />
+                      Entra nello Studio Demo
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
+              {createdBanner.demoStudioId ? (
+                <p className="text-xs text-emerald-800">
+                  Pratica fac-simile <strong>Mario Rossi</strong> già creata con 9 PDF finti e Relazione Broker allegata (pronta per collegare Google e cliccare &ldquo;Invia a segreteria&rdquo; nel video).
                 </p>
               ) : null}
               {createdBanner.inviteUrl ? (
