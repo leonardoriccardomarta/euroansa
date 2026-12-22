@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { submitDemoRequestAction } from "@/actions/demo-request";
 import {
   AlertTriangle,
   ArrowRight,
@@ -12,7 +13,6 @@ import {
   FolderOpen,
   Lock,
   Mail,
-  PenTool,
   Send,
   ShieldCheck,
 } from "lucide-react";
@@ -29,26 +29,26 @@ const STAGES: Array<{
   {
     id: "ocr",
     step: "01",
-    title: "Riordino & Checklist AI",
-    subtitle: "Da foto/PDF sparsi a cartelle studio standardizzate",
+    title: "Documenti & Checklist",
+    subtitle: "File ordinati in cartelle e checklist per pratica",
   },
   {
     id: "scoring",
     step: "02",
     title: "Redditi, LTV & Banche",
-    subtitle: "Calcolo rata sostenibile e confronto policy istituti",
+    subtitle: "Rata sostenibile e policy delle banche",
   },
   {
     id: "pdf",
     step: "03",
-    title: "Moduli compilati in automatico",
+    title: "Moduli",
     subtitle: "Dati della pratica riportati sui moduli",
   },
   {
     id: "dispatch",
     step: "04",
-    title: "Pacchetto & Multi-Broker",
-    subtitle: "Link criptato 7 giorni per segreteria e controllo rogiti",
+    title: "Invio & Team",
+    subtitle: "Link per la segreteria e controllo dei rogiti",
   },
 ];
 
@@ -90,10 +90,6 @@ const RAW_FILES = [
   },
 ];
 
-const SAMPLE_CF = "RSSMRC88M14F205Z".split("");
-const SAMPLE_DAY = ["1", "4"];
-const SAMPLE_MONTH = ["0", "8"];
-const SAMPLE_YEAR = ["1", "9", "8", "8"];
 
 export function LandingWorkflowSimulator() {
   const [activeStage, setActiveStage] = useState<StageId>("ocr");
@@ -103,7 +99,6 @@ export function LandingWorkflowSimulator() {
   );
   const [consapPriority, setConsapPriority] = useState(true);
   const [privacyAccepted, setPrivacyAccepted] = useState(true);
-  const [signatureApplied, setSignatureApplied] = useState(true);
 
   return (
     <div className="space-y-6">
@@ -153,10 +148,9 @@ export function LandingWorkflowSimulator() {
         {activeStage === "ocr" ? (
           <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
             <div className="space-y-4 lg:col-span-5">
-              <p className="pp-eyebrow">01 · Acquisizione & Controllo</p>
+              <p className="pp-eyebrow">01 · Documenti</p>
               <h3 className="pp-heading text-2xl font-bold text-slate-950">
-                Carica i file così come li manda il cliente. Al resto pensa lo
-                studio virtuale.
+                Carica i file così come li manda il cliente. Al resto pensa Prontopratica.
               </h3>
               <p className="text-sm leading-relaxed text-slate-600">
                 Trascina in blocco PDF multipagina o foto scattate da WhatsApp:
@@ -204,7 +198,7 @@ export function LandingWorkflowSimulator() {
                 <span className="rounded-md bg-emerald-50 px-2.5 py-1 font-mono text-xs font-semibold text-emerald-800">
                   {showStructuredFiles
                     ? "Checklist 14/15 · 1 anomalia rilevata"
-                    : "In coda upload diretto R2"}
+                    : "In caricamento"}
                 </span>
               </div>
 
@@ -254,10 +248,9 @@ export function LandingWorkflowSimulator() {
         {activeStage === "scoring" ? (
           <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
             <div className="space-y-4 lg:col-span-5">
-              <p className="pp-eyebrow">02 · Istruttoria Reddituale</p>
+              <p className="pp-eyebrow">02 · Calcolo reddito</p>
               <h3 className="pp-heading text-2xl font-bold text-slate-950">
-                Netto mensile, trattenute, LTV e fattibilità bancaria estratti
-                dai documenti reali.
+                Netto mensile, trattenute e LTV calcolati dai documenti della pratica.
               </h3>
               <p className="text-sm leading-relaxed text-slate-600">
                 Niente più somme manuali tra cedolini, tredicesime, CU e
@@ -362,181 +355,79 @@ export function LandingWorkflowSimulator() {
         {activeStage === "pdf" ? (
           <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
             <div className="space-y-4 lg:col-span-5">
-              <p className="pp-eyebrow">03 · Compilazione Millimetrica</p>
+              <p className="pp-eyebrow">03 · Moduli</p>
               <h3 className="pp-heading text-2xl font-bold text-slate-950">
-                Quadretti del Codice Fiscale, date divise, crocette e foto firma
-                scontornata.
+                I dati del cliente nei moduli, senza ricopiarli.
               </h3>
               <p className="text-sm leading-relaxed text-slate-600">
-                Funziona sia su moduli PDF AcroForm sia su scansioni piatte
-                (CONSAP, Privacy, Adeguata Verifica, Mandato, moduli banca).
-                Incrocia le cartelle della pratica con la Relazione Broker,
-                centra una lettera per casella e ti lascia spostare o
-                ricalibrare ogni campo col mouse prima di salvare in cartella.
+                Scegli la pratica e il modulo (privacy, informative, domande
+                alle banche): Prontopratica compila i campi con i dati già
+                presenti nella pratica. Controlli l&apos;anteprima, ritocchi
+                quello che serve e salvi il PDF nella cartella del cliente.
               </p>
-              <div className="flex flex-wrap gap-2 pt-1">
-                <button
-                  id="btn-toggle-signature-preview"
-                  type="button"
-                  onClick={() => setSignatureApplied((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
-                    signatureApplied
-                      ? "bg-blue-700 text-white"
-                      : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
-                  }`}
-                >
-                  <PenTool className="h-3.5 w-3.5" />
-                  {signatureApplied
-                    ? "Foto firma scontornata: ON"
-                    : "Applica foto firma cliente"}
-                </button>
-              </div>
             </div>
 
             <div className="rounded-xl border border-slate-300 bg-white p-4 sm:p-6 lg:col-span-7">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
                 <div>
                   <p className="font-mono text-xs font-semibold uppercase text-slate-500">
-                    MODULO DOMANDA / ADEGUATA VERIFICA &amp; CONSAP
+                    Esempio di modulo compilato
                   </p>
                   <p className="text-xs text-slate-600">
-                    Aggancio geometrico vettoriale alle caselle del PDF
+                    Dati presi dalla pratica Rossi
                   </p>
                 </div>
                 <span className="rounded bg-blue-50 px-2.5 py-1 font-mono text-xs font-semibold text-blue-800">
-                  16/16 caselle allineate
+                  Campi compilati
                 </span>
               </div>
 
-              <div className="mt-4 space-y-4">
-                {/* Riga Codice Fiscale a pettine */}
-                <div>
-                  <p className="mb-1.5 font-mono text-xs font-semibold text-slate-600">
-                    CODICE FISCALE RICHIEDENTE (Griglia Comb 16 caselle)
-                  </p>
-                  <div className="overflow-x-auto pb-1">
-                    <div className="pp-comb-strip" aria-label="Codice Fiscale compilato nei quadretti">
-                      {SAMPLE_CF.map((ch, idx) => (
-                        <span key={`${ch}-${idx}`} className="pp-comb-cell">
-                          {ch}
-                        </span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Riga Data Nascita separata GG / MM / AAAA */}
-                <div className="flex flex-wrap items-end gap-4">
-                  <div>
-                    <p className="mb-1.5 font-mono text-xs font-semibold text-slate-600">
-                      DATA DI NASCITA (GG / MM / AAAA)
-                    </p>
-                    <div className="flex items-center gap-1.5">
-                      <div className="pp-comb-strip">
-                        {SAMPLE_DAY.map((d, i) => (
-                          <span key={`d-${i}`} className="pp-comb-cell">
-                            {d}
-                          </span>
-                        ))}
-                      </div>
-                      <span className="font-mono text-sm text-slate-400">/</span>
-                      <div className="pp-comb-strip">
-                        {SAMPLE_MONTH.map((m, i) => (
-                          <span key={`m-${i}`} className="pp-comb-cell">
-                            {m}
-                          </span>
-                        ))}
-                      </div>
-                      <span className="font-mono text-sm text-slate-400">/</span>
-                      <div className="pp-comb-strip">
-                        {SAMPLE_YEAR.map((y, i) => (
-                          <span key={`y-${i}`} className="pp-comb-cell">
-                            {y}
-                          </span>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="min-w-[160px] flex-1">
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                {[
+                  ["Cognome e nome", "ROSSI MARCO"],
+                  ["Codice fiscale", "RSSMRC88M14F205Z"],
+                  ["Data di nascita", "14/08/1988"],
+                  ["Residenza", "Via G. Verdi 18, Milano (MI)"],
+                ].map(([label, value]) => (
+                  <div key={label}>
                     <p className="mb-1 font-mono text-xs font-semibold text-slate-600">
-                      COMUNE RESIDENZA
+                      {label.toUpperCase()}
                     </p>
                     <div className="border-b border-slate-400 px-1 py-1 font-mono text-xs font-semibold text-slate-900">
-                      MILANO (MI) — VIA G. VERDI 18
+                      {value}
                     </div>
                   </div>
-                </div>
+                ))}
+              </div>
 
-                {/* Crocette interattive */}
-                <div className="grid gap-2 pt-1 sm:grid-cols-2">
-                  <button
-                    id="btn-checkbox-consap"
-                    type="button"
-                    onClick={() => setConsapPriority((v) => !v)}
-                    className="flex items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-left text-xs transition hover:bg-slate-100"
-                  >
-                    <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center border border-slate-500 bg-white font-mono text-xs font-bold text-blue-800">
-                      {consapPriority ? "X" : ""}
-                    </span>
-                    <span className="font-medium text-slate-800">
-                      Richiesta garanzia prioritaria Prima Casa
-                    </span>
-                  </button>
+              <div className="mt-5 grid gap-2 sm:grid-cols-2">
+                <button
+                  id="btn-checkbox-consap"
+                  type="button"
+                  onClick={() => setConsapPriority((v) => !v)}
+                  className="flex items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-left text-xs transition hover:bg-slate-100"
+                >
+                  <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center border border-slate-500 bg-white font-mono text-xs font-bold text-blue-800">
+                    {consapPriority ? "X" : ""}
+                  </span>
+                  <span className="font-medium text-slate-800">
+                    Richiesta garanzia Prima Casa
+                  </span>
+                </button>
 
-                  <button
-                    id="btn-checkbox-privacy"
-                    type="button"
-                    onClick={() => setPrivacyAccepted((v) => !v)}
-                    className="flex items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-left text-xs transition hover:bg-slate-100"
-                  >
-                    <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center border border-slate-500 bg-white font-mono text-xs font-bold text-blue-800">
-                      {privacyAccepted ? "X" : ""}
-                    </span>
-                    <span className="font-medium text-slate-800">
-                      Presa visione informativa Privacy &amp; IDD
-                    </span>
-                  </button>
-                </div>
-
-                {/* Riga Firma con scontorno automatico */}
-                <div className="flex flex-wrap items-end justify-between gap-4 border-t border-slate-100 pt-3">
-                  <div>
-                    <p className="font-mono text-xs text-slate-500">
-                      LUOGO E DATA
-                    </p>
-                    <p className="mt-0.5 font-mono text-xs font-semibold text-slate-900">
-                      MILANO, 21/12/2026
-                    </p>
-                  </div>
-                  <div className="w-56">
-                    <div className="flex h-11 items-end justify-center border-b border-slate-500 pb-1">
-                      {signatureApplied ? (
-                        <svg
-                          viewBox="0 0 210 44"
-                          className="h-9 w-44 text-blue-900"
-                          aria-label="Firma autografa scontornata Marco Rossi"
-                        >
-                          <path
-                            d="M12 33 C24 10, 34 10, 37 31 C40 19, 49 14, 55 29 C63 24, 71 21, 79 28 C89 27, 98 18, 108 11 C112 9, 110 34, 118 30 C128 24, 141 18, 154 27 C167 34, 183 22, 198 20"
-                            fill="none"
-                            stroke="currentColor"
-                            strokeWidth="2.3"
-                            strokeLinecap="round"
-                            strokeLinejoin="round"
-                          />
-                        </svg>
-                      ) : (
-                        <span className="text-xs italic text-slate-400">
-                          Spazio firma richiedente
-                        </span>
-                      )}
-                    </div>
-                    <p className="mt-1 text-center font-mono text-[11px] text-slate-500">
-                      FIRMA DEL RICHIEDENTE
-                    </p>
-                  </div>
-                </div>
+                <button
+                  id="btn-checkbox-privacy"
+                  type="button"
+                  onClick={() => setPrivacyAccepted((v) => !v)}
+                  className="flex items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-left text-xs transition hover:bg-slate-100"
+                >
+                  <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center border border-slate-500 bg-white font-mono text-xs font-bold text-blue-800">
+                    {privacyAccepted ? "X" : ""}
+                  </span>
+                  <span className="font-medium text-slate-800">
+                    Presa visione informativa privacy
+                  </span>
+                </button>
               </div>
             </div>
           </div>
@@ -545,14 +436,13 @@ export function LandingWorkflowSimulator() {
         {activeStage === "dispatch" ? (
           <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
             <div className="space-y-4 lg:col-span-5">
-              <p className="pp-eyebrow">04 · Segreteria & Direzione Studio</p>
+              <p className="pp-eyebrow">04 · Invio e team</p>
               <h3 className="pp-heading text-2xl font-bold text-slate-950">
-                Fascicolo criptato per la segreteria e controllo completo di
+                Fascicolo per la segreteria e controllo di
                 broker, rogiti e provvigioni.
               </h3>
               <p className="text-sm leading-relaxed text-slate-600">
-                Invia il dossier completo con link crittografato a scadenza 7
-                giorni (via Gmail di studio oppure con Outlook, Aruba o PEC).
+                Invia il fascicolo completo con un link a scadenza (7 giorni), con Gmail dello studio o con la tua email abituale.
                 L&apos;Admin dello studio crea in autonomia gli account dei
                 propri broker e monitora in tempo reale pipeline, rogitato e
                 compensi.
@@ -579,7 +469,7 @@ export function LandingWorkflowSimulator() {
                     <tr className="border-b border-slate-200 text-slate-500">
                       <th className="py-2 font-semibold">Collaboratore</th>
                       <th className="py-2 font-semibold">Pratiche Attive</th>
-                      <th className="py-2 font-semibold">Stato Istruttoria</th>
+                      <th className="py-2 font-semibold">Stato pratica</th>
                       <th className="py-2 text-right font-semibold">
                         Pay-in Stimato
                       </th>
@@ -762,6 +652,9 @@ export function LandingDemoRequestForm() {
   const [contact, setContact] = useState("");
   const [notes, setNotes] = useState("");
   const [copied, setCopied] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [sent, setSent] = useState(false);
+  const [honeypot, setHoneypot] = useState("");
 
   const summaryText = [
     `Richiesta Demo & Preventivo Studio — Prontopratica`,
@@ -782,11 +675,48 @@ export function LandingDemoRequestForm() {
     <form
       id="form-richiesta-demo"
       className="pp-paper-surface space-y-4 p-6 sm:p-8"
-      onSubmit={(e) => {
+      onSubmit={async (e) => {
         e.preventDefault();
-        window.location.href = mailtoUrl;
+        if (sending) return;
+        setSending(true);
+        try {
+          const res = await submitDemoRequestAction({
+            studioName,
+            city,
+            teamSize,
+            contact,
+            notes,
+            website: honeypot,
+          });
+          if (res.ok) {
+            setSent(true);
+            toast.success("Richiesta inviata! Ti ricontattiamo a breve.");
+          } else {
+            toast.error(res.error);
+            window.location.href = mailtoUrl;
+          }
+        } catch {
+          window.location.href = mailtoUrl;
+        } finally {
+          setSending(false);
+        }
       }}
     >
+      <input
+        type="text"
+        name="website"
+        tabIndex={-1}
+        autoComplete="off"
+        aria-hidden="true"
+        value={honeypot}
+        onChange={(e) => setHoneypot(e.target.value)}
+        className="hidden"
+      />
+      {sent ? (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-800">
+          Grazie! Abbiamo ricevuto la tua richiesta e ti contatteremo presto.
+        </div>
+      ) : null}
       <div className="grid gap-4 sm:grid-cols-2">
         <div>
           <label
@@ -893,7 +823,7 @@ export function LandingDemoRequestForm() {
           className="pp-btn-primary w-full sm:w-auto"
         >
           <Send className="h-4 w-4" />
-          Richiedi Demo &amp; Setup Studio
+          {sending ? "Invio in corso…" : "Richiedi una demo"}
           <ArrowRight className="h-4 w-4" />
         </button>
 

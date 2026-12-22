@@ -25,9 +25,9 @@ const SITE_URL = (
 ).replace(/\/$/, "");
 
 export const metadata: Metadata = {
-  title: `${APP_NAME} — Software Gestionale Istruttoria Mutui & Compilatore PDF per Mediatori Creditizi`,
+  title: `${APP_NAME} — Gestionale per mediatori creditizi e broker mutui`,
   description:
-    "Piattaforma cloud italiana per studi di mediazione creditizia e broker mutui: riordino automatico documenti, checklist e calcolo rata/LTV, compilazione automatica moduli, invio fascicoli criptati in segreteria.",
+    "Gestionale cloud per studi di mediazione creditizia e broker mutui: documenti in ordine, checklist, calcolo rata e LTV, moduli e invio del fascicolo alla segreteria.",
   alternates: {
     canonical: "/",
   },
@@ -36,7 +36,7 @@ export const metadata: Metadata = {
 const FAQ_ITEMS = [
   {
     q: "Cos'è Prontopratica e per quali studi è progettato?",
-    a: "Prontopratica è una piattaforma cloud B2B progettata in Italia specificamente per studi di mediazione creditizia, società iscritte OAM e team di broker mutui (da 1 a oltre 25 collaboratori). Unisce in un unico flusso l'archiviazione ordinata dei documenti cliente, la verifica della checklist istruttoria, il calcolo reddituale e LTV, la compilazione automatica di moduli PDF e il controllo di pratiche rogitate e provvigioni.",
+    a: "Prontopratica è un gestionale cloud per studi di mediazione creditizia e broker mutui. Tiene insieme in un unico posto i documenti dei clienti, la checklist di ogni pratica, il calcolo di rata e LTV, la compilazione dei moduli, l'invio del fascicolo alla segreteria e il controllo di pratiche rogitate e provvigioni.",
   },
   {
     q: "Prontopratica compila anche i moduli PDF?",
@@ -52,7 +52,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "Dove vengono conservati i documenti dei clienti ai fini GDPR?",
-    a: "Tutti i documenti delle pratiche sono archiviati su storage crittografato Cloudflare R2 con giurisdizione all'interno dell'Unione Europea (UE). Ogni studio è rigorosamente isolato a livello applicativo e database, i link trasmessi alla segreteria scadono automaticamente dopo 7 giorni e le chiamate AI avvengono su infrastruttura enterprise Google Cloud senza utilizzo dei dati per l'addestramento dei modelli.",
+    a: "I documenti sono archiviati in modo cifrato nell'Unione Europea. I dati di ogni studio sono separati da quelli degli altri, i link inviati alla segreteria scadono dopo 7 giorni e i dati non vengono usati per addestrare modelli AI.",
   },
 ] as const;
 
@@ -226,19 +226,17 @@ export default function LandingPage() {
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="max-w-4xl">
               <p className="pp-eyebrow">
-                Software Cloud per Studi di Mediazione Creditizia &amp; Broker
-                Mutui
+                Gestionale per mediatori creditizi e broker mutui
               </p>
               <h1 className="pp-display mt-3 text-3xl font-extrabold text-slate-950 sm:text-5xl lg:text-[3.35rem]">
-                Dalla raccolta documenti al modulo firmato: l&apos;istruttoria
-                mutuo pronta in pochi minuti, non in ore.
+                Le pratiche mutuo del tuo studio, in ordine e sempre sotto controllo.
               </h1>
               <p className="mt-5 max-w-3xl text-base leading-relaxed text-slate-600 sm:text-lg">
-                Prontopratica riordina e rinomina i file dei clienti, verifica
-                scadenze e coerenza dei codici fiscali, calcola rata sostenibile
-                e LTV, compila automaticamente i moduli con i dati della pratica e prepara il pacchetto criptato per la
-                segreteria. Configurato su misura per il tuo studio e i tuoi
-                broker.
+                Raccogli i documenti dei clienti, ritrova tutto al suo posto,
+                controlla cosa manca e invia il fascicolo alla segreteria.
+                Prontopratica tiene insieme pratiche, documenti, banche e
+                collaboratori in un unico posto, configurato sul modo di
+                lavorare del tuo studio.
               </p>
 
               <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
@@ -272,53 +270,49 @@ export default function LandingPage() {
             <dl className="mt-12 grid gap-6 border-t border-slate-200 pt-8 sm:grid-cols-2 lg:grid-cols-4">
               <div>
                 <dt className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Riconoscimento Documentale
+                  Documenti
                 </dt>
                 <dd className="pp-heading mt-1.5 text-2xl font-extrabold text-slate-950">
-                  40+ tipologie
+                  Sempre in ordine
                 </dd>
                 <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                  Documenti identità, buste paga, CU, 730, Unico, estratti
-                  conto, visure, preliminari e APE.
+                  Ogni file riconosciuto, rinominato e messo nella cartella giusta della pratica.
                 </p>
               </div>
 
               <div className="sm:border-l sm:border-slate-200 sm:pl-6">
                 <dt className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Moduli &amp; Pacchetto
+                  Moduli
                 </dt>
                 <dd className="pp-heading mt-1.5 text-2xl font-extrabold text-slate-950">
-                  Moduli compilati in automatico
+                  Meno ricopiature
                 </dd>
                 <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                  Dati della pratica riportati su CONSAP, IDD, Privacy e
-                  moduli banca, direttamente dai dati della pratica.
+                  I dati del cliente già presenti nella pratica vengono riportati nei moduli.
                 </p>
               </div>
 
               <div className="lg:border-l lg:border-slate-200 lg:pl-6">
                 <dt className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Architettura Multi-Studio
+                  Il tuo studio
                 </dt>
                 <dd className="pp-heading mt-1.5 text-2xl font-extrabold text-slate-950">
-                  Cartelle su misura
+                  Su misura
                 </dd>
                 <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                  Sottocartelle, checklist, policy banche, account broker e
-                  calcolo provvigioni isolati per studio.
+                  Cartelle, checklist, banche e collaboratori configurati per il tuo studio.
                 </p>
               </div>
 
               <div className="sm:border-l sm:border-slate-200 sm:pl-6">
                 <dt className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Conformità &amp; Riservatezza
+                  Privacy
                 </dt>
                 <dd className="pp-heading mt-1.5 text-2xl font-extrabold text-slate-950">
-                  Storage Cloud UE
+                  Dati in Europa
                 </dd>
                 <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                  Archivio europeo R2, link segreteria a scadenza 7 giorni e
-                  nessuna lettura della tua casella email.
+                  Archivio in UE, link di condivisione a scadenza e nessuna lettura della tua posta.
                 </p>
               </div>
             </dl>
@@ -329,14 +323,12 @@ export default function LandingPage() {
         <section id="simulatore" className="scroll-mt-20 py-16 sm:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="mb-8 max-w-3xl">
-              <p className="pp-eyebrow">Prova il Flusso Reale</p>
+              <p className="pp-eyebrow">Come funziona</p>
               <h2 className="pp-heading mt-2 text-2xl font-extrabold text-slate-950 sm:text-4xl">
-                Un unico ambiente operativo, dal primo documento al rogito.
+                Dal primo documento al rogito, in un unico posto.
               </h2>
               <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
-                Clicca sulle 4 fasi qui sotto per vedere come lavora
-                Prontopratica su una pratica mutuo reale: riordino allegati,
-                calcolo reddituale, compilazione automatica dei moduli e gestione team.
+                Scorri le 4 fasi per vedere come si lavora una pratica: documenti, calcolo, moduli e invio.
               </p>
             </div>
 
@@ -351,10 +343,9 @@ export default function LandingPage() {
         >
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="max-w-3xl">
-              <p className="pp-eyebrow">Confronto Operativo</p>
+              <p className="pp-eyebrow">Prima e dopo</p>
               <h2 className="pp-heading mt-2 text-2xl font-extrabold text-slate-950 sm:text-4xl">
-                Cosa cambia rispetto a cartelle condivise, fogli Excel ed editor
-                PDF generici.
+                Cosa cambia rispetto a cartelle condivise e fogli Excel.
               </h2>
             </div>
 
@@ -366,7 +357,7 @@ export default function LandingPage() {
                       Attività quotidiana in studio
                     </th>
                     <th className="px-5 py-4 font-semibold text-slate-500">
-                      Flusso tradizionale (Drive + Excel + PDF manuali)
+                      Come si lavora di solito
                     </th>
                     <th className="px-5 py-4 font-bold text-blue-800">
                       Con {APP_NAME}
@@ -383,8 +374,7 @@ export default function LandingPage() {
                       spostamento a mano tra cartelle
                     </td>
                     <td className="px-5 py-4 font-medium text-slate-900">
-                      Classificazione AI automatica, rinomina uniforme e
-                      divisione immediata anche per coppie cointestate
+                      File riconosciuti e rinominati in modo uniforme, divisi per richiedente anche nelle pratiche in coppia
                     </td>
                   </tr>
                   <tr>
@@ -396,34 +386,31 @@ export default function LandingPage() {
                       documenti mancanti
                     </td>
                     <td className="px-5 py-4 font-medium text-slate-900">
-                      Avviso automatico su documenti scaduti o incoerenti e
-                      testo sollecito generato in 1 click
+                      Avviso su documenti scaduti o mancanti e messaggio di sollecito pronto da inviare
                     </td>
                   </tr>
                   <tr>
                     <td className="px-5 py-4 font-semibold text-slate-900">
-                      Compilazione CONSAP, Privacy, IDD e moduli banca
+                      Compilazione dei moduli
                     </td>
                     <td className="px-5 py-4 text-slate-600">
                       Ricopiatura manuale degli stessi dati anagrafici e
                       catastali su ogni modulo
                     </td>
                     <td className="px-5 py-4 font-medium text-slate-900">
-                      Incrocio automatico cartelle + Relazione Broker, con
-                      editor per ritoccare ogni campo se serve
+                      Campi compilati con i dati già presenti nella pratica, modificabili prima del salvataggio
                     </td>
                   </tr>
                   <tr>
                     <td className="px-5 py-4 font-semibold text-slate-900">
-                      Invio fascicolo in segreteria / istruttoria
+                      Invio del fascicolo
                     </td>
                     <td className="px-5 py-4 text-slate-600">
                       Allegati pesanti respinti via mail o cartelle cloud senza
                       scadenza né log degli invii
                     </td>
                     <td className="px-5 py-4 font-medium text-slate-900">
-                      Link pacchetto crittografato valido 7 giorni (anteprima +
-                      ZIP ordinato), via Gmail studio o client email proprio
+                      Link con scadenza (anteprima + ZIP ordinato), da inviare con la tua email o con Gmail dello studio
                     </td>
                   </tr>
                   <tr>
@@ -435,8 +422,7 @@ export default function LandingPage() {
                       nessuna visibilità in tempo reale
                     </td>
                     <td className="px-5 py-4 font-medium text-slate-900">
-                      Account broker dedicati, CRM appuntamenti/lead, pay-in
-                      atteso e calcolo automatico quote sul rogitato
+                      Account per ogni broker, appuntamenti, pratiche rogitate e calcolo delle quote
                     </td>
                   </tr>
                 </tbody>
@@ -452,22 +438,19 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* Architettura Multi-Studio, Personalizzazione & Sicurezza GDPR */}
+        {/* Il tuo studio, Personalizzazione & Sicurezza GDPR */}
         <section
           id="sicurezza"
           className="scroll-mt-20 border-y border-slate-200/80 bg-white py-16 sm:py-20"
         >
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="max-w-3xl">
-              <p className="pp-eyebrow">Configurazione Chiavi in Mano &amp; Sicurezza</p>
+              <p className="pp-eyebrow">Il tuo studio, i tuoi dati</p>
               <h2 className="pp-heading mt-2 text-2xl font-extrabold text-slate-950 sm:text-4xl">
-                Costruito intorno al metodo di lavoro del tuo studio, con
-                isolamento totale dei dati.
+                Si adatta al tuo modo di lavorare. I dati restano separati per studio.
               </h2>
               <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
-                Ogni studio riceve il proprio spazio dedicato già pronto con le
-                proprie regole operative, senza dover stravolgere le abitudini
-                della segreteria o dei collaboratori.
+                Ogni studio ha il proprio spazio, con le sue regole, senza cambiare le abitudini della segreteria o dei collaboratori.
               </p>
             </div>
 
@@ -477,14 +460,10 @@ export default function LandingPage() {
                   <Building2 className="h-5 w-5" />
                 </div>
                 <h3 className="pp-heading mt-4 text-lg font-bold text-slate-950">
-                  Ambiente Studio &amp; Broker autonomo
+                  Studio e collaboratori
                 </h3>
                 <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                  Ricevi l&apos;account <strong>Admin Studio</strong> già
-                  configurato e crei tu stesso le credenziali email e password
-                  dei tuoi broker. Ogni collaboratore vede le proprie pratiche e
-                  il proprio CRM; la direzione supervisiona l&apos;intero
-                  portafoglio.
+                  Ricevi l&apos;account <strong>Admin</strong> già pronto e crei tu gli accessi dei tuoi broker. Ogni collaboratore vede le proprie pratiche; la direzione vede tutto il portafoglio.
                 </p>
               </article>
 
@@ -493,13 +472,10 @@ export default function LandingPage() {
                   <FolderCheck className="h-5 w-5" />
                 </div>
                 <h3 className="pp-heading mt-4 text-lg font-bold text-slate-950">
-                  Cartelle, Checklist e Banche su misura
+                  Cartelle, checklist e banche
                 </h3>
                 <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                  Personalizziamo i nomi delle sottocartelle pratica, le
-                  etichette dei documenti richiesti per dipendenti, autonomi e
-                  pensionati e il catalogo delle banche partner con le relative
-                  policy di credito consultabili dai broker.
+                  Scegli le sottocartelle di ogni pratica, i documenti richiesti per dipendenti, autonomi e pensionati e le banche con cui lavori, con le relative policy sempre consultabili.
                 </p>
               </article>
 
@@ -508,14 +484,10 @@ export default function LandingPage() {
                   <Lock className="h-5 w-5" />
                 </div>
                 <h3 className="pp-heading mt-4 text-lg font-bold text-slate-950">
-                  Cloud UE, GDPR e Zero Lettura Email
+                  Privacy e dati in UE
                 </h3>
                 <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                  Documenti custoditi su Cloudflare R2 in giurisdizione{" "}
-                  <strong>Unione Europea</strong>, chiamate AI protette senza
-                  addestramento sui dati dei clienti e nessuna lettura della
-                  posta in arrivo: l&apos;email dello studio viene usata
-                  esclusivamente per inviare.
+                  Documenti archiviati nell&apos;<strong>Unione Europea</strong>, mai usati per addestrare modelli AI. Prontopratica non legge la tua posta: l&apos;email dello studio, se collegata, serve solo per inviare.
                 </p>
               </article>
             </div>
@@ -528,7 +500,7 @@ export default function LandingPage() {
             <div className="text-center">
               <p className="pp-eyebrow">Domande Frequenti</p>
               <h2 className="pp-heading mt-2 text-2xl font-extrabold text-slate-950 sm:text-4xl">
-                Tutto quello che serve sapere prima di attivare lo studio
+                Domande frequenti
               </h2>
             </div>
 
@@ -561,39 +533,32 @@ export default function LandingPage() {
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="grid gap-10 lg:grid-cols-12 lg:items-start">
               <div className="space-y-5 lg:col-span-5">
-                <p className="pp-eyebrow">Attivazione &amp; Demo Dedicata</p>
+                <p className="pp-eyebrow">Richiedi una demo</p>
                 <h2 className="pp-heading text-2xl font-extrabold text-slate-950 sm:text-4xl">
                   Porta il tuo studio su {APP_NAME}.
                 </h2>
                 <p className="text-sm leading-relaxed text-slate-600 sm:text-base">
-                  Ti mostriamo la piattaforma dal vivo sui moduli PDF che usi
-                  ogni giorno e prepariamo il tuo ambiente studio con la
-                  struttura di cartelle, banche e posti broker adatta al tuo
-                  team.
+                  Ti mostriamo Prontopratica con una pratica di esempio e prepariamo il tuo studio con cartelle, banche e collaboratori.
                 </p>
 
                 <ul className="space-y-3 pt-1 text-sm text-slate-700">
                   <li className="flex items-start gap-2.5">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                     <span>
-                      <strong>Setup iniziale personalizzato:</strong> cartelle
-                      pratica, checklist documenti e banche configurate sulla
-                      tua operatività.
+                      <strong>Setup iniziale:</strong> cartelle, checklist e banche configurate con te.
                     </span>
                   </li>
                   <li className="flex items-start gap-2.5">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                     <span>
-                      <strong>Attivazione immediata via link invito:</strong>{" "}
-                      nessuna installazione sui PC dello studio, operativo da
-                      subito su browser e mobile.
+                      <strong>Nessuna installazione:</strong>{" "}
+                      funziona da browser, su computer e smartphone.
                     </span>
                   </li>
                   <li className="flex items-start gap-2.5">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                     <span>
-                      <strong>Guida interattiva integrata:</strong> pratica di
-                      prova inclusa per formare i nuovi broker in 10 minuti.
+                      <strong>Guida integrata:</strong> una pratica di prova per imparare subito.
                     </span>
                   </li>
                 </ul>
@@ -641,9 +606,7 @@ export default function LandingPage() {
               <span>{APP_NAME}</span>
             </div>
             <p>
-              Piattaforma cloud per l&apos;istruttoria documentale mutui e la
-              compilazione assistita di moduli PDF per studi di mediazione
-              creditizia.
+              Gestionale cloud per studi di mediazione creditizia e broker mutui.
             </p>
           </div>
 
