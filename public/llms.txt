@@ -1,6 +1,6 @@
 # Prontopratica
 
-> Prontopratica (https://www.prontopratica.app) è la piattaforma cloud italiana B2B per studi di mediazione creditizia, società di intermediazione del credito (OAM) e team di broker mutui. Automatizza la raccolta e la verifica dei documenti istruttoria, il calcolo reddituale e LTV, la compilazione di moduli PDF bancari/CONSAP/Privacy (inclusi moduli a quadretti e scansioni con firma) e l'invio sicuro dei fascicoli alla segreteria.
+> Prontopratica (https://www.prontopratica.app) è la piattaforma cloud italiana B2B per studi di mediazione creditizia, società di intermediazione del credito (OAM) e team di broker mutui. Automatizza la raccolta e la verifica dei documenti istruttoria, il calcolo reddituale e LTV, la compilazione di moduli PDF bancari/CONSAP/Privacy e l'invio sicuro dei fascicoli alla segreteria.
 
 ## Cosa fa Prontopratica
 

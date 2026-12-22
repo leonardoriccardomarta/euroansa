@@ -13,7 +13,7 @@ Negli studi di mediazione creditizia italiani, un broker impiega in media tra 2 
 1. Riceve decine di file disordinati (foto WhatsApp, scansioni storte, PDF senza nome) da singoli richiedenti, coppie cointestate e garanti.
 2. Deve aprirli uno a uno, verificarne scadenza e leggibilità, rinominarli secondo gli standard di segreteria/banca e smistarli in sottocartelle.
 3. Deve ricalcolare a mano media reddituale netta, trattenute in busta paga, impegni finanziari, LTV e verificare la compatibilità con le policy di ciascuna banca.
-4. Deve ricopiare manualmente gli stessi dati anagrafici, catastali e reddituali su moduli PDF statici o scansionati (domande CONSAP Fondo Prima Casa, moduli Privacy, Adeguata Verifica Antiriciclaggio, mandati di mediazione, informative IDD), spesso con griglie a quadretti (`|__|__|`) dove i normali editor PDF disallineano i caratteri.
+4. Deve ricopiare manualmente gli stessi dati anagrafici, catastali e reddituali su moduli PDF statici o scansionati (domande CONSAP Fondo Prima Casa, moduli Privacy, Adeguata Verifica Antiriciclaggio, mandati di mediazione, informative IDD).
 
 Prontopratica riduce questo lavoro operativo a pochi minuti riunendo archivio intelligente, controllo checklist, pre-scoring, compilazione automatica dei moduli e invio pacchetto segreteria in un'unica piattaforma web multi-studio.
 
