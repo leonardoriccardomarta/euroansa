@@ -36,7 +36,7 @@ export const metadata: Metadata = {
     template: `%s · ${APP_NAME}`,
   },
   description:
-    "Software cloud per studi di mediazione creditizia e broker mutui: raccolta e verifica automatica documenti, calcolo reddituale e LTV, pre-compilazione moduli, archivio UE conforme GDPR.",
+    "Software cloud per studi di mediazione creditizia e broker mutui: raccolta e verifica automatica documenti, calcolo reddituale e LTV, compilazione automatica moduli, archivio UE conforme GDPR.",
   applicationName: APP_NAME,
   keywords: [
     "software mediazione creditizia",
@@ -59,7 +59,7 @@ export const metadata: Metadata = {
     siteName: APP_NAME,
     title: `${APP_NAME} — L'istruttoria mutuo pronta in pochi minuti per Studi di Mediazione Creditizia`,
     description:
-      "Riordino automatico documenti cliente, controllo scadenze e redditi, pre-compilazione moduli PDF bancari/CONSAP/Privacy e invio pacchetto criptato alla segreteria.",
+      "Riordino automatico documenti cliente, controllo scadenze e redditi, compilazione automatica moduli PDF bancari/CONSAP/Privacy e invio pacchetto criptato alla segreteria.",
     images: [
       {
         url: "/icon.jpg",
@@ -73,7 +73,7 @@ export const metadata: Metadata = {
     card: "summary",
     title: `${APP_NAME} — Software Istruttoria Mutui & Compilatore PDF per Broker`,
     description:
-      "Automazione documentale, checklist istruttoria, calcolo reddituale e pre-compilazione moduli per studi di mediazione creditizia.",
+      "Automazione documentale, checklist istruttoria, calcolo reddituale e compilazione automatica moduli per studi di mediazione creditizia.",
     images: ["/icon.jpg"],
   },
   robots: {

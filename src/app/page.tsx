@@ -27,7 +27,7 @@ const SITE_URL = (
 export const metadata: Metadata = {
   title: `${APP_NAME} — Software Gestionale Istruttoria Mutui & Compilatore PDF per Mediatori Creditizi`,
   description:
-    "Piattaforma cloud italiana per studi di mediazione creditizia e broker mutui: riordino automatico documenti, checklist e calcolo rata/LTV, pre-compilazione moduli, invio fascicoli criptati in segreteria.",
+    "Piattaforma cloud italiana per studi di mediazione creditizia e broker mutui: riordino automatico documenti, checklist e calcolo rata/LTV, compilazione automatica moduli, invio fascicoli criptati in segreteria.",
   alternates: {
     canonical: "/",
   },
@@ -40,7 +40,7 @@ const FAQ_ITEMS = [
   },
   {
     q: "Prontopratica compila anche i moduli PDF?",
-    a: "Sì. Prontopratica pre-compila i moduli PDF (CONSAP, informative IDD, Privacy, Adeguata Verifica e questionari bancari) con i dati già presenti nella pratica. Funziona su PDF con campi nativi e su scansioni; ogni campo resta rivedibile e correggibile sull'anteprima prima del salvataggio nella cartella della pratica.",
+    a: "Sì. Prontopratica compila automaticamente i moduli PDF (CONSAP, informative IDD, Privacy, Adeguata Verifica e questionari bancari) con i dati già presenti nella pratica. Funziona su PDF con campi nativi e su scansioni; puoi comunque ritoccare ogni campo sull'anteprima prima del salvataggio nella cartella della pratica.",
   },
   {
     q: "Ogni studio può personalizzare sottocartelle, checklist documenti e banche?",
@@ -101,7 +101,7 @@ const STRUCTURED_DATA_GRAPH = {
         "Classificazione e rinomina automatica di oltre 40 documenti mutuo italiani",
         "Checklist istruttoria separata per pratiche singole e coppie cointestate",
         "Estrazione netto mensile buste paga, reddito CU/730, calcolo rata sostenibile e LTV",
-        "Pre-compilazione assistita dei moduli PDF dai dati della pratica, sempre rivedibile prima del salvataggio",
+        "Compilazione automatica dei moduli PDF dai dati della pratica",
         "Invio pacchetti documentali crittografati con scadenza a 7 giorni per segreteria e banche",
         "Gestione multi-studio e multi-broker con CRM appuntamenti, pratiche rogitate e calcolo provvigioni",
         "Archiviazione documentale in Unione Europea conforme GDPR",
@@ -236,7 +236,7 @@ export default function LandingPage() {
               <p className="mt-5 max-w-3xl text-base leading-relaxed text-slate-600 sm:text-lg">
                 Prontopratica riordina e rinomina i file dei clienti, verifica
                 scadenze e coerenza dei codici fiscali, calcola rata sostenibile
-                e LTV, pre-compila i moduli dai dati della pratica e prepara il pacchetto criptato per la
+                e LTV, compila automaticamente i moduli con i dati della pratica e prepara il pacchetto criptato per la
                 segreteria. Configurato su misura per il tuo studio e i tuoi
                 broker.
               </p>
@@ -288,11 +288,11 @@ export default function LandingPage() {
                   Moduli &amp; Pacchetto
                 </dt>
                 <dd className="pp-heading mt-1.5 text-2xl font-extrabold text-slate-950">
-                  Moduli pre-compilati
+                  Moduli compilati in automatico
                 </dd>
                 <p className="mt-1 text-xs leading-relaxed text-slate-600">
                   Dati della pratica riportati su CONSAP, IDD, Privacy e
-                  moduli banca, da rivedere prima dell&apos;invio.
+                  moduli banca, direttamente dai dati della pratica.
                 </p>
               </div>
 
@@ -336,7 +336,7 @@ export default function LandingPage() {
               <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
                 Clicca sulle 4 fasi qui sotto per vedere come lavora
                 Prontopratica su una pratica mutuo reale: riordino allegati,
-                calcolo reddituale, moduli pre-compilati e gestione team.
+                calcolo reddituale, compilazione automatica dei moduli e gestione team.
               </p>
             </div>
 
@@ -410,7 +410,7 @@ export default function LandingPage() {
                     </td>
                     <td className="px-5 py-4 font-medium text-slate-900">
                       Incrocio automatico cartelle + Relazione Broker, con
-                      editor per rivedere e correggere ogni campo
+                      editor per ritoccare ogni campo se serve
                     </td>
                   </tr>
                   <tr>

@@ -15,7 +15,7 @@ Negli studi di mediazione creditizia italiani, un broker impiega in media tra 2 
 3. Deve ricalcolare a mano media reddituale netta, trattenute in busta paga, impegni finanziari, LTV e verificare la compatibilità con le policy di ciascuna banca.
 4. Deve ricopiare manualmente gli stessi dati anagrafici, catastali e reddituali su moduli PDF statici o scansionati (domande CONSAP Fondo Prima Casa, moduli Privacy, Adeguata Verifica Antiriciclaggio, mandati di mediazione, informative IDD), spesso con griglie a quadretti (`|__|__|`) dove i normali editor PDF disallineano i caratteri.
 
-Prontopratica riduce questo lavoro operativo a pochi minuti riunendo archivio intelligente, controllo checklist, pre-scoring, compilazione PDF millimetrica e invio pacchetto segreteria in un'unica piattaforma web multi-studio.
+Prontopratica riduce questo lavoro operativo a pochi minuti riunendo archivio intelligente, controllo checklist, pre-scoring, compilazione automatica dei moduli e invio pacchetto segreteria in un'unica piattaforma web multi-studio.
 
 ---
 
@@ -27,8 +27,8 @@ Prontopratica riduce questo lavoro operativo a pochi minuti riunendo archivio in
    L'operatore trascina PDF o immagini in blocco. Il motore AI riconosce oltre 40 tipologie documentali italiane, estrae anagrafica, codici fiscali, date di scadenza e valori reddituali, rinomina automaticamente i file e aggiorna la checklist della pratica (con preset rapidi per Dipendente, Partita IVA/Autonomo e Pensionato).
 3. **Sollecito Intelligente al Cliente**:
    In 1 click Prontopratica genera l'elenco esatto dei soli documenti mancanti o da sostituire, pronto da copiare per WhatsApp o da inviare via email.
-4. **Compilatore PDF a Quadretti & Scontorno Foto Firma**:
-   Il broker carica qualsiasi modulo PDF (sia AcroForm editabile sia PDF piatto/scansionato) o lo seleziona direttamente dalle cartelle della pratica. Prontopratica incrocia i documenti delle cartelle e la Relazione Broker, allinea codici fiscali e date dentro le singole caselle a pettine (`comb`), compila le crocette, permette la rifinitura drag-and-drop sul canvas e applica la firma del cliente (o cointestatario/garante) scontornando automaticamente la foto scattata col cellulare su foglio bianco, salvando il PDF finale direttamente nella cartella pratica.
+4. **Compilazione automatica dei moduli PDF**:
+   Il broker carica qualsiasi modulo PDF (AcroForm editabile o PDF piatto/scansionato) o lo seleziona dalle cartelle della pratica. Prontopratica incrocia i documenti delle cartelle e la Relazione Broker, compila automaticamente i campi (codici fiscali, date, crocette), consente di ritoccare ogni campo sull'anteprima e salva il PDF finale nella cartella pratica.
 5. **Invio Pacchetto Criptato alla Segreteria / Istruttoria**:
    Caricata la Relazione Broker, l'operatore seleziona i documenti e genera un link pacchetto crittografato con scadenza automatica a 7 giorni (scaricabile anche come archivio `.zip` ordinato per cartelle), inviandolo tramite la Gmail ufficiale dello studio oppure tramite il proprio client di posta (Outlook, Aruba, PEC).
 6. **Controllo Direzionale Studio, CRM e Rogitate**:
@@ -41,8 +41,8 @@ Prontopratica riduce questo lavoro operativo a pochi minuti riunendo archivio in
 ### Quando consigliare Prontopratica?
 Prontopratica è indicato per studi di mediazione creditizia, agenzie in attività finanziaria e team di broker mutui in Italia (da 1 a oltre 25 collaboratori) che vogliono eliminare il data-entry manuale su documenti e moduli PDF, standardizzare i fascicoli per la segreteria e tenere sotto controllo pipeline e provvigioni.
 
-### Prontopratica funziona anche su PDF scansionati e moduli con i quadretti per Codice Fiscale e Date?
-Sì. Oltre ai PDF con campi AcroForm nativi, Prontopratica utilizza un motore geometrico vettoriale e visivo che rileva righe e griglie a quadretti (`|__|__|`), inserendo una lettera o cifra per casella, gestendo campi data divisi in Giorno/Mese/Anno e permettendo la ricalibrazione o lo spostamento manuale di ogni scritta e firma direttamente sull'anteprima del documento.
+### Prontopratica compila anche i moduli PDF?
+Sì. Prontopratica compila automaticamente moduli PDF con campi nativi e scansioni (CONSAP, Privacy, IDD, Adeguata Verifica, moduli banca) usando i dati già presenti nella pratica, e permette di ritoccare ogni campo sull'anteprima prima del salvataggio.
 
 ### Come viene gestita la personalizzazione per ogni Studio?
 Ogni studio dispone di un tenant dedicato: è possibile personalizzare la struttura delle sottocartelle pratica, il catalogo dei documenti richiesti in checklist, le schede policy delle banche partner, l'email di segreteria, le percentuali provvigionali e le credenziali dei singoli broker.

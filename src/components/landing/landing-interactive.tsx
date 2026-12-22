@@ -41,7 +41,7 @@ const STAGES: Array<{
   {
     id: "pdf",
     step: "03",
-    title: "Moduli pre-compilati",
+    title: "Moduli compilati in automatico",
     subtitle: "Dati della pratica riportati sui moduli",
   },
   {
