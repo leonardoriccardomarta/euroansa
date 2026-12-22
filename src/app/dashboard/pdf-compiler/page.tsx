@@ -11,7 +11,7 @@ import type { PracticeMasterDossier } from "@/lib/pdf/dossier-aggregator";
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Compila PDF & Firme | ProntoPratica",
+  title: "Compilazione documenti | ProntoPratica",
   description:
     "Compilazione automatica di moduli PDF (AcroForm e scansioni) con rilevamento spazi firma e scontorno automatico foto firma cliente.",
 };

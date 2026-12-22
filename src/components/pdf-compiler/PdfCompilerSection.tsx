@@ -12,7 +12,6 @@ import {
   Eye,
   FileBadge,
   FileCheck,
-  FilePenLine,
   FileText,
   FolderCheck,
   FolderOpen,
@@ -68,30 +67,6 @@ import {
 } from "@/lib/pdf/signature-cleaner";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-
-const PRESET_TEMPLATES = [
-  {
-    id: "idd_euroansa",
-    name: "Allegato 3/4 IDD Intermediario (AcroForm + Crocette + Firme)",
-    description:
-      "Modulo informativo intermediario con campi AcroForm, crocette consenso, sezione Garante opzionale e riquadri firma",
-    type: "acroform",
-  },
-  {
-    id: "consap_prima_casa",
-    name: "Modulo CONSAP Fondo Prima Casa (AcroForm + Crocette + Firma)",
-    description:
-      "Domanda accesso Fondo Prima Casa under 36 con caselle priorità e spazio firma richiedente",
-    type: "acroform",
-  },
-  {
-    id: "banca_questionario",
-    name: "Questionario Bancario Mutuo (PDF Statico + Crocette + Firma)",
-    description:
-      "Modulo cartaceo/scansione compilato via coordinate AI con crocette e rilevamento riga firma",
-    type: "static",
-  },
-];
 
 type FieldFilterTab =
   | "ALL"
@@ -796,7 +771,7 @@ export function PdfCompilerSection({
     }
     if (!selectedPdfBlob) {
       toast.error(
-        "Carica un modulo PDF, sceglilo dalle cartelle pratica o usa un template rapido.",
+        "Carica un modulo PDF, sceglilo dalle cartelle pratica .",
       );
       return;
     }
@@ -930,286 +905,6 @@ export function PdfCompilerSection({
         toast.success(res.message);
       } catch {
         toast.error("Errore imprevisto durante l'analisi del PDF.");
-      }
-    });
-  }
-
-  function handleSelectPreset(presetId: string) {
-    startAnalyzeTransition(async () => {
-      try {
-        const { PDFDocument, rgb, StandardFonts } = await import("pdf-lib");
-        const doc = await PDFDocument.create();
-        const page = doc.addPage([595.28, 841.89]);
-        const font = await doc.embedFont(StandardFonts.Helvetica);
-        const fontBold = await doc.embedFont(StandardFonts.HelveticaBold);
-
-        if (presetId === "idd_euroansa") {
-          page.drawText("EUROANSA - MODULO IDD / INFORMATIVA INTERMEDIARIO", {
-            x: 50,
-            y: 795,
-            size: 13,
-            font: fontBold,
-            color: rgb(0.1, 0.2, 0.4),
-          });
-          page.drawText(
-            "Dati richiedente, crocette consenso, eventuale Garante e spazi firma:",
-            { x: 50, y: 775, size: 9, font, color: rgb(0.3, 0.3, 0.3) },
-          );
-
-          const form = doc.getForm();
-          page.drawText("Nome e Cognome:", { x: 50, y: 740, size: 9, font });
-          form
-            .createTextField("richiedente_nome_cognome")
-            .addToPage(page, { x: 170, y: 732, width: 360, height: 18 });
-
-          page.drawText("Codice Fiscale:", { x: 50, y: 708, size: 9, font });
-          form
-            .createTextField("codice_fiscale")
-            .addToPage(page, { x: 170, y: 700, width: 180, height: 18 });
-
-          page.drawText("Cellulare & Email:", { x: 50, y: 676, size: 9, font });
-          form
-            .createTextField("telefono")
-            .addToPage(page, { x: 170, y: 668, width: 145, height: 18 });
-          form
-            .createTextField("email")
-            .addToPage(page, { x: 325, y: 668, width: 205, height: 18 });
-
-          page.drawText("Residenza & Importo:", {
-            x: 50,
-            y: 644,
-            size: 9,
-            font,
-          });
-          form
-            .createTextField("comune_residenza")
-            .addToPage(page, { x: 170, y: 636, width: 180, height: 18 });
-          form
-            .createTextField("importo_mutuo")
-            .addToPage(page, { x: 360, y: 636, width: 170, height: 18 });
-
-          // Crocette consenso
-          page.drawText("Crocetta Finalità Acquisto Prima Casa:", {
-            x: 50,
-            y: 606,
-            size: 9,
-            font,
-          });
-          form
-            .createCheckBox("finalita_acquisto_prima_casa")
-            .addToPage(page, { x: 255, y: 604, width: 13, height: 13 });
-
-          page.drawText("Crocetta Consenso Marketing Facoltativo:", {
-            x: 295,
-            y: 606,
-            size: 9,
-            font,
-          });
-          form
-            .createCheckBox("consenso_marketing_facoltativo")
-            .addToPage(page, { x: 505, y: 604, width: 13, height: 13 });
-
-          // Sezione Garante opzionale (per testare scelta manuale operatore)
-          page.drawText("Eventuale Garante (compilare solo se presente):", {
-            x: 50,
-            y: 568,
-            size: 9,
-            font: fontBold,
-          });
-          form
-            .createTextField("garante_nome_cognome")
-            .addToPage(page, { x: 50, y: 544, width: 250, height: 18 });
-          form
-            .createTextField("garante_codice_fiscale")
-            .addToPage(page, { x: 315, y: 544, width: 215, height: 18 });
-
-          page.drawText("Luogo e Data:", { x: 50, y: 504, size: 9, font });
-          form
-            .createTextField("luogo_firma")
-            .addToPage(page, { x: 170, y: 496, width: 140, height: 18 });
-          form
-            .createTextField("data_firma")
-            .addToPage(page, { x: 320, y: 496, width: 120, height: 18 });
-
-          page.drawText("Firma del Richiedente (presa visione IDD):", {
-            x: 50,
-            y: 410,
-            size: 9,
-            font: fontBold,
-          });
-          page.drawText("__________________________________________", {
-            x: 50,
-            y: 362,
-            size: 10,
-            font,
-          });
-          form
-            .createTextField("firma_richiedente_idd")
-            .addToPage(page, { x: 52, y: 365, width: 220, height: 38 });
-
-          page.drawText("Firma per Consenso Trattamento Privacy:", {
-            x: 315,
-            y: 410,
-            size: 9,
-            font: fontBold,
-          });
-          page.drawText("__________________________________________", {
-            x: 315,
-            y: 362,
-            size: 10,
-            font,
-          });
-          form
-            .createTextField("firma_richiedente_privacy")
-            .addToPage(page, { x: 317, y: 365, width: 220, height: 38 });
-        } else if (presetId === "consap_prima_casa") {
-          page.drawText(
-            "FONDO DI GARANZIA PRIMA CASA (CONSAP) - DOMANDA DI ACCESSO",
-            {
-              x: 50,
-              y: 790,
-              size: 12,
-              font: fontBold,
-              color: rgb(0.1, 0.3, 0.2),
-            },
-          );
-
-          const form = doc.getForm();
-          page.drawText("Richiedente:", { x: 50, y: 730, size: 9, font });
-          form
-            .createTextField("richiedente_nome_cognome")
-            .addToPage(page, { x: 170, y: 720, width: 360, height: 20 });
-
-          page.drawText("Codice Fiscale:", { x: 50, y: 690, size: 9, font });
-          form
-            .createTextField("codice_fiscale")
-            .addToPage(page, { x: 170, y: 680, width: 180, height: 20 });
-
-          page.drawText("Finalità: Acquistare Prima Casa", {
-            x: 50,
-            y: 650,
-            size: 9,
-            font,
-          });
-          form
-            .createCheckBox("finalita_acquistare")
-            .addToPage(page, { x: 220, y: 648, width: 14, height: 14 });
-
-          page.drawText("Categoria Prioritaria: Under 36", {
-            x: 50,
-            y: 615,
-            size: 9,
-            font,
-          });
-          form
-            .createCheckBox("giovane_under_36")
-            .addToPage(page, { x: 220, y: 613, width: 14, height: 14 });
-
-          page.drawText("Prezzo Acquisto Imm.:", {
-            x: 50,
-            y: 575,
-            size: 9,
-            font,
-          });
-          form
-            .createTextField("prezzo_acquisto")
-            .addToPage(page, { x: 170, y: 565, width: 140, height: 20 });
-
-          page.drawText("Luogo e Data Firma:", {
-            x: 50,
-            y: 535,
-            size: 9,
-            font,
-          });
-          form
-            .createTextField("luogo_firma")
-            .addToPage(page, { x: 170, y: 525, width: 120, height: 20 });
-          form
-            .createTextField("data_firma")
-            .addToPage(page, { x: 300, y: 525, width: 120, height: 20 });
-
-          page.drawText("Firma del Richiedente:", {
-            x: 50,
-            y: 440,
-            size: 9,
-            font: fontBold,
-          });
-          page.drawText("__________________________________________", {
-            x: 50,
-            y: 392,
-            size: 10,
-            font,
-          });
-          form
-            .createTextField("firma_richiedente")
-            .addToPage(page, { x: 52, y: 395, width: 230, height: 40 });
-        } else {
-          page.drawText(
-            "QUESTIONARIO ANAGRAFICO & REDDITUALE MUTUO (PDF STATICO)",
-            {
-              x: 50,
-              y: 790,
-              size: 13,
-              font: fontBold,
-              color: rgb(0.1, 0.1, 0.2),
-            },
-          );
-          page.drawText(
-            "Modulo statico compilato con coordinate visive AI, crocette e rilevamento spazio firma:",
-            { x: 50, y: 768, size: 9, font, color: rgb(0.4, 0.4, 0.4) },
-          );
-          page.drawText(
-            "Nome e Cognome: ..........................................................................................",
-            { x: 50, y: 715, size: 10, font },
-          );
-          page.drawText(
-            "Codice Fiscale: ........................................... Data Nascita: .............................",
-            { x: 50, y: 675, size: 10, font },
-          );
-          page.drawText(
-            "Telefono: .................................................... Email: .............................................",
-            { x: 50, y: 635, size: 10, font },
-          );
-          page.drawText(
-            "[  ] Acquisto Prima Casa      [  ] Surroga Mutuo      [  ] Consenso Marketing",
-            { x: 50, y: 595, size: 10, font },
-          );
-          page.drawText(
-            "Eventuale Garante (Nome e CF): .....................................................................",
-            { x: 50, y: 555, size: 10, font },
-          );
-          page.drawText(
-            "Luogo: ........................................................ Data: ...............................................",
-            { x: 50, y: 515, size: 10, font },
-          );
-          page.drawText("Firma del Richiedente:", {
-            x: 320,
-            y: 440,
-            size: 10,
-            font: fontBold,
-          });
-          page.drawText("_________________________________________", {
-            x: 320,
-            y: 390,
-            size: 10,
-            font,
-          });
-        }
-
-        const bytes = await doc.save();
-        const blob = new Blob([bytes as unknown as BlobPart], {
-          type: "application/pdf",
-        });
-        processSelectedPdf(
-          blob,
-          presetId === "idd_euroansa"
-            ? "Modulo_IDD_Euroansa_AcroForm.pdf"
-            : presetId === "consap_prima_casa"
-              ? "Domanda_Fondo_Prima_Casa_CONSAP.pdf"
-              : "Questionario_Bancario_Statico.pdf",
-        );
-      } catch {
-        toast.error("Impossibile generare il template di prova.");
       }
     });
   }
@@ -1549,34 +1244,15 @@ export function PdfCompilerSection({
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Header Workspace */}
-      <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm md:flex-row md:items-center md:justify-between">
-        <div className="flex items-center gap-3">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-primary-100 bg-primary-50 text-primary-600">
-            <FilePenLine className="h-5 w-5" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-black tracking-tight text-slate-900">
-              Compila Moduli PDF, Crocette & Firme Autografe
-            </h1>
-            <p className="text-xs text-slate-500">
-              Legge tutte le cartelle della pratica + la sezione Relazione Broker (sia pratiche nuove che già caricate), mostra tutti gli spazi e le crocette per farti decidere dove riempire, scontorna le foto firma e salva il PDF compilato direttamente nella cartella cliente.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 font-medium text-emerald-800">
-            <FolderCheck className="h-3.5 w-3.5 text-emerald-600" />
-            Multi-Cartella + Relazione + Salvataggio R2
-          </span>
-          {signaturesEnabled ? (
-          <span className="inline-flex items-center gap-1.5 rounded-lg border border-primary-200 bg-primary-50 px-3 py-1.5 font-medium text-primary-800">
-            <PenTool className="h-3.5 w-3.5 text-primary-600" />
-            Foto Firma Scontornata
-          </span>
-          ) : null}
-        </div>
+      {/* Header allineato alle altre pagine dashboard */}
+      <div>
+        <h1 className="text-3xl font-bold text-slate-900">
+          Compilazione documenti
+        </h1>
+        <p className="mt-2 text-slate-600">
+          Scegli la pratica e il modulo PDF: Prontopratica compila i campi con i
+          dati della pratica e salva il file nella cartella del cliente.
+        </p>
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -1915,28 +1591,6 @@ export function PdfCompilerSection({
               </details>
             ) : null}
 
-            <details className="mt-2.5 rounded-xl border border-slate-200 bg-slate-50/60 px-3 py-2 text-xs">
-              <summary className="cursor-pointer font-semibold text-slate-700">
-                Oppure prova subito con un modulo predefinito
-              </summary>
-              <div className="mt-2 grid grid-cols-1 gap-1.5">
-                {PRESET_TEMPLATES.map((tmpl) => (
-                  <button
-                    key={tmpl.id}
-                    type="button"
-                    onClick={() => handleSelectPreset(tmpl.id)}
-                    className="flex flex-col items-start rounded-lg border border-slate-200 bg-white p-2.5 text-left transition hover:border-primary-400 hover:bg-primary-50/40"
-                  >
-                    <span className="text-xs font-semibold text-slate-900">
-                      {tmpl.name}
-                    </span>
-                    <span className="mt-0.5 text-[10px] text-slate-500">
-                      {tmpl.description}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </details>
 
             <div className="mt-4">
               <Button
@@ -1955,8 +1609,8 @@ export function PdfCompilerSection({
                     <Sparkles className="h-4 w-4 text-amber-300" />
                     <span>
                       {hasAnalyzed
-                        ? "Rianalizza Tutti gli Spazi & Crocette"
-                        : "Rileva Spazi, Crocette & Pre-Compila PDF"}
+                        ? "Ricompila documento"
+                        : "Compila documento"}
                     </span>
                   </>
                 )}

@@ -113,7 +113,7 @@ export function AppShell({
     },
     {
       href: "/dashboard/pdf-compiler",
-      label: "Compila PDF",
+      label: "Compila documenti",
       icon: FilePenLine,
       tourId: "nav-pdf-compiler",
     },

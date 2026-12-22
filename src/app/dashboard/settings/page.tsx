@@ -4,9 +4,6 @@ import { updateSettingsAction } from "@/actions/applications";
 import { disconnectGoogleAction } from "@/actions/google";
 import { getOfficeGoogleHub } from "@/lib/google/auth";
 import {
-  DEFAULT_EUROANSA_STUDIO_ID,
-} from "@/lib/config/studio-config";
-import {
   getStudioConfigAndFolder,
   getStudioSettings,
 } from "@/lib/studio-context";
@@ -17,7 +14,6 @@ import {
   DEFAULT_COLLABORATOR_SHARE,
   DEFAULT_PROVENANCE_OPTIONS,
 } from "@/lib/economics";
-import { DriveMigrationPanel } from "@/components/dashboard/drive-migration-panel";
 import { ChangeOwnPasswordCard } from "@/components/dashboard/change-password-card";
 
 export const dynamic = "force-dynamic";
@@ -40,7 +36,6 @@ export default async function SettingsPage({
 
   const googleConnected = Boolean(hub?.googleRefreshToken);
   const connectedByMe = hub?.id === session.id;
-  const isDefaultEuroansa = session.studioId === DEFAULT_EUROANSA_STUDIO_ID;
 
   const sharePct = Math.round(
     (settings?.collaboratorSharePercent ?? DEFAULT_COLLABORATOR_SHARE) * 100,
@@ -147,8 +142,6 @@ export default async function SettingsPage({
           </div>
         )}
       </div>
-
-      {isDefaultEuroansa ? <DriveMigrationPanel /> : null}
 
       <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
         <p className="mb-4 text-xs font-semibold uppercase tracking-wide text-slate-500">

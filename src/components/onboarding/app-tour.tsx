@@ -122,7 +122,7 @@ function stepsForRole(isAdmin: boolean): TourStep[] {
     {
       id: "relazione-send",
       title: "Compila PDF, Relazione e invio",
-      body: "Dal tasto «Compila PDF» compili automaticamente i moduli banca/privacy con quadretti e firme. Carica la relazione PDF e usa «Invia a segreteria».",
+      body: "Dal tasto «Compila PDF» compili automaticamente i moduli banca/privacy con i dati della pratica. Carica la relazione PDF e usa «Invia a segreteria».",
       anchor: "tour-relazione",
       goDemo: true,
     },
