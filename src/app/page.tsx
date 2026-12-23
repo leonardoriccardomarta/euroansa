@@ -172,21 +172,21 @@ export default function LandingPage() {
 
       {/* Top Navigation */}
       <header className="sticky top-0 z-40 border-b border-slate-200/90 bg-white/95 backdrop-blur-md">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-15 max-w-7xl items-center justify-between gap-2 px-3.5 sm:h-16 sm:gap-3 sm:px-6 lg:px-8">
           <Link
             id="nav-brand-home"
             href="/"
-            className="flex shrink-0 items-center gap-2.5 whitespace-nowrap text-slate-950"
+            className="flex shrink-0 items-center gap-2 whitespace-nowrap text-slate-950 sm:gap-2.5"
           >
             <Image
               src="/icon-192.png"
               alt={`Logo ${APP_NAME}`}
               width={36}
               height={36}
-              className="h-9 w-9 shrink-0 rounded-xl shadow-xs"
+              className="h-8 w-8 shrink-0 rounded-xl shadow-xs sm:h-9 sm:w-9"
               priority
             />
-            <span className="pp-heading text-lg font-extrabold tracking-tight text-slate-950">
+            <span className="pp-heading text-base font-extrabold tracking-tight text-slate-950 sm:text-lg">
               {APP_NAME}
             </span>
           </Link>
@@ -232,11 +232,11 @@ export default function LandingPage() {
             </a>
           </nav>
 
-          <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2.5">
             <Link
               id="nav-btn-login"
               href="/login"
-              className="inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 sm:px-3.5 sm:text-sm"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-2.5 text-xs font-semibold text-slate-800 transition hover:bg-slate-50 sm:h-10 sm:px-3.5 sm:text-sm"
             >
               <LogIn className="hidden h-4 w-4 text-blue-700 sm:inline" />
               <span className="sm:hidden">Accedi</span>
@@ -245,9 +245,10 @@ export default function LandingPage() {
             <a
               id="nav-btn-demo"
               href="#contatti"
-              className="inline-flex h-10 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-700 px-3.5 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-800 sm:px-4 sm:text-sm"
+              className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-700 px-3 text-xs font-semibold text-white shadow-xs transition hover:bg-blue-800 sm:h-10 sm:px-4 sm:text-sm"
             >
-              <span>Richiedi Demo</span>
+              <span className="sm:hidden">Demo</span>
+              <span className="hidden sm:inline">Richiedi Demo</span>
               <ArrowRight className="hidden h-4 w-4 sm:inline" />
             </a>
           </div>
@@ -610,7 +611,7 @@ export default function LandingPage() {
       </main>
 
       {/* Footer Semantico & Legale */}
-      <footer className="border-t border-slate-200 bg-white py-10">
+      <footer className="border-t border-slate-200 bg-white pt-10 pb-[calc(2.5rem+env(safe-area-inset-bottom))]">
         <div className="mx-auto flex max-w-7xl flex-col justify-between gap-6 px-4 text-xs text-slate-500 sm:flex-row sm:items-center sm:px-6 lg:px-8">
           <div className="space-y-1">
             <div className="flex items-center gap-2 font-bold text-slate-900">

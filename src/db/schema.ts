@@ -425,6 +425,20 @@ export const systemSettings = pgTable("system_settings", {
   budgetYear: varchar("budget_year", { length: 4 }).default("2026"),
 });
 
+/** Connessione Google OAuth per-studio (solo invio email gmail.send), indipendente dal singolo utente Super-Admin. */
+export const studioGoogleConnections = pgTable("studio_google_connections", {
+  studioId: uuid("studio_id")
+    .primaryKey()
+    .references(() => studios.id, { onDelete: "cascade" }),
+  googleRefreshToken: text("google_refresh_token").notNull(),
+  googleEmail: varchar("google_email", { length: 255 }),
+  connectedByUserId: uuid("connected_by_user_id"),
+  connectedByEmail: varchar("connected_by_email", { length: 255 }),
+  connectedAt: timestamp("connected_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+});
+
 export const leadOutcomeEnum = pgEnum("lead_outcome", [
   "NN_RISP",
   "NN_INT",

@@ -293,7 +293,26 @@
 
   background-color: var(--pp-bg);
   color: var(--pp-ink);
-  min-height: 100vh;
+  min-height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  overflow-x: clip;
+}
+
+.pp-landing > main {
+  flex: 1 0 auto;
+}
+
+html:has(.pp-landing),
+body:has(.pp-landing) {
+  background-color: #ffffff;
+  overflow-x: clip;
+}
+
+@media (max-width: 600px) {
+  [data-sonner-toaster] {
+    width: auto !important;
+  }
 }
 
 .pp-display {

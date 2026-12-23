@@ -386,6 +386,14 @@ export const SETUP_STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS idx_agency_resources_studio_id ON agency_resources (studio_id)`,
   `CREATE INDEX IF NOT EXISTS idx_bank_policies_studio_id ON bank_policies (studio_id)`,
   `CREATE INDEX IF NOT EXISTS idx_studio_invites_studio_id ON studio_invites (studio_id)`,
+  `CREATE TABLE IF NOT EXISTS studio_google_connections (
+     studio_id uuid PRIMARY KEY REFERENCES studios(id) ON DELETE CASCADE,
+     google_refresh_token text NOT NULL,
+     google_email varchar(255),
+     connected_by_user_id uuid,
+     connected_by_email varchar(255),
+     connected_at timestamptz NOT NULL DEFAULT now()
+   )`,
 ];
 
 export const PACKAGE_LINK_TTL_DAYS = 7;

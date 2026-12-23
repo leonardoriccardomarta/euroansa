@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { revalidatePath } from "next/cache";
 import { jwtVerify } from "jose";
 import { eq } from "drizzle-orm";
 import { google } from "googleapis";
@@ -7,9 +8,10 @@ import { users } from "@/db/schema";
 import { isAdminLike } from "@/lib/auth";
 import { DEFAULT_EUROANSA_STUDIO_ID } from "@/lib/config/studio-config";
 import {
-  clearGoogleConnectionsExcept,
   createGoogleOAuthClient,
   getGoogleRedirectUri,
+  getOfficeGoogleHub,
+  saveStudioGoogleConnection,
 } from "@/lib/google/auth";
 
 function getSecret() {
@@ -18,15 +20,8 @@ function getSecret() {
   return new TextEncoder().encode(secret);
 }
 
-function appBaseUrl(req: NextRequest) {
-  if (process.env.NEXT_PUBLIC_APP_URL?.trim()) {
-    return process.env.NEXT_PUBLIC_APP_URL.trim().replace(/\/$/, "");
-  }
-  return req.nextUrl.origin;
-}
-
 export async function GET(req: NextRequest) {
-  const base = appBaseUrl(req);
+  const base = req.nextUrl.origin;
   const code = req.nextUrl.searchParams.get("code");
   const state = req.nextUrl.searchParams.get("state");
   const oauthError = req.nextUrl.searchParams.get("error");
@@ -53,7 +48,12 @@ export async function GET(req: NextRequest) {
         : DEFAULT_EUROANSA_STUDIO_ID;
 
     const [user] = await db
-      .select({ id: users.id, role: users.role, studioId: users.studioId })
+      .select({
+        id: users.id,
+        email: users.email,
+        role: users.role,
+        studioId: users.studioId,
+      })
       .from(users)
       .where(eq(users.id, userId))
       .limit(1);
@@ -65,37 +65,47 @@ export async function GET(req: NextRequest) {
       );
     }
 
+    const targetStudioId =
+      user.role === "SUPER_ADMIN"
+        ? stateStudioId
+        : (user.studioId ?? DEFAULT_EUROANSA_STUDIO_ID);
+
     const client = createGoogleOAuthClient(getGoogleRedirectUri());
     const { tokens } = await client.getToken(code);
-    if (!tokens.refresh_token) {
-      return NextResponse.redirect(
-        `${base}/dashboard/settings?google=error&msg=${encodeURIComponent(
-          "Nessun refresh_token: revoca l'accesso app su https://myaccount.google.com/permissions e riprova",
-        )}`,
-      );
-    }
 
     client.setCredentials(tokens);
     const oauth2 = google.oauth2({ version: "v2", auth: client });
     const me = await oauth2.userinfo.get();
     const googleEmail = me.data.email?.toLowerCase() ?? null;
 
-    const targetStudioId =
-      user.role === "SUPER_ADMIN"
-        ? stateStudioId
-        : (user.studioId ?? DEFAULT_EUROANSA_STUDIO_ID);
+    let refreshToken = tokens.refresh_token ?? null;
+    if (!refreshToken) {
+      const existingHub = await getOfficeGoogleHub(targetStudioId);
+      if (
+        existingHub?.googleRefreshToken &&
+        (!googleEmail || existingHub.googleEmail === googleEmail)
+      ) {
+        refreshToken = existingHub.googleRefreshToken;
+      }
+    }
 
-    // Hub unico per questo studio: rimuovi OAuth da altri utenti dello stesso studio
-    await clearGoogleConnectionsExcept(userId, targetStudioId);
+    if (!refreshToken) {
+      return NextResponse.redirect(
+        `${base}/dashboard/settings?google=error&msg=${encodeURIComponent(
+          "Nessun refresh_token ricevuto da Google: revoca l'accesso app su https://myaccount.google.com/permissions e riprova",
+        )}`,
+      );
+    }
 
-    await db
-      .update(users)
-      .set({
-        googleRefreshToken: tokens.refresh_token,
-        googleEmail,
-        googleConnectedAt: new Date(),
-      })
-      .where(eq(users.id, userId));
+    await saveStudioGoogleConnection({
+      studioId: targetStudioId,
+      refreshToken,
+      googleEmail,
+      actingUser: user,
+    });
+
+    revalidatePath("/dashboard/settings");
+    revalidatePath("/dashboard", "layout");
 
     return NextResponse.redirect(`${base}/dashboard/settings?google=ok`);
   } catch (error) {
