@@ -132,16 +132,17 @@ function coveredTypes(
 export function evaluateChecklist(
   requiredTypes: DocumentType[] | null | undefined,
   docs: ChecklistDoc[],
+  officeFolderName?: string | null,
 ): ChecklistResult {
   const required = expandMultiSlotTypes(
     (requiredTypes ?? []).filter((t) => t && t !== "SCONOSCIUTO"),
   );
   const isUnset = required.length === 0;
 
-  // I documenti in BANCA e EUROANSA/UFFICIO sono firmati/operativi: MAI contati in checklist
+  // I documenti in BANCA e cartella moduli studio sono firmati/operativi: MAI contati in checklist
   const checklistDocs = docs.filter((d) => {
     const sub = (d.storageSubfolder ?? "").trim().toUpperCase();
-    return !isBancaFolder(sub) && !isEuroansaFolder(sub);
+    return !isBancaFolder(sub) && !isEuroansaFolder(sub, officeFolderName);
   });
 
   const { valid: validTypes, present: presentTypes } = coveredTypes(checklistDocs);
@@ -207,6 +208,7 @@ export function evaluateCoupleChecklist(params: {
   clientFiscalCode?: string | null;
   coApplicantFiscalCode?: string | null;
   folders?: string[];
+  officeFolderName?: string | null;
 }): CoupleChecklistEvaluation {
   const {
     requiredTypes,
@@ -216,6 +218,7 @@ export function evaluateCoupleChecklist(params: {
     clientFiscalCode,
     coApplicantFiscalCode,
     folders = [],
+    officeFolderName,
   } = params;
 
   const { applicant1: name1, applicant2: name2 } = getCoupleApplicantNames(
@@ -249,8 +252,8 @@ export function evaluateCoupleChecklist(params: {
 
   for (const doc of docs) {
     const subfolder = (doc.storageSubfolder ?? "").trim().toUpperCase();
-    // I documenti in BANCA e EUROANSA/UFFICIO sono firmati/operativi: MAI contati in checklist
-    if (isBancaFolder(subfolder) || isEuroansaFolder(subfolder)) {
+    // I documenti in BANCA e cartella moduli studio sono firmati/operativi: MAI contati in checklist
+    if (isBancaFolder(subfolder) || isEuroansaFolder(subfolder, officeFolderName)) {
       continue;
     }
 
@@ -297,9 +300,9 @@ export function evaluateCoupleChecklist(params: {
     }
   }
 
-  const app1Result = evaluateChecklist(personalRequired, app1Docs);
-  const app2Result = evaluateChecklist(personalRequired, app2Docs);
-  const immResult = evaluateChecklist(immobileRequired, immobileDocs);
+  const app1Result = evaluateChecklist(personalRequired, app1Docs, officeFolderName);
+  const app2Result = evaluateChecklist(personalRequired, app2Docs, officeFolderName);
+  const immResult = evaluateChecklist(immobileRequired, immobileDocs, officeFolderName);
 
   const totalReq =
     app1Result.totalRequired +
@@ -379,6 +382,7 @@ export function deriveApplicationStatus(
     clientFiscalCode?: string | null;
     coApplicantFiscalCode?: string | null;
     folders?: string[];
+    officeFolderName?: string | null;
   },
 ): "DOCUMENTI_INCOMPLETI" | "COMPLETA_DA_INOLTRARE" | null {
   if (
@@ -410,12 +414,17 @@ export function deriveApplicationStatus(
       clientFiscalCode: coupleOptions.clientFiscalCode,
       coApplicantFiscalCode: coupleOptions.coApplicantFiscalCode,
       folders: coupleOptions.folders,
+      officeFolderName: coupleOptions.officeFolderName,
     });
     if (coupleRes.overall.isComplete) return "COMPLETA_DA_INOLTRARE";
     return "DOCUMENTI_INCOMPLETI";
   }
 
-  const checklist = evaluateChecklist(requiredTypes, docs);
+  const checklist = evaluateChecklist(
+    requiredTypes,
+    docs,
+    coupleOptions?.officeFolderName,
+  );
   if (checklist.isComplete) return "COMPLETA_DA_INOLTRARE";
   return "DOCUMENTI_INCOMPLETI";
 }

@@ -24,8 +24,7 @@ export default async function BanchePage() {
       <div>
         <h1 className="text-3xl font-bold text-slate-900">Banche</h1>
         <p className="mt-2 text-slate-600">
-          Contenuto completo foglio SCHEDA BANCHE: matrice rapida + policy
-          estesa da ogni tab (processo, RRR, particolarità…). Anche INTESA.
+          Schede policy, parametri LTV, rapporti rata/reddito e procedure operative degli istituti di credito.
         </p>
       </div>
       <BanksClient rows={rows} isAdmin={isAdminLike(session.role)} />

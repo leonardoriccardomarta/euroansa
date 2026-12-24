@@ -18,12 +18,15 @@ import {
   regeneratePackageToken,
   sendApplicationToSecretary,
 } from "@/lib/google/secretary-sender";
-import { evaluateChecklist } from "@/lib/checklist";
+import { evaluateChecklist, evaluateCoupleChecklist } from "@/lib/checklist";
+import { displayClientEmail } from "@/lib/client-email";
 import { splitCoupleNames } from "@/lib/config/documents";
-import { resolveStudioStorageFolders } from "@/lib/config/studio-config";
+import {
+  buildStudioChecklistCatalog,
+  resolveStudioStorageFolders,
+} from "@/lib/config/studio-config";
 import {
   assertStudioApplicationAccess,
-  getStudioById,
   getStudioConfigAndFolder,
   getStudioSettings,
   upsertStudioSettings,
@@ -423,13 +426,13 @@ export async function getSollecitoTextAction(applicationId: string) {
   const { app } = access;
   const studioId = app.studioId ?? session.studioId;
 
-  const [docs, settings, studio] = await Promise.all([
+  const [docs, settings, studioCfg] = await Promise.all([
     db
       .select()
       .from(documents)
       .where(eq(documents.applicationId, applicationId)),
     getStudioSettings(studioId),
-    getStudioById(studioId),
+    getStudioConfigAndFolder(studioId),
   ]);
 
   let brokerName = settings?.brokerName ?? "Broker";
@@ -444,15 +447,41 @@ export async function getSollecitoTextAction(applicationId: string) {
     }
   }
 
-  const checklist = evaluateChecklist(app.requiredDocumentTypes, docs);
+  const studioCatalog = buildStudioChecklistCatalog(studioCfg.config);
+  const coupleChecklist = app.isCouple
+    ? evaluateCoupleChecklist({
+        requiredTypes: app.requiredDocumentTypes,
+        docs,
+        clientName: app.clientName,
+        coApplicantName: app.coApplicantName,
+        clientFiscalCode: app.clientFiscalCode,
+        coApplicantFiscalCode: app.coApplicantFiscalCode,
+        folders: app.storageFolders ?? [],
+        officeFolderName: studioCfg.officeFolderName,
+      })
+    : null;
+
+  const checklist = coupleChecklist
+    ? coupleChecklist.overall
+    : evaluateChecklist(
+        app.requiredDocumentTypes,
+        docs,
+        studioCfg.officeFolderName,
+      );
+
   const text = buildSollecitoMessage({
     clientName: app.clientName,
     brokerName,
-    studioName: studio?.name,
+    studioName: studioCfg.studio?.name,
     checklist,
+    coupleChecklist,
+    studioCatalog,
   });
 
-  return { text, clientEmail: app.clientEmail ?? "" };
+  return {
+    text,
+    clientEmail: displayClientEmail(app.clientEmail) ?? "",
+  };
 }
 
 export async function sendSollecitoEmailAction(

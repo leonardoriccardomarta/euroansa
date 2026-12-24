@@ -304,7 +304,18 @@ export function StudioUsersClient({
                     >
                       {u.isActive ? "Sospendi" : "Riattiva"}
                     </Button>
-                    <form action={deleteUserAction}>
+                    <form
+                      action={deleteUserAction}
+                      onSubmit={(e) => {
+                        if (
+                          !window.confirm(
+                            `Eliminare l'utente "${u.name || u.email}" dallo studio?`,
+                          )
+                        ) {
+                          e.preventDefault();
+                        }
+                      }}
+                    >
                       <input type="hidden" name="userId" value={u.id} />
                       <Button
                         type="submit"

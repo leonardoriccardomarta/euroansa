@@ -7,13 +7,11 @@ import {
   ChevronLeft,
   ChevronRight,
   Info,
-  Sparkles,
   X,
 } from "lucide-react";
 import {
   ensureTutorialPracticeAction,
   markTutorialCompleteAction,
-  resetTutorialAction,
 } from "@/actions/tutorial";
 import { Button } from "@/components/ui/button";
 import { APP_NAME } from "@/lib/brand";
@@ -24,13 +22,10 @@ type TourStep = {
   id: string;
   title: string;
   body: string;
-  /** Box “in produzione vs demo” */
   callout?: string;
   anchor?: string;
   path?: string;
-  /** Porta alla pratica Guida (dettaglio), non a File */
   goDemo?: boolean;
-  /** Mostra CTA “Apri pratica Guida” */
   showDemoCta?: boolean;
   primaryLabel?: string;
 };
@@ -40,113 +35,83 @@ function stepsForRole(isAdmin: boolean): TourStep[] {
     {
       id: "welcome",
       title: `Come si lavora con ${APP_NAME}`,
-      body: "Segui il flusso dello studio: apri una cartella cliente → carica i PDF → l'AI li classifica e verifica la checklist → compila i moduli e invia in segreteria.",
+      body: "Segui il flusso dello studio: crea una cartella cliente, carica i documenti, controlla la checklist, compila i moduli PDF e invia il fascicolo in segreteria.",
       path: "/dashboard",
     },
     {
-      id: "auto",
-      title: "1. Carica i documenti nella pratica",
-      body: "Dalla sezione File o direttamente dentro la pratica carichi i PDF (singoli o in blocco). L'AI li legge, li rinomina e aggiorna automaticamente la checklist.",
-      callout:
-        "La pratica «Guida Cliente Demo» è vuota di proposito (0/9): è un banco prova per testare checklist e compilazione moduli.",
-      path: "/dashboard",
-      showDemoCta: true,
+      id: "files-alt",
+      title: "1. Crea la cartella cliente",
+      body: "Dalla sezione File crei subito una nuova pratica (singola o coppia cointestata) con le sottocartelle già pronte per il tuo studio.",
+      anchor: "tour-create-folder",
+      path: "/dashboard/files",
     },
     {
       id: "pratiche",
       title: "2. Elenco Pratiche",
       body: isAdmin
-        ? "Qui vedi tutte le pratiche dello studio. Filtra per stato (incompleti, da inoltrare, in banca, rogitata…). Ogni card ha stato e assegnazione Broker."
-        : "Qui vedi solo le pratiche assegnate a te o create da te.",
+        ? "Qui trovi tutte le pratiche dello studio. Filtra per stato (incompleti, da inoltrare, in banca, rogitata…) e assegna ogni pratica al broker di riferimento."
+        : "Qui trovi le pratiche assegnate a te o create da te, con avanzamento checklist e stato.",
       anchor: "nav-pratiche",
       path: "/dashboard",
+      showDemoCta: true,
     },
   ];
 
   const adminMiddle: TourStep[] = [
     {
-      id: "assign",
-      title: "3. Assegna il broker",
-      body: "Sulla card (menu Broker) scegli il collega. Se lo studio ha collegato l'email di invio in Impostazioni, il broker riceve il link diretto alla pratica.",
-      callout: "Provalo sulla card Guida: assegna un broker e poi togli l'assegnazione se era solo prova.",
-      anchor: "tour-broker-assign",
-      path: "/dashboard",
-      showDemoCta: true,
-    },
-    {
       id: "users-settings",
-      title: "Utenti e Impostazioni",
-      body: "In Utenti crei i login dei tuoi broker in autonomia. In Impostazioni configuri i dati dello studio, l'email di segreteria e le provenienze.",
+      title: "3. Utenti e Impostazioni",
+      body: "In Utenti crei gli accessi dei tuoi broker e imposti le quote. In Impostazioni configuri la firma email, l'indirizzo segreteria, l'eventuale Gmail di invio e le provenienze.",
       anchor: "nav-settings",
       path: "/dashboard/settings",
-    },
-  ];
-
-  const brokerMiddle: TourStep[] = [
-    {
-      id: "notify",
-      title: "3. Le tue pratiche",
-      body: "Apri Pratiche per vedere le pratiche assegnate o create da te e gestire checklist, relazione e compilazione moduli PDF.",
-      path: "/dashboard",
     },
   ];
 
   const practiceSteps: TourStep[] = [
     {
       id: "open-demo",
-      title: "4. Apri la pratica Guida",
-      body: "Ora entriamo nel dettaglio di una pratica di prova. Serve a toccare checklist, upload, Compila PDF e relazione senza rischiare dati reali.",
+      title: isAdmin ? "4. Apri la pratica Guida" : "3. Apri la pratica Guida",
+      body: "Entriamo in una pratica di prova per vedere da vicino checklist, caricamento documenti, compilazione moduli e invio in segreteria senza toccare dati reali.",
       callout:
-        "Ricorda: la pratica guida parte vuota apposta per farti provare l'upload dei documenti.",
+        "La pratica guida parte vuota di proposito per farti provare liberamente il caricamento dei file.",
       goDemo: true,
       showDemoCta: true,
-      primaryLabel: "Apri e continua",
+      primaryLabel: "Apri pratica Guida",
     },
     {
       id: "checklist",
       title: "Checklist documenti",
-      body: "Qui segni cosa serve per la banca scelta (i preset dipendente/autonomo/pensionato velocizzano la selezione).",
-      callout: "Puoi togliere/aggiungere voci: è sicuro, è la pratica Guida.",
+      body: "Seleziona i documenti richiesti per questa pratica (i profili dipendente, autonomo e pensionato velocizzano la scelta).",
+      callout: "Puoi aggiungere o togliere voci liberamente: è la pratica Guida.",
       anchor: "tour-checklist",
       goDemo: true,
     },
     {
       id: "upload",
-      title: "Documenti e classificazione AI",
-      body: "Carica qui o nelle sottocartelle i PDF del cliente. L'AI li classifica, li rinomina e compila i dati anagrafici per moduli PDF.",
-      callout:
-        "Nella demo non ci sono file: prova a caricare un PDF qualsiasi, oppure vai avanti senza.",
+      title: "Caricamento e rinomina documenti",
+      body: "Trascina i PDF o le foto dei documenti qui o nelle singole sottocartelle: vengono riconosciuti, rinominati secondo lo standard dello studio e abbinati alla checklist.",
       anchor: "tour-upload",
       goDemo: true,
     },
     {
       id: "relazione-send",
-      title: "Compila PDF, Relazione e invio",
-      body: "Dal tasto «Compila PDF» compili automaticamente i moduli banca/privacy con i dati della pratica. Carica la relazione PDF e usa «Invia a segreteria».",
+      title: "Compila documenti, Relazione e invio",
+      body: "Usa «Compila documenti» per compilare i moduli PDF con i dati della pratica, carica la Relazione Broker e clicca «Invia ora a segreteria».",
       anchor: "tour-relazione",
       goDemo: true,
     },
     {
-      id: "files-alt",
-      title: "File e creazione cartelle",
-      body: "In File crei subito una nuova cartella cliente (singola o coppia) con le sottocartelle personalizzate del tuo studio.",
-      anchor: "tour-create-folder",
-      path: "/dashboard/files",
-    },
-    {
       id: "done",
-      title: "Fatto",
-      body: isAdmin
-        ? "Flusso pronto: crea cartella → carica PDF → assegna broker → Compila PDF & Relazione → invia in segreteria. Riapri la guida quando vuoi dal pulsante Guida."
-        : "Flusso pronto: apri o crea cartella → carica PDF → Compila PDF & Relazione → invia in segreteria. Riapri la guida quando vuoi.",
+      title: "Tutto pronto",
+      body: "Puoi riaprire questa guida in qualsiasi momento cliccando «Guida» in alto a destra accanto al tuo profilo.",
       path: "/dashboard",
-      primaryLabel: "Ho capito",
+      primaryLabel: "Inizia a lavorare",
     },
   ];
 
   return isAdmin
     ? [...start, ...adminMiddle, ...practiceSteps]
-    : [...start, ...brokerMiddle, ...practiceSteps];
+    : [...start, ...practiceSteps];
 }
 
 export function AppTour({
@@ -167,7 +132,7 @@ export function AppTour({
   const [pending, startTransition] = useTransition();
   const [highlight, setHighlight] = useState<DOMRect | null>(null);
 
-  const step = steps[index]!;
+  const step = steps[index] ?? steps[0]!;
   const isLast = index === steps.length - 1;
   const progress = ((index + 1) / steps.length) * 100;
 
@@ -206,7 +171,7 @@ export function AppTour({
 
   const openDemo = useCallback(() => {
     void ensureDemoAndGo().then((id) => {
-      if (id) toast.message("Pratica Guida è incompleta di proposito");
+      if (id) toast.message("La pratica Guida è incompleta di proposito");
     });
   }, [ensureDemoAndGo]);
 
@@ -220,7 +185,9 @@ export function AppTour({
     if (!next) return;
 
     if (next.goDemo) {
-      void ensureDemoAndGo();
+      if (!pathname.startsWith("/dashboard/applications/")) {
+        void ensureDemoAndGo();
+      }
       return;
     }
     if (next.path && next.path !== pathname) {
@@ -233,7 +200,9 @@ export function AppTour({
     setIndex((i) => Math.max(i - 1, 0));
     if (!prev) return;
     if (prev.goDemo) {
-      void ensureDemoAndGo();
+      if (!pathname.startsWith("/dashboard/applications/")) {
+        void ensureDemoAndGo();
+      }
       return;
     }
     if (prev.path && prev.path !== pathname) {
@@ -255,57 +224,58 @@ export function AppTour({
       setHighlight(null);
       return;
     }
-    const nodes = document.querySelectorAll<HTMLElement>(
-      `[data-tour="${step.anchor}"]`,
-    );
-    let el: HTMLElement | null = null;
-    for (const node of nodes) {
-      const rect = node.getBoundingClientRect();
-      if (rect.width > 0 && rect.height > 0) {
-        el = node;
-        break;
+
+    let activeEl: HTMLElement | null = null;
+    const findTarget = (): HTMLElement | null => {
+      const nodes = document.querySelectorAll<HTMLElement>(
+        `[data-tour="${step.anchor}"]`,
+      );
+      for (const node of nodes) {
+        const rect = node.getBoundingClientRect();
+        if (rect.width > 0 && rect.height > 0) return node;
       }
-    }
-    if (!el) {
-      setHighlight(null);
-      return;
-    }
-    const update = () => setHighlight(el!.getBoundingClientRect());
-    update();
-    el.scrollIntoView({ behavior: "smooth", block: "center" });
-    window.addEventListener("resize", update);
-    window.addEventListener("scroll", update, true);
+      return null;
+    };
+
+    const syncHighlight = () => {
+      if (!activeEl) activeEl = findTarget();
+      if (!activeEl) {
+        setHighlight(null);
+        return;
+      }
+      setHighlight(activeEl.getBoundingClientRect());
+    };
+
+    const attach = () => {
+      activeEl = findTarget();
+      if (activeEl) {
+        activeEl.scrollIntoView({ behavior: "smooth", block: "center" });
+        syncHighlight();
+      } else {
+        setHighlight(null);
+      }
+    };
+
+    attach();
+    const t1 = window.setTimeout(attach, 180);
+    const t2 = window.setTimeout(attach, 480);
+
+    window.addEventListener("resize", syncHighlight);
+    window.addEventListener("scroll", syncHighlight, true);
     return () => {
-      window.removeEventListener("resize", update);
-      window.removeEventListener("scroll", update, true);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      window.removeEventListener("resize", syncHighlight);
+      window.removeEventListener("scroll", syncHighlight, true);
     };
   }, [open, step.anchor, pathname, index]);
 
   if (!open) {
-    return (
-      <button
-        type="button"
-        data-tour="tour-reopen"
-        onClick={() => {
-          startTransition(async () => {
-            await resetTutorialAction();
-            setIndex(0);
-            setOpen(true);
-            router.refresh();
-          });
-        }}
-        className="fixed bottom-20 right-4 z-50 inline-flex min-h-11 items-center gap-2 rounded-full border border-slate-200 bg-white px-4 text-sm font-semibold text-slate-800 shadow-lg transition hover:bg-slate-50 active:scale-95 md:bottom-6"
-        aria-label="Apri guida"
-      >
-        <BookOpen className="h-4 w-4 text-primary-600" />
-        Guida
-      </button>
-    );
+    return null;
   }
 
   return (
     <>
-      {/* Overlay non blocca i click: puoi usare l’app mentre leggi */}
       <div
         className="pointer-events-none fixed inset-0 z-[60] bg-slate-900/35"
         aria-hidden
@@ -327,13 +297,13 @@ export function AppTour({
         role="dialog"
         aria-modal="false"
         aria-labelledby="tour-title"
-        className="fixed inset-x-4 bottom-4 z-[70] mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl sm:inset-x-auto sm:bottom-8 sm:right-8 sm:p-6"
+        className="fixed inset-x-3 bottom-20 z-[70] mx-auto max-w-lg rounded-2xl border border-slate-200 bg-white p-5 shadow-2xl sm:inset-x-auto sm:bottom-8 sm:right-8 sm:p-6"
       >
         <div className="mb-3 flex items-start justify-between gap-3">
           <div className="flex items-center gap-2 text-primary-700">
-            <Sparkles className="h-5 w-5" />
+            <BookOpen className="h-4 w-4" />
             <span className="text-xs font-semibold uppercase tracking-wide">
-              Guida · {index + 1}/{steps.length}
+              Guida rapida · {index + 1}/{steps.length}
             </span>
           </div>
           <button
@@ -371,11 +341,11 @@ export function AppTour({
         ) : null}
 
         <p className="mt-3 text-xs text-slate-500">
-          Puoi cliccare l’app dietro questa scheda mentre segui la guida.
+          Puoi usare liberamente la pagina dietro questa scheda mentre segui la guida.
         </p>
 
         <div className="mt-5 flex flex-wrap items-center gap-2">
-          {step.showDemoCta ? (
+          {step.showDemoCta && step.id !== "open-demo" ? (
             <Button
               type="button"
               variant="outline"
@@ -424,7 +394,7 @@ export function AppTour({
           onClick={finish}
           className="mt-3 text-xs font-medium text-slate-500 underline-offset-2 hover:underline"
         >
-          Salta e non mostrare più
+          Chiudi guida
         </button>
       </div>
     </>

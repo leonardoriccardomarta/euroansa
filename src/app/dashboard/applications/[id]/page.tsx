@@ -54,7 +54,7 @@ import { syncStorageFoldersForApp } from "@/actions/files";
 import { FolderUploadButton } from "@/components/dashboard/file-browser-actions";
 import {
   DEFAULT_COLLABORATOR_SHARE,
-  DEFAULT_PROVENANCE_OPTIONS,
+  defaultProvenancesForStudio,
 } from "@/lib/economics";
 
 export const dynamic = "force-dynamic";
@@ -91,16 +91,12 @@ export default async function ApplicationDetailPage({
 
   const current = app;
 
-  // Una sola cartella DOC ufficiale (fonde INFOINZAGO/SHEHATA DOC sparsi)
-  await normalizePracticeDocFolders(id);
-  const folders = await syncStorageFoldersForApp(id);
-
-  const [docs, sendLogs, settings, studioCfg, allUsers] = await Promise.all([
-    db
-      .select()
-      .from(documents)
-      .where(eq(documents.applicationId, id))
-      .orderBy(asc(documents.displayOrder), desc(documents.createdAt)),
+  // Una sola cartella DOC ufficiale + caricamento dati studio/utenti in parallelo
+  const [folders, sendLogs, settings, studioCfg, allUsers] = await Promise.all([
+    (async () => {
+      await normalizePracticeDocFolders(id);
+      return syncStorageFoldersForApp(id);
+    })(),
     db
       .select()
       .from(secretarySendLogs)
@@ -119,6 +115,12 @@ export default async function ApplicationDetailPage({
       .from(users)
       .where(eq(users.studioId, session.studioId)),
   ]);
+
+  const docs = await db
+    .select()
+    .from(documents)
+    .where(eq(documents.applicationId, id))
+    .orderBy(asc(documents.displayOrder), desc(documents.createdAt));
 
   const studioCatalog = buildStudioChecklistCatalog(studioCfg.config);
 
@@ -158,13 +160,13 @@ export default async function ApplicationDetailPage({
   const fixedApp2 =
     applicant2 !== "Richiedente 2" ? applicant2 : (current.coApplicantName ?? null);
 
-  // Background repair if combined name in database or stuck error
+  // Mostra eventuale errore pipeline prima di pulirlo in background
+  const pipelineWarning = current.lastPipelineError;
   if (current.lastPipelineError) {
     db.update(applications)
       .set({ lastPipelineError: null, lastPipelineErrorAt: null })
       .where(eq(applications.id, current.id))
       .catch(() => {});
-    current.lastPipelineError = null;
   }
 
   if (
@@ -222,13 +224,18 @@ export default async function ApplicationDetailPage({
         clientFiscalCode: cf1,
         coApplicantFiscalCode: cf2,
         folders: folders ?? current.storageFolders ?? [],
+        officeFolderName: studioCfg.officeFolderName,
       })
     : null;
 
   const employmentType = inferEmploymentType(docs);
   const checklist = coupleChecklist
     ? coupleChecklist.overall
-    : evaluateChecklist(current.requiredDocumentTypes, docs);
+    : evaluateChecklist(
+        current.requiredDocumentTypes,
+        docs,
+        studioCfg.officeFolderName,
+      );
   const progressPct =
     checklist.totalRequired > 0
       ? (checklist.completedCount / checklist.totalRequired) * 100
@@ -242,6 +249,13 @@ export default async function ApplicationDetailPage({
   return (
     <div className="space-y-10">
       {isTutorialPractice(current) ? <TutorialPracticeBanner /> : null}
+
+      {pipelineWarning ? (
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+          <p className="font-semibold">Avviso operativo</p>
+          <p className="mt-0.5">{pipelineWarning}</p>
+        </div>
+      ) : null}
 
       <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
         <div>
@@ -305,7 +319,7 @@ export default async function ApplicationDetailPage({
             status={current.status}
             isAdmin={adminLike}
             isTest={current.isTest}
-            clientName={current.clientName}
+            clientName={displayClientName}
             clientEmail={current.clientEmail}
             hasRelazione={Boolean(
               current.relazioneStorageKey &&
@@ -325,7 +339,6 @@ export default async function ApplicationDetailPage({
           />
         </div>
       </div>
-
 
       {legacyDocs.length > 0 || missingStorageDocs.length > 0 ? (
         <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
@@ -443,7 +456,6 @@ export default async function ApplicationDetailPage({
                       const presentCount = row.types.filter((t) =>
                         coupleChecklist.applicant1.present.includes(t),
                       ).length;
-                      const allPresent = presentCount === row.types.length;
                       const allValid = row.types.every((t) =>
                         coupleChecklist.applicant1.presentValid.includes(t),
                       );
@@ -480,7 +492,13 @@ export default async function ApplicationDetailPage({
                             }
                           >
                             {row.label}
-                            {needsReview && allPresent ? " · da rivedere" : ""}
+                            {!allValid &&
+                            categoryStarted &&
+                            row.types.length > 1 &&
+                            presentCount < row.types.length
+                              ? ` (${presentCount}/${row.types.length})`
+                              : ""}
+                            {needsReview ? " · da rivedere" : ""}
                           </span>
                         </li>
                       );
@@ -516,7 +534,6 @@ export default async function ApplicationDetailPage({
                       const presentCount = row.types.filter((t) =>
                         coupleChecklist.applicant2.present.includes(t),
                       ).length;
-                      const allPresent = presentCount === row.types.length;
                       const allValid = row.types.every((t) =>
                         coupleChecklist.applicant2.presentValid.includes(t),
                       );
@@ -553,7 +570,13 @@ export default async function ApplicationDetailPage({
                             }
                           >
                             {row.label}
-                            {needsReview && allPresent ? " · da rivedere" : ""}
+                            {!allValid &&
+                            categoryStarted &&
+                            row.types.length > 1 &&
+                            presentCount < row.types.length
+                              ? ` (${presentCount}/${row.types.length})`
+                              : ""}
+                            {needsReview ? " · da rivedere" : ""}
                           </span>
                         </li>
                       );
@@ -590,7 +613,6 @@ export default async function ApplicationDetailPage({
                         const presentCount = row.types.filter((t) =>
                           coupleChecklist.immobile.present.includes(t),
                         ).length;
-                        const allPresent = presentCount === row.types.length;
                         const allValid = row.types.every((t) =>
                           coupleChecklist.immobile.presentValid.includes(t),
                         );
@@ -627,7 +649,13 @@ export default async function ApplicationDetailPage({
                               }
                             >
                               {row.label}
-                              {needsReview && allPresent ? " · da rivedere" : ""}
+                              {!allValid &&
+                              categoryStarted &&
+                              row.types.length > 1 &&
+                              presentCount < row.types.length
+                                ? ` (${presentCount}/${row.types.length})`
+                                : ""}
+                              {needsReview ? " · da rivedere" : ""}
                             </span>
                           </li>
                         );
@@ -649,7 +677,6 @@ export default async function ApplicationDetailPage({
                   const needsReview = row.types.some((t) =>
                     checklist.invalid.includes(t),
                   );
-                  // Multi-slot: la voce si “segna” appena c’è almeno un pezzo (niente 1/3 qui)
                   const categoryStarted = presentCount > 0;
                   return (
                     <li
@@ -684,7 +711,13 @@ export default async function ApplicationDetailPage({
                         }
                       >
                         {row.label}
-                        {needsReview && allPresent ? " · da rivedere" : ""}
+                        {!allValid &&
+                        categoryStarted &&
+                        row.types.length > 1 &&
+                        presentCount < row.types.length
+                          ? ` (${presentCount}/${row.types.length})`
+                          : ""}
+                        {needsReview ? " · da rivedere" : ""}
                       </span>
                     </li>
                   );
@@ -796,7 +829,7 @@ export default async function ApplicationDetailPage({
             provenanceOptions={
               settings?.provenanceOptions?.length
                 ? settings.provenanceOptions
-                : [...DEFAULT_PROVENANCE_OPTIONS]
+                : defaultProvenancesForStudio(session.studioId)
             }
             values={{
               clientName: current.clientName,

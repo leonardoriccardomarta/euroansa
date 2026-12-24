@@ -198,7 +198,7 @@ export default async function RogitatePage() {
   const overridePayout = overrideRows.reduce((s, r) => s + r.payout, 0);
 
   return (
-    <div className="w-full max-w-[1650px] mx-auto px-6 space-y-8">
+    <div className="mx-auto w-full max-w-[1650px] space-y-8">
       <div>
         <h1 className="text-3xl font-bold text-slate-900">Rogitate</h1>
         <p className="mt-2 text-slate-600">

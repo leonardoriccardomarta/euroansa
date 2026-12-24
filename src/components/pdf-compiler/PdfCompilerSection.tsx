@@ -137,11 +137,13 @@ export function PdfCompilerSection({
   initialApplicationId,
   initialClients = [],
   initialDossier = null,
+  defaultOfficeFolder = "MODULI STUDIO",
   signaturesEnabled = false,
 }: {
   initialApplicationId?: string;
   initialClients?: ClientFolderSummary[];
   initialDossier?: PracticeMasterDossier | null;
+  defaultOfficeFolder?: string;
   /** Foto firma scontornata: solo Euroansa Inzago */
   signaturesEnabled?: boolean;
 }) {
@@ -174,11 +176,11 @@ export function PdfCompilerSection({
     [],
   );
   const [targetFolders, setTargetFolders] = useState<string[]>([
-    "EUROANSA",
+    defaultOfficeFolder,
     "BANCA",
   ]);
   const [selectedTargetFolder, setSelectedTargetFolder] =
-    useState<string>("EUROANSA");
+    useState<string>(defaultOfficeFolder);
   const [loadingPracticePdfId, setLoadingPracticePdfId] = useState<
     string | null
   >(null);
@@ -200,7 +202,7 @@ export function PdfCompilerSection({
   const [hasAnalyzed, setHasAnalyzed] = useState(false);
   const [compiledPdfBase64, setCompiledPdfBase64] = useState<string>("");
   const [compiledPdfUrl, setCompiledPdfUrl] = useState<string | null>(null);
-  const [compileMethod, setCompileMethod] = useState<
+  const [, setCompileMethod] = useState<
     "acroform" | "overlay" | null
   >(null);
   const [pageCount, setPageCount] = useState<number>(1);
@@ -212,7 +214,7 @@ export function PdfCompilerSection({
   const [fieldFilter, setFieldFilter] = useState<FieldFilterTab>("ALL");
   const [hasDirtyEdits, setHasDirtyEdits] = useState(false);
 
-  // Pagine rasterizzate 1:1 (pdf.js) per AI Vision precisa + Editor Visuale Drag & Quadretti
+  // Pagine rasterizzate 1:1 (pdf.js) per analisi visiva + posizionamento campi
   const [rasterizedPages, setRasterizedPages] = useState<RasterizedPdfPage[]>(
     [],
   );
@@ -241,6 +243,26 @@ export function PdfCompilerSection({
   const coApplicantSigInputRef = useRef<HTMLInputElement>(null);
   const guarantorSigInputRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+
+  // Carica asincrono il dossier della pratica iniziale se non era già in cache SSR
+  useEffect(() => {
+    if (!defaultSelectedId || initialDossier || initialClients.length === 0) {
+      return;
+    }
+    let mounted = true;
+    getPracticeDossierAction(defaultSelectedId, false)
+      .then((res) => {
+        if (!mounted) return;
+        if (res.ok) setDossier(res.dossier);
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (mounted) setLoadingDossier(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [defaultSelectedId, initialDossier, initialClients.length]);
 
   // Carica lista PDF già presenti nelle cartelle della pratica selezionata
   useEffect(() => {
@@ -416,10 +438,10 @@ export function PdfCompilerSection({
         setDossier(res.dossier);
       } else {
         setDossier(null);
-        toast.error(res.error || "Errore caricamento Dossier Master");
+        toast.error(res.error || "Errore nel caricamento dei dati della pratica");
       }
     } catch {
-      toast.error("Errore di rete nel caricamento del Dossier Master");
+      toast.error("Errore di rete nel caricamento dei dati della pratica");
     } finally {
       setLoadingDossier(false);
     }
@@ -576,7 +598,7 @@ export function PdfCompilerSection({
 
       const res = await saveCompiledPdfToPracticeAction({
         applicationId: selectedClientId,
-        targetSubfolder: selectedTargetFolder || "EUROANSA",
+        targetSubfolder: selectedTargetFolder || defaultOfficeFolder,
         fileName: outName,
         customLabel: `${cleanBase} (Compilato)`,
         pdfBase64: targetB64,
@@ -770,7 +792,7 @@ export function PdfCompilerSection({
     }
     if (!selectedPdfBlob) {
       toast.error(
-        "Carica un modulo PDF, sceglilo dalle cartelle pratica .",
+        "Carica un modulo PDF o sceglilo dalle cartelle della pratica.",
       );
       return;
     }
@@ -1269,7 +1291,7 @@ export function PdfCompilerSection({
                   disabled={loadingDossier || refreshingDossier || isBusy}
                   onClick={() => void handleForceRefreshDossier()}
                   className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:border-primary-300 hover:bg-primary-50 hover:text-primary-700 disabled:opacity-50"
-                  title="Rilegge tutti i file nelle cartelle e la sezione Relazione da R2 (funziona anche sulle pratiche già esistenti)"
+                  title="Rilegge tutti i documenti nelle cartelle e la Relazione della pratica"
                 >
                   <RefreshCw
                     className={cn(
@@ -1376,14 +1398,14 @@ export function PdfCompilerSection({
             {loadingDossier ? (
               <div className="mt-4 flex items-center justify-center p-5 text-xs text-slate-500">
                 <Loader2 className="mr-2 h-4 w-4 animate-spin text-primary-600" />
-                Incrocio documenti da tutte le cartelle e dalla Relazione Broker...
+                Lettura documenti dalle cartelle e dalla Relazione Broker...
               </div>
             ) : dossier ? (
               <div className="mt-4 space-y-2.5 rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 text-xs">
                 <div className="flex items-center justify-between border-b border-slate-200/80 pb-2">
                   <div className="flex items-center gap-1.5 font-bold text-slate-900">
                     <BadgeCheck className="h-4 w-4 text-emerald-600" />
-                    <span>Dossier Incrociato dalla Pratica</span>
+                    <span>Dati estratti dalla pratica</span>
                   </div>
                   <span className="rounded bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
                     {dossier.loan.isUnder36
@@ -1929,7 +1951,7 @@ export function PdfCompilerSection({
             </div>
           ) : null}
 
-          {/* STEP 4: TUTTI GLI SPAZI & TUTTE LE CROCETTE — TU DECIDI DOVE RIEMPIRE */}
+          {/* STEP 3/4: TUTTI GLI SPAZI & TUTTE LE CROCETTE */}
           {hasAnalyzed && fields.length > 0 ? (
             <div className="space-y-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
               <div className="space-y-2">
@@ -1937,11 +1959,11 @@ export function PdfCompilerSection({
                   <div className="flex items-center gap-1.5">
                     <CheckCircle2 className="h-4 w-4 text-emerald-600" />
                     <h2 className="text-sm font-bold text-slate-900">
-                      4. Spazi & Crocette Rilevati (Tu scegli dove riempire)
+                      {signaturesEnabled ? "4" : "3"}. Verifica e modifica i campi compilati
                     </h2>
                   </div>
                   <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
-                    {filledActiveTextCount}/{activeTextFields.length} spazi ·{" "}
+                    {filledActiveTextCount}/{activeTextFields.length} campi ·{" "}
                     {checkedCheckboxCount}/{checkboxFields.length} crocette [X]
                   </span>
                 </div>
@@ -2131,7 +2153,7 @@ export function PdfCompilerSection({
                                   setFields(nextFields);
                                   setHasDirtyEdits(true);
                                 }}
-                                title="Attiva/disattiva modalità Quadretti (1 lettera centrata per ogni casella)"
+                                title="Distribuisci un carattere per casella (es. Codice Fiscale, Data, IBAN)"
                                 className={cn(
                                   "inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-bold transition",
                                   isComb
@@ -2142,7 +2164,7 @@ export function PdfCompilerSection({
                                 <Grid className="h-2.5 w-2.5" />
                                 {isComb
                                   ? `${field.boxCount || 16} caselle`
-                                  : "Quadretti"}
+                                  : "Caselle"}
                               </button>
                             ) : null}
 
@@ -2164,7 +2186,12 @@ export function PdfCompilerSection({
                             ) : null}
 
                             <span className="text-[10px] text-slate-400">
-                              {field.page ? `P.${field.page}` : field.category}
+                              {field.page
+                                ? `P.${field.page}`
+                                : field.category === "Firma & Data" &&
+                                    !signaturesEnabled
+                                  ? "Luogo & Data"
+                                  : field.category}
                             </span>
                           </div>
                         </div>
@@ -2240,7 +2267,7 @@ export function PdfCompilerSection({
                                 min={2}
                                 max={50}
                                 value={field.boxCount || 16}
-                                title="Numero esatto di quadretti stampati sul modulo"
+                                title="Numero di caselle stampate sul modulo"
                                 onChange={(e) => {
                                   const cnt = Math.max(
                                     2,
@@ -2290,7 +2317,7 @@ export function PdfCompilerSection({
                 ) : (
                   <>
                     <RefreshCw className="h-3.5 w-3.5" />
-                    Applica Scelte e Aggiorna PDF (Istantaneo)
+                    Applica modifiche all&apos;anteprima
                   </>
                 )}
               </Button>
@@ -2298,7 +2325,7 @@ export function PdfCompilerSection({
           ) : null}
         </div>
 
-        {/* Colonna Destra: Editor Interattivo Drag & Quadretti + Anteprima PDF Finale + Salva in Pratica */}
+        {/* Colonna Destra: Posizionamento sul PDF + Anteprima PDF Finale + Salva in Pratica */}
         <div className="flex flex-col gap-4 lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
             <div className="flex flex-wrap items-center gap-2">
@@ -2315,7 +2342,7 @@ export function PdfCompilerSection({
                     )}
                   >
                     <Move className="h-3.5 w-3.5" />
-                    Allinea sul PDF & Quadretti
+                    Posiziona sul PDF
                   </button>
                   <button
                     type="button"
@@ -2345,7 +2372,7 @@ export function PdfCompilerSection({
                   <FileCheck className="h-4 w-4 shrink-0 text-primary-600" />
                   <span className="truncate text-xs font-bold text-slate-800">
                     {compiledPdfUrl
-                      ? `Compilato (${compileMethod === "acroform" ? "AcroForm" : "Statico"}): ${pdfFileName}`
+                      ? `Compilato: ${pdfFileName}`
                       : pdfFileName
                         ? `Originale: ${pdfFileName}`
                         : "Nessun documento aperto"}
@@ -2368,7 +2395,7 @@ export function PdfCompilerSection({
                 </Button>
               ) : null}
 
-              {/* Salvataggio diretto nella cartella della Pratica su Cloudflare R2 + DB */}
+              {/* Salvataggio diretto nella cartella della Pratica */}
               {hasAnalyzed && selectedClientId ? (
                 <div className="flex items-center gap-1 rounded-xl border border-primary-200 bg-primary-50/70 p-1">
                   <select
@@ -2376,7 +2403,7 @@ export function PdfCompilerSection({
                     onChange={(e) => setSelectedTargetFolder(e.target.value)}
                     disabled={isSavingToPractice}
                     title="Cartella della pratica in cui salvare il PDF compilato"
-                    className="h-7 rounded-lg border border-primary-200 bg-white px-2 text-[11px] font-bold text-slate-800 focus:outline-none"
+                    className="h-7 max-w-[160px] truncate rounded-lg border border-primary-200 bg-white px-2 text-[11px] font-bold text-slate-800 focus:outline-none"
                   >
                     {targetFolders.map((folder) => (
                       <option key={folder} value={folder}>
@@ -2389,7 +2416,7 @@ export function PdfCompilerSection({
                     size="sm"
                     disabled={isSavingToPractice || isBusy}
                     onClick={() => void handleSaveToPracticeFolder()}
-                    title="Rigenera il PDF con le posizioni attuali e lo salva direttamente nella cartella cliente su ProntoPratica"
+                    title="Rigenera il PDF con le posizioni attuali e lo salva direttamente nella cartella cliente su Prontopratica"
                     className="h-7 gap-1.5 rounded-lg bg-primary-600 px-3 text-[11px] font-bold text-white hover:bg-primary-700"
                   >
                     {isSavingToPractice ? (
@@ -2426,7 +2453,7 @@ export function PdfCompilerSection({
               <div className="flex items-center gap-2">
                 <FolderCheck className="h-4 w-4 shrink-0 text-emerald-600" />
                 <span>
-                  Documento salvato permanentemente nella pratica:{" "}
+                  Documento salvato nella pratica:{" "}
                   <strong>{lastSavedInfo.subfolder}</strong> /{" "}
                   <strong>{lastSavedInfo.fileName}</strong>
                 </span>
@@ -2478,6 +2505,7 @@ export function PdfCompilerSection({
                 })
               }
               isRendering={isRendering}
+              signaturesEnabled={signaturesEnabled}
               signaturePreviews={{
                 applicant: applicantSig.previewDataUrl || undefined,
                 co_applicant: coApplicantSig.previewDataUrl || undefined,
@@ -2498,7 +2526,7 @@ export function PdfCompilerSection({
               }}
               onDrop={handleViewerDrop}
               className={cn(
-                "relative flex min-h-[680px] w-full items-center justify-center overflow-hidden rounded-2xl border bg-white shadow-sm transition-all duration-200",
+                "relative flex min-h-[320px] w-full items-center justify-center overflow-hidden rounded-2xl border bg-white shadow-sm transition-all duration-200 sm:min-h-[680px]",
                 isDraggingOverViewer
                   ? "border-2 border-dashed border-primary-400 bg-primary-50/40 ring-4 ring-primary-500/15"
                   : "border-slate-200",

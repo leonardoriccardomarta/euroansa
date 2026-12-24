@@ -108,7 +108,7 @@ export function ApplicationActions({
           className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-800 shadow-2xs transition hover:bg-slate-50 active:scale-95 sm:flex-none"
         >
           <FilePenLine className="h-4 w-4 text-primary-600" />
-          Compila PDF
+          Compila documenti
         </Link>
         <Button
           variant="outline"

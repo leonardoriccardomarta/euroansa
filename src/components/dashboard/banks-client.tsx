@@ -86,7 +86,7 @@ export function BanksClient({
               onClick={() => {
                 if (
                   !confirm(
-                    "Sincronizzare tutte le banche dal foglio seed completo? Sovrascrive le schede già presenti (stesso slug).",
+                    "Aggiornare le schede banche con l'ultimo catalogo disponibile? Le schede standard verranno allineate.",
                   )
                 ) {
                   return;

@@ -40,6 +40,7 @@ interface InteractivePdfCanvasEditorProps {
   onApplyAndPreviewPdf: () => void;
   isRendering: boolean;
   signaturePreviews: Partial<Record<SignatureRole, string>>;
+  signaturesEnabled?: boolean;
 }
 
 type DragState = {
@@ -86,6 +87,7 @@ export function InteractivePdfCanvasEditor({
   onApplyAndPreviewPdf,
   isRendering,
   signaturePreviews,
+  signaturesEnabled = false,
 }: InteractivePdfCanvasEditorProps) {
   const [activeDragId, setActiveDragId] = useState<string | null>(null);
   const dragRef = useRef<DragState | null>(null);
@@ -291,13 +293,13 @@ export function InteractivePdfCanvasEditor({
         : preset === "comb"
           ? {
               id,
-              label: "Campo a Quadretti Manuale",
+              label: "Campo a caselle",
               category: "Richiedente",
               kind: "text",
               layout: "comb",
               boxCount: 16,
               source: "overlay",
-              value: "RSSMRA92A01F205Z",
+              value: "",
               enabled: true,
               page: targetPage,
               xmin: 150,
@@ -312,7 +314,7 @@ export function InteractivePdfCanvasEditor({
               kind: "text",
               layout: "line",
               source: "overlay",
-              value: "Nuovo testo",
+              value: "",
               enabled: true,
               page: targetPage,
               xmin: 150,
@@ -327,13 +329,13 @@ export function InteractivePdfCanvasEditor({
 
   return (
     <div className="flex flex-col gap-3">
-      {/* Barra strumenti fissa di allineamento millimetrico & quadretti */}
+      {/* Barra strumenti fissa di posizionamento campi */}
       <div className="sticky top-2 z-30 space-y-2.5 rounded-xl border border-primary-200 bg-white/95 p-3 shadow-md backdrop-blur-xs">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs">
             <span className="inline-flex items-center gap-1 rounded-lg bg-primary-50 px-2.5 py-1 font-bold text-primary-800">
               <Move className="h-3.5 w-3.5 text-primary-600" />
-              Trascina i campi sugli spazi e tira il bordo destro (↔) sui quadretti
+              Trascina i campi sul modulo e regola la larghezza dal bordo destro (↔)
             </span>
           </div>
 
@@ -351,7 +353,7 @@ export function InteractivePdfCanvasEditor({
               onClick={() => addCustomOverlayField("comb")}
               className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-semibold text-indigo-800 hover:bg-indigo-100"
             >
-              <Grid className="h-3 w-3" />+ Quadretti
+              <Grid className="h-3 w-3" />+ Caselle
             </button>
             <button
               type="button"
@@ -411,11 +413,11 @@ export function InteractivePdfCanvasEditor({
                       value: e.target.value,
                     })
                   }
-                  placeholder="Testo..."
+                  placeholder="Scrivi valore..."
                   className="h-7 min-w-[140px] flex-1 rounded-lg border border-slate-300 bg-white px-2 text-xs font-medium text-slate-900 focus:border-primary-500 focus:outline-none"
                 />
 
-                {/* Toggle Testo normale vs Griglia a Quadretti */}
+                {/* Toggle Testo normale vs Campo a Caselle */}
                 <button
                   type="button"
                   onClick={() => {
@@ -452,23 +454,23 @@ export function InteractivePdfCanvasEditor({
                       ? "border-indigo-600 bg-indigo-600 text-white"
                       : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50",
                   )}
-                  title="Attiva per distribuire 1 lettera/cifra esattamente al centro di ciascun quadretto"
+                  title="Distribuisci un carattere al centro di ciascuna casella (es. Codice Fiscale, Data, IBAN)"
                 >
                   {selectedField.layout === "comb" ||
                   (selectedField.boxCount && selectedField.boxCount >= 2) ? (
                     <>
                       <Grid className="h-3.5 w-3.5" />
-                      Quadretti ON
+                      Caselle ON
                     </>
                   ) : (
                     <>
                       <TypeIcon className="h-3.5 w-3.5" />
-                      Usa Quadretti
+                      Usa Caselle
                     </>
                   )}
                 </button>
 
-                {/* Stepper numero quadretti */}
+                {/* Stepper numero caselle */}
                 {selectedField.layout === "comb" ||
                 (selectedField.boxCount && selectedField.boxCount >= 2) ? (
                   <div className="inline-flex h-7 items-center gap-1 rounded-lg border border-indigo-200 bg-indigo-50 px-2 text-[11px] font-bold text-indigo-900">
@@ -548,10 +550,10 @@ export function InteractivePdfCanvasEditor({
                           charPositions,
                         });
                       }}
-                      title="Distribuisci uniformemente i caratteri nei quadretti (espande se schiacciati)"
+                      title="Distribuisci uniformemente i caratteri nelle caselle"
                       className="ml-1 rounded bg-indigo-600 px-2 py-0.5 text-[10px] font-bold text-white hover:bg-indigo-700"
                     >
-                      Ricalibra Quadretti
+                      Allinea caselle
                     </button>
                   </div>
                 ) : null}
@@ -682,7 +684,10 @@ export function InteractivePdfCanvasEditor({
           </div>
         ) : (
           <p className="border-t border-slate-100 pt-1.5 text-[11px] text-slate-500">
-            Clicca qualsiasi testo, griglia di quadretti, crocetta o firma sulla pagina qui sotto per spostarla, ridimensionarla o attivare la modalità <strong>Quadretti</strong>.
+            Clicca qualsiasi testo, campo a caselle o crocetta
+            {signaturesEnabled ? " (o spazio firma)" : ""} sulla pagina qui
+            sotto per spostarlo, ridimensionarlo o attivare la modalità{" "}
+            <strong>Caselle</strong>.
           </p>
         )}
       </div>
@@ -696,16 +701,17 @@ export function InteractivePdfCanvasEditor({
           const pageFields = overlayFields.filter(
             (f) => (f.page ?? 1) === p.pageNumber,
           );
-          const pageSigs = activeSignatures.filter(
-            (s) => (s.page ?? 1) === p.pageNumber,
-          );
+          const pageSigs = signaturesEnabled
+            ? activeSignatures.filter((s) => (s.page ?? 1) === p.pageNumber)
+            : [];
 
           return (
             <div key={p.pageNumber} className="space-y-1.5">
               <div className="flex items-center justify-between text-[11px] font-semibold text-slate-300">
                 <span>Pagina {p.pageNumber}</span>
                 <span>
-                  {pageFields.length} campi · {pageSigs.length} firme
+                  {pageFields.length} campi
+                  {signaturesEnabled ? ` · ${pageSigs.length} firme` : ""}
                 </span>
               </div>
 
@@ -727,7 +733,7 @@ export function InteractivePdfCanvasEditor({
                   className="pointer-events-none block h-full w-full select-none"
                 />
 
-                {/* Overlay Campi Testo, Quadretti e Crocette */}
+                {/* Overlay Campi Testo, Caselle e Crocette */}
                 {pageFields.map((field) => {
                   const xmin = field.xmin ?? 100;
                   const ymin = field.ymin ?? 100;
@@ -798,7 +804,7 @@ export function InteractivePdfCanvasEditor({
                       }
                       onPointerMove={handlePointerMoveItem}
                       onPointerUp={handlePointerUpItem}
-                      title={`${field.label}${isComb ? ` (${combCount} quadretti — trascina o allarga da destra ↔)` : ""}`}
+                      title={`${field.label}${isComb ? ` (${combCount} caselle — trascina o allarga da destra ↔)` : ""}`}
                       style={{
                         left: `${xmin / 10}%`,
                         top: `${ymin / 10}%`,
@@ -806,7 +812,7 @@ export function InteractivePdfCanvasEditor({
                         height: `${(ymax - ymin) / 10}%`,
                       }}
                       className={cn(
-                        "group absolute flex cursor-grab items-center transition-shadow active:cursor-grabbing",
+                        "group absolute flex touch-none cursor-grab items-center transition-shadow active:cursor-grabbing",
                         isComb
                           ? "border border-indigo-600/80 bg-indigo-500/12"
                           : field.kind === "checkbox"
@@ -880,7 +886,7 @@ export function InteractivePdfCanvasEditor({
                         </span>
                       )}
 
-                      {/* Maniglia destra/angolo per allargare o stringere sui quadretti o sullo spazio */}
+                      {/* Maniglia destra/angolo per allargare o stringere */}
                       <div
                         onPointerDown={(e) =>
                           handlePointerDownItem(e, {
@@ -897,9 +903,9 @@ export function InteractivePdfCanvasEditor({
                         }
                         onPointerMove={handlePointerMoveItem}
                         onPointerUp={handlePointerUpItem}
-                        title="Trascina per allargare o stringere (allinea esattamente all'ultimo quadretto!)"
+                        title="Trascina per regolare la larghezza del campo"
                         className={cn(
-                          "absolute -right-1.5 top-0 bottom-0 w-3 cursor-ew-resize rounded-r transition",
+                          "absolute -right-1.5 top-0 bottom-0 w-3 touch-none cursor-ew-resize rounded-r transition",
                           isSelected || isComb
                             ? "bg-indigo-600/80 hover:bg-amber-500"
                             : "bg-transparent group-hover:bg-primary-600/70",
@@ -941,7 +947,7 @@ export function InteractivePdfCanvasEditor({
                         height: `${Math.max(2, (slot.ymax - slot.ymin) / 10)}%`,
                       }}
                       className={cn(
-                        "group absolute flex cursor-grab items-center justify-center border-2 border-dashed border-purple-600/80 bg-purple-500/10 active:cursor-grabbing",
+                        "group absolute flex touch-none cursor-grab items-center justify-center border-2 border-dashed border-purple-600/80 bg-purple-500/10 active:cursor-grabbing",
                         isSelected
                           ? "z-20 ring-2 ring-amber-400 shadow-md"
                           : "z-10",
@@ -976,7 +982,7 @@ export function InteractivePdfCanvasEditor({
                         }
                         onPointerMove={handlePointerMoveItem}
                         onPointerUp={handlePointerUpItem}
-                        className="absolute -bottom-1.5 -right-1.5 h-3.5 w-3.5 cursor-nwse-resize rounded-full bg-purple-600 shadow"
+                        className="absolute -bottom-1.5 -right-1.5 h-3.5 w-3.5 touch-none cursor-nwse-resize rounded-full bg-purple-600 shadow"
                       />
                     </div>
                   );

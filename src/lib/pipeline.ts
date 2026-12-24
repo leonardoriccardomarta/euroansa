@@ -24,6 +24,7 @@ import {
 import {
   deriveApplicationStatus,
   evaluateChecklist,
+  evaluateCoupleChecklist,
   inferEmploymentType,
 } from "@/lib/checklist";
 import {
@@ -160,9 +161,11 @@ export function getTargetApplicantSurname(
     : "";
   if (folderName && coSurname) {
     const fn = folderName.trim().toUpperCase();
+    const coUpper = coSurname.toUpperCase();
     if (
-      fn.startsWith(coSurname.toUpperCase()) ||
-      fn.includes(coSurname.toUpperCase())
+      fn === `${coUpper} DOC` ||
+      fn === coUpper ||
+      fn.split(/[\s_-]+/).includes(coUpper)
     ) {
       return coSurname;
     }
@@ -1201,9 +1204,21 @@ export async function processIncomingFiles(
     } catch (reason) {
       const msg =
         reason instanceof Error ? reason.message : String(reason);
-      errors.push(`${file.originalFileName}: ${msg}`);
       console.error("analyze failed", file.originalFileName, msg);
-      continue;
+      if (!options?.applicationId) {
+        errors.push(`${file.originalFileName}: ${msg}`);
+        continue;
+      }
+      analysis = {
+        documentType: "SCONOSCIUTO" as const,
+        isValid: false,
+        extractedData: {},
+        validationIssues: [
+          "Riconoscimento automatico non riuscito: classifica manualmente il documento dall'elenco.",
+        ],
+        standardizedFileName:
+          file.originalFileName.replace(/[\\/]+/g, "_").trim() || "documento.pdf",
+      };
     }
 
     // Remap buste negli slot; tipi già presenti restano (Filippo confronta)
@@ -1233,7 +1248,7 @@ export async function processIncomingFiles(
     }
 
     const clientName =
-      [analysis.extractedData.lastName, analysis.extractedData.firstName]
+      [analysis.extractedData.firstName, analysis.extractedData.lastName]
         .filter(Boolean)
         .join(" ") ||
       file.clientNameHint ||
@@ -1354,11 +1369,10 @@ export async function processIncomingFiles(
       } as typeof app;
     }
 
-    const officeFolderName = (
-      await getStudioConfigAndFolder(
-        (app as { studioId?: string | null }).studioId ?? DEFAULT_EUROANSA_STUDIO_ID,
-      )
-    ).officeFolderName;
+    const studioInfo = await getStudioConfigAndFolder(
+      (app as { studioId?: string | null }).studioId ?? DEFAULT_EUROANSA_STUDIO_ID,
+    );
+    const officeFolderName = studioInfo.officeFolderName;
     const subfolder =
       options?.subfolder?.trim() ||
       resolveFolderForDocument({
@@ -1394,6 +1408,10 @@ export async function processIncomingFiles(
         file.originalFileName,
         lockedSurname,
         subfolder,
+        {
+          isDefaultEuroansa: studioInfo.isDefaultEuroansa,
+          officeFolderName,
+        },
       );
     }
 
@@ -1426,7 +1444,7 @@ export async function processIncomingFiles(
     } catch (err) {
       console.error("R2 upload failed", err);
       errors.push(
-        `${file.originalFileName}: upload storage fallito   ${
+        `${file.originalFileName}: caricamento archivio fallito — ${
           err instanceof Error ? err.message : String(err)
         }`,
       );
@@ -1454,7 +1472,11 @@ export async function processIncomingFiles(
         docCustomLabel = EUROANSA_DOCUMENT_LABELS[eType] ?? eType.replace(/_/g, " ");
       } else {
         const cleanName = sanitizeNamePart(file.originalFileName.replace(/\.[^/.]+$/, ""));
-        docCustomLabel = cleanName && cleanName !== "NA" ? cleanName : "Modulo Euroansa";
+        const defaultOfficeDocLabel = studioInfo.isDefaultEuroansa
+          ? "Modulo Euroansa"
+          : "Modulo Studio";
+        docCustomLabel =
+          cleanName && cleanName !== "NA" ? cleanName : defaultOfficeDocLabel;
       }
     }
 
@@ -1554,20 +1576,6 @@ export async function processDirectUploads(
     brokerId: options.brokerId,
     subfolder: options.subfolder,
   });
-
-  if (options.subfolder) {
-    for (const item of items) {
-      await db
-        .update(documents)
-        .set({ storageSubfolder: options.subfolder })
-        .where(
-          and(
-            eq(documents.applicationId, options.applicationId),
-            eq(documents.rawFileName, item.originalFileName),
-          ),
-        );
-    }
-  }
 
   return {
     ...result,
@@ -1779,12 +1787,34 @@ export async function refreshApplicationState(applicationId: string) {
     }
   }
 
+  const studioId = app.studioId ?? DEFAULT_EUROANSA_STUDIO_ID;
+  const studioCfg = await getStudioConfigAndFolder(studioId);
+
+  const cf1 = app.clientFiscalCode?.trim().toUpperCase();
+  const cf2 =
+    app.coApplicantFiscalCode?.trim().toUpperCase() ||
+    (app.applicantFiscalCodes?.[1] &&
+    app.applicantFiscalCodes[1].trim().toUpperCase() !== cf1
+      ? app.applicantFiscalCodes[1].trim().toUpperCase()
+      : undefined);
+
+  const coupleOpts = {
+    isCouple: app.isCouple,
+    clientName: app.clientName,
+    coApplicantName: app.coApplicantName,
+    clientFiscalCode: cf1,
+    coApplicantFiscalCode: cf2,
+    folders: app.storageFolders ?? [],
+    officeFolderName: studioCfg.officeFolderName,
+  };
+
   let nextStatus: ApplicationStatus | null = isManuallyLocked
     ? app.status
     : deriveApplicationStatus(
         app.requiredDocumentTypes,
         docs,
         app.status,
+        coupleOpts,
       );
 
   if (!isManuallyLocked && coherenceIssues.length && nextStatus === "COMPLETA_DA_INOLTRARE") {
@@ -1835,6 +1865,18 @@ export async function refreshApplicationState(applicationId: string) {
   }
   const requiredDocumentTypes = [...requiredSet] as DocumentType[];
 
+  if (requiredChanged && !isManuallyLocked) {
+    nextStatus = deriveApplicationStatus(
+      requiredDocumentTypes,
+      docs,
+      app.status,
+      coupleOpts,
+    );
+    if (coherenceIssues.length && nextStatus === "COMPLETA_DA_INOLTRARE") {
+      nextStatus = "DOCUMENTI_INCOMPLETI";
+    }
+  }
+
   const statusUnchanged = isManuallyLocked || !nextStatus || nextStatus === app.status;
   const scoringUnchanged =
     JSON.stringify(app.preScoringData ?? null) === JSON.stringify(preScoring);
@@ -1858,10 +1900,24 @@ export async function refreshApplicationState(applicationId: string) {
       .where(eq(applications.id, applicationId));
   }
 
-  const checklist = evaluateChecklist(requiredDocumentTypes, docs);
+  const checklist = app.isCouple
+    ? evaluateCoupleChecklist({
+        requiredTypes: requiredDocumentTypes,
+        docs,
+        clientName: app.clientName,
+        coApplicantName: app.coApplicantName,
+        clientFiscalCode: cf1,
+        coApplicantFiscalCode: cf2,
+        folders: app.storageFolders ?? [],
+        officeFolderName: studioCfg.officeFolderName,
+      }).overall
+    : evaluateChecklist(
+        requiredDocumentTypes,
+        docs,
+        studioCfg.officeFolderName,
+      );
   const hasRelazione = Boolean(app.relazioneStorageKey);
   if (checklist.isComplete && !coherenceIssues.length && hasRelazione) {
-    const studioId = app.studioId ?? DEFAULT_EUROANSA_STUDIO_ID;
     const settings = await getStudioSettings(studioId);
 
     const autoSend = settings?.autoSendToSecretary ?? true;

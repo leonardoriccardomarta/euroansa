@@ -688,7 +688,7 @@ function buildFullAddress(
  */
 export async function buildPracticeMasterDossier(
   applicationId: string,
-  options?: { forceRefresh?: boolean },
+  options?: { forceRefresh?: boolean; cacheOnly?: boolean },
 ): Promise<
   { ok: true; dossier: PracticeMasterDossier } | { ok: false; error: string }
 > {
@@ -766,7 +766,6 @@ export async function buildPracticeMasterDossier(
           cachedRefreshedMs >= relazioneUpdatedMs));
 
     if (sameDocCount && sameRelazioneState) {
-      // Allinea eventuali campi rapidi modificati sulla scheda pratica
       if (!cachedDossier.applicant.phone && app.phone) {
         cachedDossier.applicant.phone = app.phone.trim();
       }
@@ -805,6 +804,10 @@ export async function buildPracticeMasterDossier(
       };
       return { ok: true, dossier: cachedDossier };
     }
+  }
+
+  if (options?.cacheOnly) {
+    return { ok: false, error: "CACHE_MISS" };
   }
 
   const studioId = app.studioId ?? DEFAULT_EUROANSA_STUDIO_ID;
@@ -1120,7 +1123,7 @@ export async function buildPracticeMasterDossier(
   let facts: GeminiExtractedFacts | null = null;
 
   if (ai) {
-    const prompt = `Sei un Senior FinTech Data Extractor specializzato in pratiche mutuo bancarie, mediazione creditizia Euroansa e Fondo Garanzia Prima Casa CONSAP.
+    const prompt = `Sei un Senior FinTech Data Extractor specializzato in pratiche mutuo bancarie, mediazione creditizia (${studioName}) e Fondo Garanzia Prima Casa CONSAP.
 Analizza TUTTE le informazioni provenienti dalle diverse cartelle della pratica cliente E dalla sezione separata "Relazione Broker" (testo + eventuali PDF/immagini allegati qui sotto) ed estrai il Dossier Master completo.
 
 DATI AGGREGATI DA DB, RELAZIONE E CARTELLE PRATICA:
@@ -1128,7 +1131,7 @@ ${compactContext}
 
 REGOLE CRITICHE ASSOLUTE:
 1. INCROCIO MULTI-CARTELLA + RELAZIONE:
-   - Combina i dati delle varie cartelle (es. cartella DOC del Richiedente 1, eventuale seconda cartella DOC del Cointestatario/Richiedente 2, cartella IMMOBILE, cartella BANCA, cartella EUROANSA, eventuale cartella GARANTE) con quanto scritto nella RELAZIONE BROKER.
+   - Combina i dati delle varie cartelle (es. cartella DOC del Richiedente 1, eventuale seconda cartella DOC del Cointestatario/Richiedente 2, cartella IMMOBILE, cartella BANCA, cartella moduli studio, eventuale cartella GARANTE) con quanto scritto nella RELAZIONE BROKER.
    - La Relazione Broker contiene spesso informazioni preziose non presenti altrove: email reale, cellulare reale, stato civile e regime patrimoniale ("Separazione dei beni" / "Comunione dei beni"), professione, datore di lavoro, presenza di un GARANTE / FIDEIUSSORE, prezzo immobile, importo mutuo, durata, tasso e note operative.
 2. NESSUN DATO INVENTATO:
    - NON inventare MAI email fittizie (@prontopratica.local), indirizzi finti o numeri documento inventati. Se un dato non è presente in nessuna cartella né nella relazione, restituisci "" (o 0 per i numeri).

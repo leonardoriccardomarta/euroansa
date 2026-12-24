@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { count, eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { db } from "@/db";
@@ -7,6 +8,10 @@ import { ensureSchema } from "@/lib/db/ensure-schema";
 import { LoginForm } from "@/components/auth/login-form";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Accedi",
+};
 
 export default async function LoginPage() {
   const session = await getSession();

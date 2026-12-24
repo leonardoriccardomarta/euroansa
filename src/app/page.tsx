@@ -10,7 +10,6 @@ import {
   FolderCheck,
   Lock,
   LogIn,
-  ShieldCheck,
   UserPlus,
 } from "lucide-react";
 import {
@@ -613,11 +612,20 @@ export default function LandingPage() {
       {/* Footer Semantico & Legale */}
       <footer className="border-t border-slate-200 bg-white pt-10 pb-[calc(2.5rem+env(safe-area-inset-bottom))]">
         <div className="mx-auto flex max-w-7xl flex-col justify-between gap-6 px-4 text-xs text-slate-500 sm:flex-row sm:items-center sm:px-6 lg:px-8">
-          <div className="space-y-1">
-            <div className="flex items-center gap-2 font-bold text-slate-900">
-              <ShieldCheck className="h-4 w-4 text-blue-700" />
+          <div className="space-y-1.5">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-2 font-bold text-slate-900"
+            >
+              <Image
+                src="/icon-192.png"
+                alt={`Logo ${APP_NAME}`}
+                width={24}
+                height={24}
+                className="h-6 w-6 shrink-0 rounded-md shadow-2xs"
+              />
               <span>{APP_NAME}</span>
-            </div>
+            </Link>
             <p>
               Gestionale cloud per studi di mediazione creditizia e broker mutui.
             </p>

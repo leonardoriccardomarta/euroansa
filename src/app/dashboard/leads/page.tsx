@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { leads } from "@/db/schema";
 import { getStudioSettings } from "@/lib/studio-context";
 import { LeadsClient } from "@/components/dashboard/leads-client";
-import { DEFAULT_PROVENANCE_OPTIONS } from "@/lib/economics";
+import { defaultProvenancesForStudio } from "@/lib/economics";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +31,7 @@ export default async function LeadsPage() {
   const provenance =
     studioSettings.provenanceOptions?.length
       ? studioSettings.provenanceOptions
-      : [...DEFAULT_PROVENANCE_OPTIONS];
+      : defaultProvenancesForStudio(session.studioId);
 
   return (
     <div className="space-y-6">

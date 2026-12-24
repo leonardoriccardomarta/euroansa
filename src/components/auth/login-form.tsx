@@ -32,7 +32,7 @@ export function LoginForm({ showSetupLink }: { showSetupLink: boolean }) {
           className="mb-8 flex items-center gap-3 transition hover:opacity-90"
         >
           <Image
-            src="/favicon.jpg"
+            src="/icon-192.png"
             alt={APP_NAME}
             width={44}
             height={44}

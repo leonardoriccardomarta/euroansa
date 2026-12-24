@@ -53,6 +53,26 @@ export const DEFAULT_PROVENANCE_OPTIONS = [
   "MATTIA RAVASI",
 ] as const;
 
+/** Provenienze standard per nuovi studi (senza agenzie locali di Euroansa Inzago) */
+export const GENERIC_STUDIO_PROVENANCE_OPTIONS = [
+  "DIRETTA",
+  "AGENZIA IMMOBILIARE",
+  "PASSAPAROLA",
+  "ONLINE / SITO WEB",
+  "COSTRUTTORE",
+  "COMMERCIALISTA / NOTAIO",
+  "SEGNALATORE",
+] as const;
+
+export function defaultProvenancesForStudio(
+  studioId?: string | null,
+  defaultEuroansaStudioId = "00000000-0000-4000-8000-000000000001",
+): string[] {
+  return (studioId ?? defaultEuroansaStudioId) === defaultEuroansaStudioId
+    ? [...DEFAULT_PROVENANCE_OPTIONS]
+    : [...GENERIC_STUDIO_PROVENANCE_OPTIONS];
+}
+
 /** Tipi operazione (anche solo CQS / prestito senza mutuo) */
 export const OPERATION_TYPES = [
   "MUTUO",

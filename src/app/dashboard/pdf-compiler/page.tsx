@@ -6,14 +6,15 @@ import {
 import { PdfCompilerSection } from "@/components/pdf-compiler/PdfCompilerSection";
 import { DEFAULT_EUROANSA_STUDIO_ID } from "@/lib/config/studio-config";
 import { requireSession } from "@/lib/auth";
+import { getStudioConfigAndFolder } from "@/lib/studio-context";
 import type { PracticeMasterDossier } from "@/lib/pdf/dossier-aggregator";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Compilazione documenti | ProntoPratica",
+  title: "Compila documenti",
   description:
-    "Compilazione automatica di moduli PDF (AcroForm e scansioni) con rilevamento spazi firma e scontorno automatico foto firma cliente.",
+    "Compila automaticamente i moduli PDF della pratica con i dati del cliente e salva il documento nella cartella dedicata.",
 };
 
 export default async function PdfCompilerPage({
@@ -24,7 +25,11 @@ export default async function PdfCompilerPage({
   const session = await requireSession();
   const { applicationId } = await searchParams;
 
-  const initialClients = await getClientFoldersForCompilerAction();
+  const [initialClients, studioCfg] = await Promise.all([
+    getClientFoldersForCompilerAction(),
+    getStudioConfigAndFolder(session.studioId),
+  ]);
+
   const selectedId =
     (applicationId &&
       initialClients.find((c) => c.id === applicationId)?.id) ||
@@ -33,7 +38,7 @@ export default async function PdfCompilerPage({
 
   let initialDossier: PracticeMasterDossier | null = null;
   if (selectedId) {
-    const dossierRes = await getPracticeDossierAction(selectedId);
+    const dossierRes = await getPracticeDossierAction(selectedId, false, true);
     if (dossierRes.ok) {
       initialDossier = dossierRes.dossier;
     }
@@ -45,6 +50,7 @@ export default async function PdfCompilerPage({
         initialApplicationId={selectedId || applicationId}
         initialClients={initialClients}
         initialDossier={initialDossier}
+        defaultOfficeFolder={studioCfg.officeFolderName}
         signaturesEnabled={session.studioId === DEFAULT_EUROANSA_STUDIO_ID}
       />
     </div>

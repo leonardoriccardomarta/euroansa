@@ -20,6 +20,7 @@ export function ClassifyUnknownDoc({
   documentId,
   options,
   currentFolder,
+  officeFolderName,
   currentType,
   onClassified,
 }: {
@@ -27,6 +28,7 @@ export function ClassifyUnknownDoc({
   /** Tipi checklist tra cui scegliere */
   options: DocumentType[];
   currentFolder?: string;
+  officeFolderName?: string;
   /** Se già tipizzato → bottone "Cambia tipo" */
   currentType?: DocumentType | null;
   onClassified?: (
@@ -42,7 +44,9 @@ export function ClassifyUnknownDoc({
   const [customText, setCustomText] = useState("");
 
   const isBanca = isBancaFolder(currentFolder);
-  const isEuro = isEuroansaFolder(currentFolder);
+  const isEuro = isEuroansaFolder(currentFolder, officeFolderName);
+  const isEuroansaHistoricalFolder =
+    currentFolder?.trim().toUpperCase() === "EUROANSA";
 
   if (!options.length && !isBanca && !isEuro) return null;
 
@@ -89,14 +93,18 @@ export function ClassifyUnknownDoc({
             ) : isEuro ? (
               <>
                 <option value="">
-                  {currentFolder?.trim().toUpperCase() === "EUROANSA"
+                  {isEuroansaHistoricalFolder
                     ? "Tipo Euroansa…"
                     : "Tipo modulo studio…"}
                 </option>
-                {EUROANSA_DOCUMENT_OPTIONS.map((opt) => {
+                {EUROANSA_DOCUMENT_OPTIONS.filter(
+                  (opt) =>
+                    isEuroansaHistoricalFolder ||
+                    opt.value !== "Youdomus_Adeguata_Verifica",
+                ).map((opt) => {
                   const displayLabel =
                     opt.value === "Modulo_Euroansa" &&
-                    currentFolder?.trim().toUpperCase() !== "EUROANSA"
+                    !isEuroansaHistoricalFolder
                       ? "Modulo Generico Studio"
                       : opt.label;
                   return (
@@ -106,7 +114,7 @@ export function ClassifyUnknownDoc({
                   );
                 })}
                 <option value="__CUSTOM__">
-                  {currentFolder?.trim().toUpperCase() === "EUROANSA"
+                  {isEuroansaHistoricalFolder
                     ? "+ Altra etichetta Euroansa…"
                     : "+ Altra etichetta modulo studio…"}
                 </option>

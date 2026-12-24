@@ -108,7 +108,7 @@ export async function GET(
         doc.rawFileName ||
         `doc_${doc.id}.pdf`
       ).trim();
-      if (!targetName.toLowerCase().endsWith(".pdf")) {
+      if (!/\.(pdf|jpe?g|png|webp|heic|docx?)$/i.test(targetName)) {
         targetName += ".pdf";
       }
 

@@ -1,4 +1,4 @@
-import { isEuroansaFolder } from "@/lib/config/documents";
+import { isBancaFolder, isEuroansaFolder } from "@/lib/config/documents";
 import { PACKAGE_LINK_TTL_DAYS } from "@/lib/db/setup-statements";
 import { isSiteStorageKey } from "@/lib/storage/paths";
 
@@ -24,7 +24,7 @@ ${params.signature}`,
   };
 }
 
-/** Doc candidati al pacchetto segreteria (storage sito). */
+/** Doc candidati al pacchetto segreteria. */
 export function isSecretaryPackageDoc(
   doc: {
     driveFileId: string | null;
@@ -38,6 +38,7 @@ export function isSecretaryPackageDoc(
   if (!doc.driveFileId || !isSiteStorageKey(doc.driveFileId)) return false;
   return (
     doc.isValid ||
+    isBancaFolder(doc.storageSubfolder) ||
     isEuroansaFolder(doc.storageSubfolder ?? "", customOfficeFolder)
   );
 }

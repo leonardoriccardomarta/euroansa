@@ -7,12 +7,14 @@ import { applications, documents } from "@/db/schema";
 import type { DocumentType } from "@/db/schema";
 import { requireSession, type SessionUser } from "@/lib/auth";
 import { getAppBaseUrl } from "@/lib/app-url";
-import { sanitizeNamePart } from "@/lib/ai/analyze-document";
+import {
+  buildStandardizedFileName,
+  sanitizeNamePart,
+} from "@/lib/ai/analyze-document";
 import {
   BANCA_DOCUMENT_LABELS,
   CHECKLIST_DOCUMENT_TYPES,
   EUROANSA_DOCUMENT_LABELS,
-  FILE_NAME_PREFIX,
   isBancaFolder,
   isEuroansaFolder,
   STORAGE_FOLDER_KINDS,
@@ -183,9 +185,11 @@ export async function renameDocumentFileAction(
   let cleaned = newFileName.trim().replace(/[\\/]+/g, "_");
   if (!cleaned) return { error: "Nome file non valido" };
 
-  // Preserva estensione .pdf
-  if (!cleaned.toLowerCase().endsWith(".pdf")) {
-    cleaned = `${cleaned}.pdf`;
+  // Preserva estensione originale (.pdf, .jpg, .png, ecc.)
+  if (!/\.(pdf|jpe?g|png|webp|heic|docx?)$/i.test(cleaned)) {
+    const origSource = doc.renamedFileName || doc.rawFileName || "";
+    const origExtMatch = origSource.match(/\.(pdf|jpe?g|png|webp|heic|docx?)$/i);
+    cleaned = `${cleaned}${origExtMatch ? origExtMatch[0] : ".pdf"}`;
   }
 
   // Risolve collisioni di nomi su documenti attivi della stessa pratica
@@ -694,20 +698,9 @@ export async function uploadToFolderAction(
     {
       applicationId,
       brokerId: app.brokerId ?? session.id,
+      subfolder,
     },
   );
-
-  for (const file of incoming) {
-    await db
-      .update(documents)
-      .set({ storageSubfolder: subfolder })
-      .where(
-        and(
-          eq(documents.applicationId, applicationId),
-          eq(documents.rawFileName, file.name),
-        ),
-      );
-  }
 
   await setApplicationPipelineError(applicationId, null);
 
@@ -978,11 +971,32 @@ export async function classifyUnknownDocumentAction(
 
   if (isChecklistType) {
     const documentType = trimmed as DocumentType;
-    const prefix = FILE_NAME_PREFIX[documentType] ?? "doc";
-    const renamedFileName = `${surname}_${prefix}${ext}`;
     const folderKind = storageFolderKindForDocument(documentType);
+    const matchingImmobileFolder =
+      folderKind === "IMMOBILE"
+        ? app.storageFolders?.find((f) => f.trim().toUpperCase() === "IMMOBILE")
+        : undefined;
     const storageSubfolder =
-      doc.storageSubfolder || storageSubfolderLabel(folderKind, app.clientName);
+      matchingImmobileFolder ||
+      doc.storageSubfolder ||
+      storageSubfolderLabel(folderKind, app.clientName);
+    const targetSurname = getTargetApplicantSurname(app, storageSubfolder);
+    const candidateName = buildStandardizedFileName(
+      documentType,
+      doc.extractedData ?? {},
+      doc.rawFileName,
+      targetSurname,
+      storageSubfolder,
+      {
+        isDefaultEuroansa: studioCfg.isDefaultEuroansa,
+        officeFolderName: studioCfg.officeFolderName,
+      },
+    );
+    const renamedFileName = await resolveUniqueFileName(
+      app.id,
+      candidateName,
+      doc.id,
+    );
 
     await db
       .update(documents)
@@ -1014,7 +1028,11 @@ export async function classifyUnknownDocumentAction(
   // Custom classification label (es. DELEGA, PERIZIA GIURATA, ecc.)
   const cleanLabel = trimmed.replace(/[\\/:*?"<>|]+/g, " ");
   const cleanNamePart = sanitizeNamePart(cleanLabel);
-  const renamedFileName = `${surname}_${cleanNamePart}${ext}`;
+  const renamedFileName = await resolveUniqueFileName(
+    app.id,
+    `${surname}_${cleanNamePart}${ext}`,
+    doc.id,
+  );
 
   await db
     .update(documents)

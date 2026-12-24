@@ -55,8 +55,9 @@ export async function uploadFilesDirectToR2(params: {
   applicationId: string;
   files: File[];
   subfolder?: string;
-  /** Se true salta Gemini (cartelle non DOC/BANCA/IMMOBILE)   gestito lato server via subfolder */
+  /** Se true salta Gemini (cartelle non DOC/BANCA/IMMOBILE) — gestito lato server via subfolder */
   skipAi?: boolean;
+  onProgress?: (statusText: string) => void;
 }): Promise<DirectUploadResult> {
   const files = params.files.filter((f) => f && f.size > 0);
   if (files.length === 0) {
@@ -69,6 +70,13 @@ export async function uploadFilesDirectToR2(params: {
     contentType: string;
   }> = [];
   const errors: string[] = [];
+  let uploadedSoFar = 0;
+
+  params.onProgress?.(
+    files.length === 1
+      ? "Caricamento file..."
+      : `Caricamento 0/${files.length} file...`,
+  );
 
   const outcomes = await mapPool(files, UPLOAD_CONCURRENCY, async (file) => {
     try {
@@ -84,7 +92,13 @@ export async function uploadFilesDirectToR2(params: {
         },
       });
       if (!put.ok) {
-        throw new Error(`Upload R2 HTTP ${put.status}`);
+        throw new Error(`Upload HTTP ${put.status}`);
+      }
+      uploadedSoFar += 1;
+      if (files.length > 1) {
+        params.onProgress?.(
+          `Caricamento ${uploadedSoFar}/${files.length} file...`,
+        );
       }
       return {
         ok: true as const,
@@ -96,13 +110,9 @@ export async function uploadFilesDirectToR2(params: {
       };
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      const hint =
-        /failed to fetch|networkerror|load failed/i.test(msg)
-          ? " — controlla CORS R2: AllowedOrigins deve includere https://www.prontopratica.app (Cloudflare → R2 → bucket → Settings → CORS)"
-          : "";
       return {
         ok: false as const,
-        error: `${file.name}: ${msg}${hint}`,
+        error: `${file.name}: ${msg}`,
       };
     }
   });
@@ -117,7 +127,7 @@ export async function uploadFilesDirectToR2(params: {
       count: 0,
       errors: errors.length
         ? errors
-        : ["Nessun file caricato su R2 (file vuoto o selezione annullata)"],
+        : ["Nessun file caricato (file vuoto o selezione annullata)"],
     };
   }
 
@@ -126,6 +136,13 @@ export async function uploadFilesDirectToR2(params: {
 
   for (let i = 0; i < uploaded.length; i += PROCESS_BATCH_SIZE) {
     const batch = uploaded.slice(i, i + PROCESS_BATCH_SIZE);
+    const fromIdx = i + 1;
+    const toIdx = Math.min(i + batch.length, uploaded.length);
+    params.onProgress?.(
+      uploaded.length === 1
+        ? "Riconoscimento e rinomina..."
+        : `Riconoscimento ${fromIdx}–${toIdx} di ${uploaded.length}...`,
+    );
     let res: Response;
     try {
       res = await fetch("/api/documents/process-uploads", {
@@ -141,7 +158,7 @@ export async function uploadFilesDirectToR2(params: {
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       errors.push(
-        `File su R2 ma elaborazione lotto fallita (${msg}). Ricarica o riprova.`,
+        `Elaborazione lotto non riuscita (${msg}). Ricarica la pagina o riprova.`,
       );
       continue;
     }
@@ -157,7 +174,7 @@ export async function uploadFilesDirectToR2(params: {
       data = (await res.json()) as ProcessUploadsResponse;
     } catch {
       errors.push(
-        `Elaborazione risposta non valida (HTTP ${res.status}). Riprova.`,
+        `Risposta non valida dal server (HTTP ${res.status}). Riprova.`,
       );
       continue;
     }
@@ -177,7 +194,7 @@ export async function uploadFilesDirectToR2(params: {
     return {
       count: 0,
       errors: [
-        "Upload ok ma nessun documento nuovo (nome file già presente in pratica? Rinomina e riprova).",
+        "Documento già presente nella pratica (stesso file o stesso nome).",
       ],
     };
   }

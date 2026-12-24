@@ -17,10 +17,10 @@ export function TutorialPracticeBanner() {
             caricati: serve a mostrarti schermate e pulsanti.
           </p>
           <p>
-            <span className="font-medium">In produzione</span> la pratica nasce
-            dalla mail di ufficio: cartelle e documenti arrivano in automatico
-            (AI). Tu sistema i pezzi mancanti, carichi la relazione e invii in
-            segreteria.
+            <span className="font-medium">Nelle pratiche reali</span> crei la
+            cartella cliente e carichi i documenti: Prontopratica li rinomina,
+            li ordina nelle sottocartelle, aggiorna la checklist e prepara i dati
+            per compilare i moduli PDF e inviare il fascicolo in segreteria.
           </p>
         </div>
       </div>

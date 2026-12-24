@@ -104,7 +104,7 @@ export function SecretarySendDialog({
           </DialogTitle>
           <DialogDescription>
             Invia direttamente via Gmail di studio oppure genera il link
-            pacchetto criptato (valido 7 giorni) per Outlook, Aruba, PEC o
+            pacchetto protetto (valido 7 giorni) per Outlook, Aruba, PEC o
             WhatsApp.
           </DialogDescription>
         </DialogHeader>
@@ -113,7 +113,7 @@ export function SecretarySendDialog({
           {manualResult ? (
             <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
               <p className="text-sm font-semibold text-emerald-950">
-                Pacchetto criptato pronto e registrato (valido 7 giorni)
+                Pacchetto pronto e registrato (valido 7 giorni)
               </p>
               <div className="flex items-center gap-2">
                 <Input
@@ -196,7 +196,7 @@ export function SecretarySendDialog({
             </div>
             {docs.length === 0 ? (
               <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
-                Nessun file valido sullo storage. Carica o classifica i documenti.
+                Nessun documento valido pronto per l&apos;invio. Carica o classifica i documenti.
               </p>
             ) : (
               <ul className="max-h-48 space-y-1.5 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 p-2">
@@ -326,7 +326,7 @@ export function SecretarySendDialog({
                 }
                 if (res && "legacySkipped" in res && res.legacySkipped) {
                   toast.message(
-                    `${res.legacySkipped} file Drive esclusi: ricaricali sullo storage sito`,
+                    `${res.legacySkipped} documenti meno recenti esclusi: ricaricali nella pratica`,
                   );
                 }
                 toast.success(

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   createClientFolderAction,
@@ -37,9 +37,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 
-/** Tutte le cartelle (inclusi BANCA e EUROANSA) usano AI per classificare e rinominare automaticamente i file */
-function folderUsesAi(_folderName: string): boolean {
-  return true;
+/** Tutte le cartelle usano il riconoscimento automatico per classificare e rinominare i file */
+function folderUsesAi(folderName?: string): boolean {
+  return Boolean(folderName ?? true);
 }
 
 export function FolderUploadButton({
@@ -54,6 +54,7 @@ export function FolderUploadButton({
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [pending, startTransition] = useTransition();
+  const [progressText, setProgressText] = useState<string | null>(null);
 
   return (
     <>
@@ -61,6 +62,7 @@ export function FolderUploadButton({
         ref={inputRef}
         type="file"
         multiple
+        accept=".pdf,image/*"
         className="hidden"
         onChange={(e) => {
           const list = e.target.files;
@@ -74,6 +76,7 @@ export function FolderUploadButton({
                 files,
                 subfolder: folderName,
                 skipAi: !folderUsesAi(folderName),
+                onProgress: (txt) => setProgressText(txt),
               });
               if (res.count > 0) {
                 toast.success(`${res.count} file caricati`);
@@ -91,6 +94,8 @@ export function FolderUploadButton({
                   ? err.message
                   : "Caricamento fallito. Riprova",
               );
+            } finally {
+              setProgressText(null);
             }
             router.refresh();
           });
@@ -102,7 +107,7 @@ export function FolderUploadButton({
         className="min-h-10 cursor-pointer rounded-lg bg-primary-600 font-semibold hover:bg-primary-700"
         onClick={() => inputRef.current?.click()}
       >
-        {pending ? "Caricamento..." : label}
+        {pending ? progressText || "Caricamento..." : label}
       </Button>
     </>
   );
@@ -531,10 +536,11 @@ export function MoveDocumentSelect({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [selectedFolder, setSelectedFolder] = useState(currentFolder);
-
-  useEffect(() => {
+  const [prevFolder, setPrevFolder] = useState(currentFolder);
+  if (prevFolder !== currentFolder) {
+    setPrevFolder(currentFolder);
     setSelectedFolder(currentFolder);
-  }, [currentFolder]);
+  }
 
   if (!availableFolders || availableFolders.length <= 1) return null;
 

@@ -5,7 +5,7 @@ import { db } from "@/db";
 import { appointments } from "@/db/schema";
 import { getStudioSettings } from "@/lib/studio-context";
 import { AppointmentsClient } from "@/components/dashboard/appointments-client";
-import { DEFAULT_PROVENANCE_OPTIONS } from "@/lib/economics";
+import { defaultProvenancesForStudio } from "@/lib/economics";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +36,7 @@ export default async function AppointmentsPage() {
   const provenance =
     studioSettings.provenanceOptions?.length
       ? studioSettings.provenanceOptions
-      : [...DEFAULT_PROVENANCE_OPTIONS];
+      : defaultProvenancesForStudio(session.studioId);
 
   return (
     <div className="space-y-6">

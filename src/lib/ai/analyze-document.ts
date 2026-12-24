@@ -115,6 +115,10 @@ export function buildStandardizedFileName(
   originalFileName: string,
   clientSurnameHint?: string,
   targetFolder?: string,
+  studioOptions?: {
+    isDefaultEuroansa?: boolean;
+    officeFolderName?: string | null;
+  },
 ): string {
   const ext = originalFileName.includes(".")
     ? originalFileName.slice(originalFileName.lastIndexOf("."))
@@ -133,16 +137,33 @@ export function buildStandardizedFileName(
   const surname = lockedSurname || extractedSurname || "DOC";
   const origLower = originalFileName.toLowerCase();
   const folderUpper = (targetFolder ?? "").trim().toUpperCase();
-  const isEuroansaStudioFolder =
-    !folderUpper || folderUpper === "EUROANSA" || folderUpper === "UFFICIO";
-  const customOfficeToken = !isEuroansaStudioFolder
+  const officeUpper = (studioOptions?.officeFolderName ?? "")
+    .trim()
+    .toUpperCase();
+
+  const isEuroansaStudio =
+    studioOptions?.isDefaultEuroansa === true ||
+    folderUpper === "EUROANSA" ||
+    officeUpper === "EUROANSA";
+
+  const isClientOrNonOfficeFolder =
+    !folderUpper ||
+    folderUpper.endsWith(" DOC") ||
+    folderUpper === "DOC" ||
+    folderUpper === "BANCA" ||
+    folderUpper === "IMMOBILE";
+
+  const rawOfficeSource = !isClientOrNonOfficeFolder
+    ? targetFolder ?? ""
+    : studioOptions?.officeFolderName ?? "Studio";
+
+  const customOfficeToken = !isEuroansaStudio
     ? sanitizeNamePart(
-        (targetFolder ?? "")
-          .replace(/\bmoduli\b/gi, "")
-          .trim() || "Studio",
+        rawOfficeSource.replace(/\bmoduli\b/gi, "").trim() || "Studio",
       )
     : "Euroansa";
-  const compliancePrefix = isEuroansaStudioFolder
+
+  const compliancePrefix = isEuroansaStudio
     ? "Euroansa"
     : customOfficeToken && customOfficeToken !== "NA"
       ? customOfficeToken
@@ -150,7 +171,7 @@ export function buildStandardizedFileName(
 
   // 1. Cartella Moduli Studio / EUROANSA (Signed Compliance Forms - OUTSIDE Requirements Checklist)
   if (extracted.euroansaDocType) {
-    const cleanDocKind = isEuroansaStudioFolder
+    const cleanDocKind = isEuroansaStudio
       ? extracted.euroansaDocType
       : extracted.euroansaDocType.replace(/Euroansa/gi, "Studio");
     return `${surname}_${compliancePrefix}_${cleanDocKind}${safeExt}`;
@@ -180,7 +201,8 @@ export function buildStandardizedFileName(
     folderUpper === "EUROANSA" ||
     folderUpper === "UFFICIO" ||
     folderUpper === "MODULI STUDIO" ||
-    folderUpper.includes("MODULI")
+    folderUpper.includes("MODULI") ||
+    (officeUpper && folderUpper === officeUpper)
   ) {
     const cleanPart = sanitizeNamePart(originalFileName.replace(/\.[^/.]+$/, "")).toUpperCase();
     return `${surname}_${compliancePrefix}_${cleanPart || "Modulo"}${safeExt}`;

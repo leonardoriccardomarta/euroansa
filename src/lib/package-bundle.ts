@@ -1,7 +1,7 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { applications, documents, secretarySendLogs } from "@/db/schema";
-import { isEuroansaFolder } from "@/lib/config/documents";
+import { isBancaFolder, isEuroansaFolder } from "@/lib/config/documents";
 import { DEFAULT_EUROANSA_STUDIO_ID } from "@/lib/config/studio-config";
 import { getStudioConfigAndFolder } from "@/lib/studio-context";
 import { downloadBlob } from "@/lib/storage/blob";
@@ -35,7 +35,7 @@ export async function loadPackageFileBuffer(
   if (!auth) {
     const connected = await listConnectedGoogleUsers(effectiveStudioId);
     if (!connected[0]) {
-      throw new Error("File non disponibile nello storage");
+      throw new Error("File non disponibile nell'archivio");
     }
     auth = oauthClientFromRefreshToken(connected[0].googleRefreshToken);
   }
@@ -53,10 +53,15 @@ export type PackageBundleResult =
   | {
       status: "ok";
       app: typeof applications.$inferSelect;
+      studioName: string | null;
       files: PackageFile[];
       legacyCount: number;
     }
-  | { status: "expired"; app: typeof applications.$inferSelect }
+  | {
+      status: "expired";
+      app: typeof applications.$inferSelect;
+      studioName: string | null;
+    }
   | { status: "invalid" };
 
 export async function getPackageBundle(
@@ -88,15 +93,16 @@ export async function getPackageBundle(
     return { status: "invalid" };
   }
 
-  const expiresAt =
-    sendLog?.packageExpiresAt ?? app.packageTokenExpiresAt ?? null;
-  if (expiresAt && expiresAt.getTime() < Date.now()) {
-    return { status: "expired", app };
-  }
-
   const studioCfg = await getStudioConfigAndFolder(
     app.studioId ?? DEFAULT_EUROANSA_STUDIO_ID,
   );
+  const studioName = studioCfg.studio?.name ?? null;
+
+  const expiresAt =
+    sendLog?.packageExpiresAt ?? app.packageTokenExpiresAt ?? null;
+  if (expiresAt && expiresAt.getTime() < Date.now()) {
+    return { status: "expired", app, studioName };
+  }
 
   const docs = await db
     .select()
@@ -141,6 +147,7 @@ export async function getPackageBundle(
     }
     const include =
       doc.isValid ||
+      isBancaFolder(doc.storageSubfolder) ||
       isEuroansaFolder(doc.storageSubfolder ?? "", studioCfg.officeFolderName);
     if (!include) continue;
     files.push({
@@ -171,6 +178,7 @@ export async function getPackageBundle(
   return {
     status: "ok",
     app,
+    studioName,
     files,
     legacyCount,
   };

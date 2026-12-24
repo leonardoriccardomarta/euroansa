@@ -97,10 +97,13 @@ export function StudioSignupForm({
   return (
     <div className="min-h-screen bg-slate-50">
       <div className="mx-auto flex max-w-md flex-col justify-center px-4 py-12">
-        <div className="mb-6 flex items-center gap-3">
+        <Link
+          href="/"
+          className="mb-6 flex items-center gap-3 transition hover:opacity-90"
+        >
           <Image
-            src="/favicon.jpg"
-            alt=""
+            src="/icon-192.png"
+            alt={APP_NAME}
             width={44}
             height={44}
             className="h-11 w-11 rounded-xl shadow-md"
@@ -110,7 +113,7 @@ export function StudioSignupForm({
             <p className="text-lg font-bold text-slate-900">{APP_NAME}</p>
             <p className="text-sm text-slate-500">{APP_TAGLINE}</p>
           </div>
-        </div>
+        </Link>
 
         <div className="rounded-xl border border-slate-200 bg-white p-7 shadow-lg">
           <div className="flex items-center gap-2 text-primary-700">
@@ -268,6 +271,16 @@ export function StudioSignupForm({
             </Link>
           </div>
         </div>
+
+        <p className="mt-5 space-x-3 text-center text-xs font-medium text-slate-600">
+          <Link href="/privacy" className="underline hover:text-slate-900">
+            Informativa sulla privacy
+          </Link>
+          <span>·</span>
+          <Link href="/terms" className="underline hover:text-slate-900">
+            Termini di servizio
+          </Link>
+        </p>
       </div>
     </div>
   );

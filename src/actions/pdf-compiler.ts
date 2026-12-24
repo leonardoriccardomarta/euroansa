@@ -222,13 +222,17 @@ export async function getClientFoldersForCompilerAction(): Promise<
 export async function getPracticeDossierAction(
   applicationId: string,
   forceRefresh = false,
+  cacheOnly = false,
 ): Promise<
   { ok: true; dossier: PracticeMasterDossier } | { ok: false; error: string }
 > {
   const session = await requireSession();
   const access = await assertCanAccessApplication(applicationId, session);
   if (!access.ok) return access;
-  return await buildPracticeMasterDossier(applicationId, { forceRefresh });
+  return await buildPracticeMasterDossier(applicationId, {
+    forceRefresh,
+    cacheOnly,
+  });
 }
 
 /**
@@ -328,7 +332,7 @@ export async function getPracticePdfTemplatesAction(
 }
 
 /**
- * 2c. Carica un PDF già presente in una cartella della pratica direttamente da Cloudflare R2
+ * 2c. Carica un PDF già presente in una cartella della pratica
  */
 export async function loadPracticeDocumentPdfAction(
   applicationId: string,
@@ -360,7 +364,7 @@ export async function loadPracticeDocumentPdfAction(
     .limit(1);
 
   if (!doc || !doc.driveFileId) {
-    return { ok: false, error: "File PDF non trovato in archivio R2." };
+    return { ok: false, error: "File PDF non trovato nell'archivio della pratica." };
   }
 
   try {
@@ -1146,7 +1150,7 @@ export async function analyzePdfForCompilationAction(
       if (ai) {
         const [mappedRes, visualSigsRes] = await Promise.allSettled([
           mapAcroFormWithGemini({ ai, descriptors, dossier }),
-          acroSignatureSlots.length === 0
+          signaturesAllowed && acroSignatureSlots.length === 0
             ? detectVisualSignatureSlotsWithGemini({
                 ai,
                 pdfBytes,
@@ -1161,6 +1165,7 @@ export async function analyzePdfForCompilationAction(
           aiMap = mappedRes.value;
         }
         if (
+          signaturesAllowed &&
           acroSignatureSlots.length === 0 &&
           visualSigsRes.status === "fulfilled"
         ) {
@@ -1168,7 +1173,7 @@ export async function analyzePdfForCompilationAction(
         }
       }
 
-      if (acroSignatureSlots.length > 0) {
+      if (signaturesAllowed && acroSignatureSlots.length > 0) {
         finalSignatureSlots = acroSignatureSlots;
       }
 
@@ -1225,7 +1230,7 @@ export async function analyzePdfForCompilationAction(
         return {
           ok: false,
           error:
-            "Il PDF è statico/scansionato e GEMINI_API_KEY non è configurata sul server.",
+            "Servizio di compilazione per PDF scansionati temporaneamente non disponibile. Riprova tra qualche istante.",
         };
       }
 
@@ -1259,14 +1264,14 @@ export async function analyzePdfForCompilationAction(
       (f) => f.kind === "checkbox",
     ).length;
     const combCount = finalFields.filter((f) => f.layout === "comb").length;
-    const combNotice = combCount > 0 ? ` · ${combCount} griglie a quadretti` : "";
+    const combNotice = combCount > 0 ? ` · ${combCount} campi a caselle` : "";
     const sigNotice =
       finalSignatureSlots.length > 0
         ? ` · ${finalSignatureSlots.length} spazi firma`
         : "";
     const manualNotice =
       manualReviewCount > 0
-        ? ` · ${manualReviewCount} a tua scelta`
+        ? ` · ${manualReviewCount} da verificare`
         : "";
 
     return {
@@ -1279,7 +1284,7 @@ export async function analyzePdfForCompilationAction(
       filledFieldsCount: rendered.filledFieldsCount,
       stampedSignaturesCount: rendered.stampedSignaturesCount,
       manualReviewCount,
-      message: `Rilevati ${finalFields.length} spazi (${crocetteCount} crocette${combNotice})${sigNotice}${manualNotice}.`,
+      message: `Compilati ${finalFields.length} campi (${crocetteCount} crocette${combNotice})${sigNotice}${manualNotice}.`,
     };
   } catch (err) {
     console.error("[analyzePdfForCompilationAction] error:", err);

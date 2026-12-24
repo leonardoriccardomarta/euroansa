@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { Suspense, useTransition } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -25,12 +25,14 @@ import {
   switchSuperAdminStudioAction,
 } from "@/actions/auth";
 import { NavLink } from "@/components/layout/nav-link";
+import { AppTour } from "@/components/onboarding/app-tour";
 import { APP_NAME } from "@/lib/brand";
 import { cn } from "@/lib/utils";
 
 type NavItem = {
   href: string;
   label: string;
+  mobileLabel?: string;
   icon: React.ComponentType<{ className?: string }>;
   tourId?: string;
 };
@@ -48,6 +50,7 @@ export function AppShell({
   isSuperAdmin = false,
   activeStudio = null,
   allStudios = [],
+  tutorialDone = true,
 }: {
   children: React.ReactNode;
   userName: string;
@@ -68,6 +71,7 @@ export function AppShell({
         {
           href: "/dashboard/appointments",
           label: "Appuntamenti",
+          mobileLabel: "Agenda",
           icon: CalendarDays,
         },
         {
@@ -91,7 +95,7 @@ export function AppShell({
             icon: ShieldCheck,
           },
         ]
-      : []),
+    : []),
     {
       href: "/dashboard",
       label: "Pratiche",
@@ -114,6 +118,7 @@ export function AppShell({
     {
       href: "/dashboard/pdf-compiler",
       label: "Compila documenti",
+      mobileLabel: "Compila",
       icon: FilePenLine,
       tourId: "nav-pdf-compiler",
     },
@@ -132,6 +137,7 @@ export function AppShell({
           {
             href: "/dashboard/settings",
             label: "Impostazioni",
+            mobileLabel: "Studio",
             icon: Settings,
             tourId: "nav-settings",
           },
@@ -178,6 +184,7 @@ export function AppShell({
             <div className="flex min-w-0 items-center gap-3">
               <NavLink
                 href={isSuperAdmin ? "/dashboard/centrale" : "/dashboard"}
+                aria-label={APP_NAME}
                 className="flex shrink-0 items-center gap-2.5 font-bold text-slate-900 active:scale-95"
               >
                 <Image
@@ -209,7 +216,7 @@ export function AppShell({
                   </select>
                 </div>
               ) : activeStudio ? (
-                <span className="inline-flex max-w-[200px] items-center gap-1.5 truncate rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700">
+                <span className="inline-flex max-w-[180px] items-center gap-1.5 truncate rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-700 sm:max-w-[220px]">
                   <Building2 className="h-3.5 w-3.5 shrink-0 text-primary-600" />
                   <span className="truncate">{activeStudio.name}</span>
                 </span>
@@ -226,6 +233,13 @@ export function AppShell({
                       : userName || "Operatore"}
                 </span>
                 <div className="mt-0.5 flex items-center gap-1.5">
+                  <Link
+                    className="font-medium text-primary-700 hover:text-primary-800 hover:underline"
+                    href={`${pathname}?tour=1`}
+                  >
+                    Guida
+                  </Link>
+                  <span>·</span>
                   <Link className="hover:text-slate-800 hover:underline" href="/privacy">
                     Privacy
                   </Link>
@@ -280,7 +294,10 @@ export function AppShell({
         {children}
       </main>
 
-      <nav className="fixed bottom-0 left-0 right-0 z-40 flex gap-1 overflow-x-auto border-t border-slate-200 bg-white/95 px-2 pb-[env(safe-area-inset-bottom)] pt-1 backdrop-blur md:hidden">
+      <nav
+        aria-label="Navigazione mobile"
+        className="fixed bottom-0 left-0 right-0 z-40 flex gap-0.5 overflow-x-auto border-t border-slate-200 bg-white/95 px-1.5 pb-[env(safe-area-inset-bottom)] pt-1 backdrop-blur md:hidden"
+      >
         {nav.map((item) => {
           const active = isActive(item.href);
           const Icon = item.icon;
@@ -290,18 +307,26 @@ export function AppShell({
               href={item.href}
               data-tour={item.tourId}
               className={cn(
-                "flex min-h-14 min-w-[4.75rem] shrink-0 flex-col items-center justify-center gap-1 rounded-lg px-2 text-[10px] font-semibold active:scale-95",
+                "flex min-h-14 min-w-[4.15rem] shrink-0 flex-col items-center justify-center gap-1 rounded-lg px-1.5 text-[10px] font-semibold active:scale-95",
                 active
                   ? "bg-primary-50 text-primary-700"
                   : "text-slate-500",
               )}
             >
               <Icon className="h-5 w-5" />
-              <span className="leading-none">{item.label}</span>
+              <span className="max-w-[4.5rem] truncate leading-none">
+                {item.mobileLabel ?? item.label}
+              </span>
             </NavLink>
           );
         })}
       </nav>
+
+      {!isSuperAdmin ? (
+        <Suspense fallback={null}>
+          <AppTour isAdmin={isAdmin} tutorialDone={tutorialDone} />
+        </Suspense>
+      ) : null}
     </div>
   );
 }

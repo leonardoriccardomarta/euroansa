@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import { GripVertical } from "lucide-react";
 import type { Document } from "@/db/schema";
 import { DOCUMENT_TYPE_LABELS } from "@/lib/config/documents";
@@ -21,14 +22,28 @@ export function DraggableFolderFilesList({
   initialDocuments: Document[];
   availableFolders: string[];
 }) {
+  const router = useRouter();
   const [docs, setDocs] = useState<Document[]>(initialDocuments);
+  const [prevInitialDocs, setPrevInitialDocs] = useState(initialDocuments);
+  if (prevInitialDocs !== initialDocuments) {
+    setPrevInitialDocs(initialDocuments);
+    setDocs(initialDocuments);
+  }
   const [draggedId, setDraggedId] = useState<string | null>(null);
   const [dragOverId, setDragOverId] = useState<string | null>(null);
   const [, startTransition] = useTransition();
 
+  const hasPendingAnalysis = docs.some(
+    (d) => d.analysisStatus === "pending" || d.analysisStatus === "processing",
+  );
+
   useEffect(() => {
-    setDocs(initialDocuments);
-  }, [initialDocuments]);
+    if (!hasPendingAnalysis) return;
+    const timer = window.setInterval(() => {
+      router.refresh();
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [hasPendingAnalysis, router]);
 
   const handleDragStart = (e: React.DragEvent, id: string) => {
     e.dataTransfer.setData("text/plain", id);
@@ -87,6 +102,12 @@ export function DraggableFolderFilesList({
         const isDragOver = dragOverId === doc.id;
         const labelText =
           doc.customLabel || DOCUMENT_TYPE_LABELS[doc.documentType] || doc.documentType;
+        const statusSuffix =
+          doc.analysisStatus === "pending" || doc.analysisStatus === "processing"
+            ? ", in analisi…"
+            : doc.isValid
+              ? ""
+              : ", da verificare";
 
         return (
           <div
@@ -117,7 +138,7 @@ export function DraggableFolderFilesList({
                 name={doc.renamedFileName}
                 downloadUrl={doc.driveFileUrl}
                 legacyDrive={isLegacyDriveKey(doc.driveFileId)}
-                meta={`${labelText}${doc.isValid ? "" : ", da verificare"}`}
+                meta={`${labelText}${statusSuffix}`}
                 availableFolders={availableFolders}
                 currentFolder={folderName}
               />

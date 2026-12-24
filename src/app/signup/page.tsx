@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { inspectStudioInviteAction } from "@/actions/auth";
 import {
@@ -7,6 +8,10 @@ import {
 import { getSession } from "@/lib/auth";
 
 export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Attiva Invito Studio",
+};
 
 export default async function SignupPage({
   searchParams,

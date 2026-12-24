@@ -1,8 +1,9 @@
+import Image from "next/image";
 import Link from "next/link";
 import { APP_NAME } from "@/lib/brand";
 
 export const metadata = {
-  title: `Informativa sulla privacy · ${APP_NAME}`,
+  title: "Informativa sulla privacy",
   description: `Informativa privacy di ${APP_NAME}`,
 };
 
@@ -10,10 +11,20 @@ export default function PrivacyPage() {
   return (
     <div className="min-h-screen bg-slate-50 px-4 py-12">
       <article className="mx-auto max-w-3xl rounded-2xl border border-slate-200 bg-white p-8 shadow-sm md:p-10">
-        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-          {APP_NAME}
-        </p>
-        <h1 className="mt-2 text-3xl font-bold text-slate-900">
+        <Link
+          href="/"
+          className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-600 hover:text-slate-900"
+        >
+          <Image
+            src="/icon-192.png"
+            alt={APP_NAME}
+            width={24}
+            height={24}
+            className="h-6 w-6 rounded-md shadow-2xs"
+          />
+          <span>{APP_NAME}</span>
+        </Link>
+        <h1 className="mt-3 text-3xl font-bold text-slate-900">
           Informativa sulla privacy
         </h1>
         <p className="mt-1 text-sm text-slate-500">
@@ -170,12 +181,16 @@ export default function PrivacyPage() {
         </div>
 
         <p className="mt-10 border-t border-slate-100 pt-6 text-sm text-slate-500">
+          <Link href="/" className="text-primary-700 underline">
+            Torna alla home
+          </Link>
+          {" · "}
           <Link href="/terms" className="text-primary-700 underline">
             Termini di servizio
           </Link>
           {" · "}
           <Link href="/dashboard" className="text-primary-700 underline">
-            Torna alla dashboard
+            Area Studio
           </Link>
         </p>
       </article>

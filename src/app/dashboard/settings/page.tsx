@@ -12,7 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import {
   DEFAULT_COLLABORATOR_SHARE,
-  DEFAULT_PROVENANCE_OPTIONS,
+  defaultProvenancesForStudio,
 } from "@/lib/economics";
 import { ChangeOwnPasswordCard } from "@/components/dashboard/change-password-card";
 
@@ -43,7 +43,7 @@ export default async function SettingsPage({
   const provenances =
     settings?.provenanceOptions?.length
       ? settings.provenanceOptions.join("\n")
-      : DEFAULT_PROVENANCE_OPTIONS.join("\n");
+      : defaultProvenancesForStudio(session.studioId).join("\n");
 
   return (
     <div className="mx-auto max-w-lg space-y-8">

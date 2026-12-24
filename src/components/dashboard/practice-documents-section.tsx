@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useMemo, useState, useTransition } from "react";
+import { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import {
   AlertCircle,
   CheckCircle2,
@@ -24,6 +25,7 @@ import { AcceptDocumentAnyway } from "@/components/dashboard/accept-document-any
 import { ClassifyUnknownDoc } from "@/components/dashboard/classify-unknown-doc";
 import { DeletePracticeDoc } from "@/components/dashboard/delete-practice-doc";
 import { DocumentPreviewButton } from "@/components/dashboard/document-preview";
+import { DocumentUpload } from "@/components/dashboard/document-upload";
 import { EditCustomLabelDialog } from "@/components/dashboard/edit-custom-label-dialog";
 import {
   CreateFolderForm,
@@ -51,6 +53,7 @@ function DocRow({
   presentTypes,
   allFolders,
   currentFolder,
+  officeFolderName,
   isDragging,
   isDragOver,
   onDragStart,
@@ -72,6 +75,7 @@ function DocRow({
   presentTypes: Set<DocumentType>;
   allFolders?: string[];
   currentFolder?: string;
+  officeFolderName?: string;
   isDragging?: boolean;
   isDragOver?: boolean;
   onDragStart?: (e: React.DragEvent) => void;
@@ -92,7 +96,7 @@ function DocRow({
     allowClassify &&
     (classifyOptions.length > 0 ||
       isBancaFolder(currentFolder) ||
-      isEuroansaFolder(currentFolder));
+      isEuroansaFolder(currentFolder, officeFolderName));
   const showAccept =
     allowClassify &&
     !doc.isValid &&
@@ -268,6 +272,7 @@ function DocRow({
                   options={classifyOptions}
                   currentFolder={currentFolder}
                   currentType={doc.documentType}
+                  officeFolderName={officeFolderName}
                   onClassified={(newType, newFileName, customLabel) =>
                     onClassify?.(doc.id, newType, newFileName, customLabel)
                   }
@@ -448,6 +453,24 @@ export function PracticeDocumentsSection({
   const [draggedDocId, setDraggedDocId] = useState<string | null>(null);
   const [dragOverDocId, setDragOverDocId] = useState<string | null>(null);
   const [, startTransition] = useTransition();
+  const router = useRouter();
+
+  const hasPendingAnalysis = useMemo(
+    () =>
+      docs.some(
+        (d) =>
+          d.analysisStatus === "pending" || d.analysisStatus === "processing",
+      ),
+    [docs],
+  );
+
+  useEffect(() => {
+    if (!hasPendingAnalysis) return;
+    const timer = setInterval(() => {
+      router.refresh();
+    }, 4000);
+    return () => clearInterval(timer);
+  }, [hasPendingAnalysis, router]);
 
   // Zero-delay optimistic mutations across practice documents
   const handleMoveDocument = useCallback((docId: string, targetFolder: string) => {
@@ -675,6 +698,8 @@ export function PracticeDocumentsSection({
         />
       </div>
 
+      <DocumentUpload applicationId={applicationId} />
+
       <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <CreateFolderForm applicationId={applicationId} />
       </div>
@@ -753,6 +778,7 @@ export function PracticeDocumentsSection({
                       presentTypes={folderPresentTypes}
                       allFolders={combinedFolders}
                       currentFolder={label}
+                      officeFolderName={officeFolderName}
                       isDragging={draggedDocId === doc.id}
                       isDragOver={dragOverDocId === doc.id}
                       onDragStart={(e) => handleDragStart(e, doc.id)}

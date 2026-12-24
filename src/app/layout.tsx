@@ -39,7 +39,7 @@ const SITE_URL =
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: `${APP_NAME} — Gestionale Istruttoria Mutui & Compilazione PDF AI per Mediatori Creditizi`,
+    default: `${APP_NAME} — Gestionale per Mediatori Creditizi e Broker Mutui`,
     template: `%s · ${APP_NAME}`,
   },
   description:
@@ -64,9 +64,9 @@ export const metadata: Metadata = {
     locale: "it_IT",
     url: SITE_URL,
     siteName: APP_NAME,
-    title: `${APP_NAME} — L'istruttoria mutuo pronta in pochi minuti per Studi di Mediazione Creditizia`,
+    title: `${APP_NAME} — Gestionale per Studi di Mediazione Creditizia e Broker Mutui`,
     description:
-      "Riordino automatico documenti cliente, controllo scadenze e redditi, compilazione automatica moduli PDF bancari/CONSAP/Privacy e invio pacchetto criptato alla segreteria.",
+      "Riordino automatico documenti cliente, controllo scadenze e redditi, compilazione automatica moduli PDF bancari/CONSAP/Privacy e invio pacchetto protetto alla segreteria.",
     images: [
       {
         url: "/icon.jpg",
