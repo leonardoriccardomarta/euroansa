@@ -1,7 +1,10 @@
 import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { bankPolicies, studios } from "@/db/schema";
-import { BANK_POLICY_SEEDS } from "@/lib/banks/seed-policies";
+import {
+  getBankPolicySeedsForStudio,
+  hasEuroansaLocalBankContacts,
+} from "@/lib/banks/seed-policies";
 import {
   DEFAULT_EUROANSA_STUDIO_ID,
   type StudioCustomConfig,
@@ -10,6 +13,7 @@ import {
 /**
  * Upsert completo dal seed (per slug e studio). Aggiorna summary/rows/detailText/sortOrder
  * e inserisce banche mancanti (rispettando eventuali `enabledBanks` dello studio).
+ * Euroansa Inzago riceve il seed completo con referenti locali; gli altri studi ricevono il catalogo nazionale pulito.
  */
 export async function syncBankPoliciesFromSeed(
   studioId = DEFAULT_EUROANSA_STUDIO_ID,
@@ -19,6 +23,8 @@ export async function syncBankPoliciesFromSeed(
 }> {
   let inserted = 0;
   let updated = 0;
+  const studioSeeds = getBankPolicySeedsForStudio(studioId);
+
   const [studioRow] = await db
     .select({ config: studios.config })
     .from(studios)
@@ -39,7 +45,7 @@ export async function syncBankPoliciesFromSeed(
     existing.map((r) => [r.bankName.toLowerCase(), r]),
   );
 
-  for (const seed of BANK_POLICY_SEEDS) {
+  for (const seed of studioSeeds) {
     if (
       filterSet &&
       !filterSet.has(seed.slug.toLowerCase()) &&
@@ -84,10 +90,13 @@ export async function syncBankPoliciesFromSeed(
 
 /**
  * Se vuoto / seed vecchio / manca dettaglio tab per questo studio: sincronizza dal seed.
+ * Per studi diversi da Euroansa Inzago, ripulisce automaticamente eventuali referenti locali
+ * ereditati da un seed precedente senza toccare banche custom dello studio.
  */
 export async function ensureBankPolicySeed(
   studioId = DEFAULT_EUROANSA_STUDIO_ID,
 ): Promise<number> {
+  const studioSeeds = getBankPolicySeedsForStudio(studioId);
   const existing = await db
     .select()
     .from(bankPolicies)
@@ -104,7 +113,7 @@ export async function ensureBankPolicySeed(
       .filter(Boolean);
     const filterSet = enabledBanks.length > 0 ? new Set(enabledBanks) : null;
 
-    const toInsert = BANK_POLICY_SEEDS.filter((b) =>
+    const toInsert = studioSeeds.filter((b) =>
       filterSet
         ? filterSet.has(b.slug.toLowerCase()) ||
           filterSet.has(b.bankName.toLowerCase())
@@ -126,6 +135,35 @@ export async function ensureBankPolicySeed(
     return toInsert.length;
   }
 
+  if (studioId !== DEFAULT_EUROANSA_STUDIO_ID) {
+    const nationalBySlug = new Map(studioSeeds.map((s) => [s.slug, s]));
+    let cleanedCount = 0;
+    for (const row of existing) {
+      const cleanSeed = nationalBySlug.get(row.slug);
+      if (!cleanSeed) continue;
+      const rowHasLocal =
+        hasEuroansaLocalBankContacts(row.summary) ||
+        hasEuroansaLocalBankContacts(row.detailText) ||
+        (Array.isArray(row.rows) &&
+          row.rows.some((r) => hasEuroansaLocalBankContacts(r.value)));
+      if (!rowHasLocal) continue;
+
+      await db
+        .update(bankPolicies)
+        .set({
+          summary: cleanSeed.summary,
+          rows: cleanSeed.rows,
+          detailText: cleanSeed.detailText ?? null,
+          updatedAt: new Date(),
+        })
+        .where(
+          and(eq(bankPolicies.id, row.id), eq(bankPolicies.studioId, studioId)),
+        );
+      cleanedCount += 1;
+    }
+    return cleanedCount;
+  }
+
   const maxRows = Math.max(
     ...existing.map((e) => (Array.isArray(e.rows) ? e.rows.length : 0)),
     0,
@@ -135,7 +173,7 @@ export async function ensureBankPolicySeed(
   );
   const missingDetail = existing.every((e) => !e.detailText);
 
-  if (studioId === DEFAULT_EUROANSA_STUDIO_ID && (maxRows < 20 || !hasIntesa || missingDetail)) {
+  if (maxRows < 20 || !hasIntesa || missingDetail) {
     const { inserted, updated } = await syncBankPoliciesFromSeed(studioId);
     return inserted + updated;
   }

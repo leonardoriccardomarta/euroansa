@@ -11,7 +11,7 @@ import {
   type SystemSettings,
   type UserRole,
 } from "@/db/schema";
-import { BANK_POLICY_SEEDS } from "@/lib/banks/seed-policies";
+import { getBankPolicySeedsForStudio } from "@/lib/banks/seed-policies";
 import {
   DEFAULT_EUROANSA_STUDIO_ID,
   resolveStudioOfficeFolderName,
@@ -181,9 +181,10 @@ export async function syncStudioBanksFromSelection(params: {
   customBankNames?: string[];
 }): Promise<{ activeSlugs: string[] }> {
   const { studioId } = params;
-  const seedBySlug = new Map(BANK_POLICY_SEEDS.map((b) => [b.slug, b]));
+  const studioSeeds = getBankPolicySeedsForStudio(studioId);
+  const seedBySlug = new Map(studioSeeds.map((b) => [b.slug, b]));
   const seedByName = new Map(
-    BANK_POLICY_SEEDS.map((b) => [b.bankName.toLowerCase(), b]),
+    studioSeeds.map((b) => [b.bankName.toLowerCase(), b]),
   );
 
   const selectedSet = new Set(
@@ -201,7 +202,7 @@ export async function syncStudioBanksFromSelection(params: {
 
   const desiredSlugs = new Set<string>();
 
-  for (const seed of BANK_POLICY_SEEDS) {
+  for (const seed of studioSeeds) {
     const match =
       selectedSet.has(seed.slug.toLowerCase()) ||
       selectedSet.has(seed.bankName.toLowerCase());
