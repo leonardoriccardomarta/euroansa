@@ -411,6 +411,21 @@ body:has(.pp-landing) {
   transform: translateY(-1px);
 }
 
+@media (max-width: 639px) {
+  .pp-eyebrow {
+    font-size: 0.6875rem;
+  }
+
+  .pp-btn-primary,
+  .pp-btn-secondary {
+    gap: 0.375rem;
+    min-height: 2.375rem;
+    padding: 0.5rem 1rem;
+    border-radius: 0.625rem;
+    font-size: 0.78125rem;
+  }
+}
+
 .pp-comb-strip {
   display: inline-flex;
   flex-wrap: nowrap;

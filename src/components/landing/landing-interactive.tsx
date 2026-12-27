@@ -761,7 +761,7 @@ export function LandingDemoRequestForm() {
   return (
     <form
       id="form-richiesta-demo"
-      className="pp-paper-surface space-y-3.5 p-4 sm:space-y-4 sm:p-8"
+      className="pp-paper-surface space-y-2.5 p-3.5 sm:space-y-4 sm:p-7"
       onSubmit={async (e) => {
         e.preventDefault();
         if (sending) return;
@@ -800,15 +800,15 @@ export function LandingDemoRequestForm() {
         className="hidden"
       />
       {sent ? (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3.5 text-sm font-medium text-emerald-800">
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-xs font-medium text-emerald-800 sm:p-3.5 sm:text-sm">
           Grazie! Abbiamo ricevuto la tua richiesta e ti contatteremo presto.
         </div>
       ) : null}
-      <div className="grid gap-3.5 sm:grid-cols-2 sm:gap-4">
+      <div className="grid gap-2.5 sm:grid-cols-2 sm:gap-4">
         <div>
           <label
             htmlFor="input-demo-studio"
-            className="block text-xs font-semibold uppercase tracking-wide text-slate-700"
+            className="block text-[10px] font-semibold uppercase tracking-wide text-slate-600 sm:text-xs sm:text-slate-700"
           >
             Nome Studio / Agenzia
           </label>
@@ -819,14 +819,14 @@ export function LandingDemoRequestForm() {
             value={studioName}
             onChange={(e) => setStudioName(e.target.value)}
             placeholder="Es. Studio Credito Milano"
-            className="mt-1 h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+            className="mt-1 h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 placeholder:text-xs placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 sm:h-10 sm:px-3.5 sm:text-sm sm:placeholder:text-sm"
           />
         </div>
 
         <div>
           <label
             htmlFor="input-demo-city"
-            className="block text-xs font-semibold uppercase tracking-wide text-slate-700"
+            className="block text-[10px] font-semibold uppercase tracking-wide text-slate-600 sm:text-xs sm:text-slate-700"
           >
             Città
           </label>
@@ -837,16 +837,16 @@ export function LandingDemoRequestForm() {
             value={city}
             onChange={(e) => setCity(e.target.value)}
             placeholder="Es. Milano, Roma, Torino…"
-            className="mt-1 h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+            className="mt-1 h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 placeholder:text-xs placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 sm:h-10 sm:px-3.5 sm:text-sm sm:placeholder:text-sm"
           />
         </div>
       </div>
 
-      <div className="grid gap-3.5 sm:grid-cols-2 sm:gap-4">
+      <div className="grid gap-2.5 sm:grid-cols-2 sm:gap-4">
         <div>
           <label
             htmlFor="select-demo-brokers"
-            className="block text-xs font-semibold uppercase tracking-wide text-slate-700"
+            className="block text-[10px] font-semibold uppercase tracking-wide text-slate-600 sm:text-xs sm:text-slate-700"
           >
             Numero di Broker nello Studio
           </label>
@@ -854,7 +854,7 @@ export function LandingDemoRequestForm() {
             id="select-demo-brokers"
             value={teamSize}
             onChange={(e) => setTeamSize(e.target.value)}
-            className="mt-1 h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+            className="mt-1 h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 sm:h-10 sm:px-3 sm:text-sm"
           >
             <option value="1 broker (Studio singolo)">
               1 broker (Studio singolo)
@@ -870,7 +870,7 @@ export function LandingDemoRequestForm() {
         <div>
           <label
             htmlFor="input-demo-contact"
-            className="block text-xs font-semibold uppercase tracking-wide text-slate-700"
+            className="block text-[10px] font-semibold uppercase tracking-wide text-slate-600 sm:text-xs sm:text-slate-700"
           >
             Email o Telefono di riferimento
           </label>
@@ -881,7 +881,7 @@ export function LandingDemoRequestForm() {
             value={contact}
             onChange={(e) => setContact(e.target.value)}
             placeholder="nome@tuostudio.it · +39 333…"
-            className="mt-1 h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+            className="mt-1 h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 placeholder:text-xs placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 sm:h-10 sm:px-3.5 sm:text-sm sm:placeholder:text-sm"
           />
         </div>
       </div>
@@ -889,7 +889,7 @@ export function LandingDemoRequestForm() {
       <div>
         <label
           htmlFor="textarea-demo-notes"
-          className="block text-xs font-semibold uppercase tracking-wide text-slate-700"
+          className="block text-[10px] font-semibold uppercase tracking-wide text-slate-600 sm:text-xs sm:text-slate-700"
         >
           Personalizzazioni desiderate (opzionale)
         </label>
@@ -899,19 +899,19 @@ export function LandingDemoRequestForm() {
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
           placeholder="Es. struttura sottocartelle, moduli PDF da automatizzare, banche principali…"
-          className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs text-slate-900 placeholder:text-xs placeholder:text-slate-400 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15 sm:p-3 sm:text-sm sm:placeholder:text-sm"
         />
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1 sm:gap-3 sm:pt-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 sm:gap-3 sm:pt-2">
         <button
           id="btn-submit-demo-email"
           type="submit"
           className="pp-btn-primary w-full sm:w-auto"
         >
-          <Send className="h-4 w-4" />
+          <Send className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
           {sending ? "Invio in corso…" : "Richiedi una demo"}
-          <ArrowRight className="h-4 w-4" />
+          <ArrowRight className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
         </button>
 
         <button
@@ -929,29 +929,29 @@ export function LandingDemoRequestForm() {
               toast.error("Impossibile copiare automaticamente");
             }
           }}
-          className="pp-btn-secondary w-full text-xs sm:w-auto"
+          className="pp-btn-secondary w-full sm:w-auto sm:text-xs"
         >
           {copied ? (
             <>
-              <Check className="h-4 w-4 text-emerald-600" />
+              <Check className="h-3.5 w-3.5 text-emerald-600 sm:h-4 sm:w-4" />
               Riepilogo copiato
             </>
           ) : (
             <>
-              <Copy className="h-4 w-4 text-slate-500" />
+              <Copy className="h-3.5 w-3.5 text-slate-500 sm:h-4 sm:w-4" />
               Copia dati richiesta
             </>
           )}
         </button>
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-slate-100 pt-2.5 text-[11px] text-slate-500 sm:text-xs">
-        <span className="inline-flex items-center gap-1.5">
-          <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
+      <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 border-t border-slate-100 pt-2 text-[11px] text-slate-500 sm:gap-x-4 sm:pt-2.5 sm:text-xs">
+        <span className="inline-flex items-center gap-1">
+          <ShieldCheck className="h-3 w-3 text-emerald-600 sm:h-3.5 sm:w-3.5" />
           Configurazione chiavi in mano
         </span>
-        <span className="inline-flex items-center gap-1.5">
-          <Mail className="h-3.5 w-3.5 text-blue-700" />
+        <span className="inline-flex items-center gap-1">
+          <Mail className="h-3 w-3 text-blue-700 sm:h-3.5 sm:w-3.5" />
           supporto@prontopratica.app
         </span>
         <span className="hidden items-center gap-1.5 sm:inline-flex">

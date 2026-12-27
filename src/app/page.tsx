@@ -532,9 +532,10 @@ export default function LandingPage() {
                 <details
                   key={item.q}
                   id={`faq-item-${idx + 1}`}
-                  className="pp-faq-item group rounded-xl border border-slate-200 bg-white px-4 py-3.5 shadow-2xs sm:px-5 sm:py-4"
+                  open={idx === 0}
+                  className="pp-faq-item group rounded-xl border border-slate-200 bg-white px-3.5 py-3 shadow-2xs sm:px-5 sm:py-4"
                 >
-                  <summary className="flex list-none items-center justify-between gap-3 text-left text-sm font-bold text-slate-950 sm:gap-4 sm:text-base">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-left text-sm font-bold text-slate-950 sm:gap-4 sm:text-base">
                     <span>{item.q}</span>
                     <ChevronDown className="h-4 w-4 shrink-0 text-slate-500 transition-transform group-open:rotate-180" />
                   </summary>
