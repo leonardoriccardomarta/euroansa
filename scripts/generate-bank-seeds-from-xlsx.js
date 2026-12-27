@@ -22,7 +22,6 @@ const SHEET_TO_BANK = {
   BPM: "BPM",
   VALSABBINA: "VALSABBINA",
   BPER: "BPER",
-  INTESA: "INTESA",
   BCC: "BCC",
   BTL: "BTL",
 };
@@ -43,7 +42,6 @@ const SORT = [
   "BTL",
   "UNICREDIT",
   "BCC",
-  "INTESA",
 ];
 
 const LABEL_FIX = {

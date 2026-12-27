@@ -377,29 +377,29 @@ export function LandingWorkflowSimulator() {
                 <div className="mt-2 grid gap-2 text-xs sm:grid-cols-3">
                   <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-2.5">
                     <div className="flex items-center justify-between font-bold text-emerald-950">
-                      <span>BNL</span>
-                      <span className="font-mono text-[11px]">OK · {scoringProfile === "couple" ? "45%" : "40%"}</span>
+                      <span>ING</span>
+                      <span className="font-mono text-[11px]">OK · {scoringProfile === "couple" ? "38%" : "35%"}</span>
                     </div>
                     <p className="mt-0.5 font-mono text-[11px] text-emerald-800">
-                      Max {scoringProfile === "couple" ? "€ 1.518/m" : "€ 784/m"} · Suss. OK
+                      Max {scoringProfile === "couple" ? "€ 1.242/m" : "€ 686/m"} · Max 80a
                     </p>
                   </div>
                   <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-2.5">
                     <div className="flex items-center justify-between font-bold text-emerald-950">
-                      <span>INTESA</span>
-                      <span className="font-mono text-[11px]">OK · 33%</span>
+                      <span>BPER</span>
+                      <span className="font-mono text-[11px]">OK · 35%</span>
                     </div>
                     <p className="mt-0.5 font-mono text-[11px] text-emerald-800">
-                      Max {scoringProfile === "couple" ? "€ 1.057/m" : "€ 647/m"} · Fino 40a
+                      Max {scoringProfile === "couple" ? "€ 1.127/m" : "€ 686/m"} · Max 78a
                     </p>
                   </div>
-                  <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-2.5">
-                    <div className="flex items-center justify-between font-bold text-amber-950">
-                      <span>CR ASTI</span>
-                      <span className="font-mono text-[11px]">{scoringProfile === "couple" ? "OK · 40%" : "Limite · 30%"}</span>
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-2.5">
+                    <div className="flex items-center justify-between font-bold text-emerald-950">
+                      <span>VALSABBINA</span>
+                      <span className="font-mono text-[11px]">OK · 32%</span>
                     </div>
-                    <p className="mt-0.5 font-mono text-[11px] text-amber-900">
-                      Max {scoringProfile === "couple" ? "€ 1.326/m" : "€ 588/m"} · Max 80a
+                    <p className="mt-0.5 font-mono text-[11px] text-emerald-800">
+                      Max {scoringProfile === "couple" ? "€ 1.021/m" : "€ 627/m"} · Max 75a
                     </p>
                   </div>
                 </div>

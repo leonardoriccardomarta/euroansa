@@ -15,7 +15,12 @@ import type {
   BankScoringRules,
   EmploymentType,
 } from "@/db/schema";
-import { evaluateBankPolicyForPractice } from "@/lib/banks/policy-rules";
+import {
+  evaluateBankPolicyForPractice,
+  getPrimaryBankSlugs,
+  isRemovedRepositoryBank,
+  resolveBankPopularityScore,
+} from "@/lib/banks/policy-rules";
 
 export type StudioBankPolicyLite = {
   slug: string;
@@ -37,6 +42,7 @@ export function BankPrescoringPanel({
   initialLoanAmount,
   initialPropertyAmount,
   initialLtvPercent,
+  bankPopularityWeights,
 }: {
   banks: StudioBankPolicyLite[];
   netMonthlyIncome: number;
@@ -48,6 +54,7 @@ export function BankPrescoringPanel({
   initialLoanAmount?: number | null;
   initialPropertyAmount?: number | null;
   initialLtvPercent?: number | null;
+  bankPopularityWeights?: Record<string, number> | null;
 }) {
   const [simOpen, setSimOpen] = useState(false);
   const [showAll, setShowAll] = useState(false);
@@ -60,6 +67,16 @@ export function BankPrescoringPanel({
       : "",
   );
   const [years, setYears] = useState<number>(30);
+
+  const cleanBanks = useMemo(
+    () => banks.filter((b) => !isRemovedRepositoryBank(b.slug || b.bankName)),
+    [banks],
+  );
+
+  const primarySlugs = useMemo(
+    () => getPrimaryBankSlugs(cleanBanks, bankPopularityWeights, 6),
+    [cleanBanks, bankPopularityWeights],
+  );
 
   const parsedLoan = loanInput.trim() ? Number(loanInput.replace(/[^\d.]/g, "")) : null;
   const parsedProperty = propertyInput.trim()
@@ -75,7 +92,7 @@ export function BankPrescoringPanel({
 
   const evaluations = useMemo(() => {
     const targetLower = selectedBankName?.trim().toLowerCase() ?? "";
-    return banks
+    return cleanBanks
       .map((bank) => {
         const match = evaluateBankPolicyForPractice(bank, {
           netMonthlyIncome,
@@ -94,7 +111,12 @@ export function BankPrescoringPanel({
             bank.slug.toLowerCase() === targetLower ||
             targetLower.includes(bank.bankName.toLowerCase()) ||
             bank.bankName.toLowerCase().includes(targetLower));
-        return { ...match, isSelected };
+        const isPrimary = primarySlugs.has(match.slug);
+        const popularityScore = resolveBankPopularityScore(
+          match.slug || match.bankName,
+          bankPopularityWeights,
+        );
+        return { ...match, isSelected, isPrimary, popularityScore };
       })
       .sort((a, b) => {
         if (a.isSelected !== b.isSelected) return a.isSelected ? -1 : 1;
@@ -102,10 +124,13 @@ export function BankPrescoringPanel({
         if (rank[a.status] !== rank[b.status]) {
           return rank[a.status] - rank[b.status];
         }
+        if (b.popularityScore !== a.popularityScore) {
+          return b.popularityScore - a.popularityScore;
+        }
         return b.maxInstallment - a.maxInstallment;
       });
   }, [
-    banks,
+    cleanBanks,
     netMonthlyIncome,
     monthlyObligations,
     isCouple,
@@ -116,18 +141,27 @@ export function BankPrescoringPanel({
     computedLtv,
     years,
     selectedBankName,
+    primarySlugs,
+    bankPopularityWeights,
   ]);
 
-  if (banks.length === 0) return null;
+  if (cleanBanks.length === 0) return null;
 
   const okCount = evaluations.filter((e) => e.status === "ok").length;
   const warnCount = evaluations.filter((e) => e.status === "warning").length;
   const koCount = evaluations.filter((e) => e.status === "ko").length;
 
-  const visibleBanks = showAll ? evaluations : evaluations.slice(0, 6);
+  const primaryEvaluations = evaluations.filter(
+    (e) => e.isSelected || e.isPrimary,
+  );
+  const visibleBanks = showAll
+    ? evaluations
+    : primaryEvaluations.length > 0
+      ? primaryEvaluations
+      : evaluations.slice(0, 6);
 
   return (
-    <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+    <section className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-6">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -147,7 +181,7 @@ export function BankPrescoringPanel({
             ) : null}
           </div>
           <p className="mt-1 text-xs text-slate-500 sm:text-sm">
-            Calcolo rata massima, soglia di sussistenza ed età fine mutuo sulle regole di ogni istituto dello studio.
+            Pre-scoring sulle banche principali più utilizzate a rogito (con espansione su tutti gli istituti dello studio).
           </p>
         </div>
 
@@ -181,7 +215,7 @@ export function BankPrescoringPanel({
       {simOpen ? (
         <div className="mt-4 grid gap-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 sm:grid-cols-3">
           <div>
-            <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+            <label className="block text-[10px] font-semibold uppercase tracking-wide text-slate-600 sm:text-[11px]">
               Importo mutuo (€)
             </label>
             <input
@@ -192,11 +226,11 @@ export function BankPrescoringPanel({
               value={loanInput}
               onChange={(e) => setLoanInput(e.target.value)}
               placeholder="Es. 180000"
-              className="mt-1 h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-primary-600 focus:outline-none"
+              className="mt-1 h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 focus:border-primary-600 focus:outline-none sm:text-sm"
             />
           </div>
           <div>
-            <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+            <label className="block text-[10px] font-semibold uppercase tracking-wide text-slate-600 sm:text-[11px]">
               Valore immobile (€)
             </label>
             <input
@@ -207,19 +241,19 @@ export function BankPrescoringPanel({
               value={propertyInput}
               onChange={(e) => setPropertyInput(e.target.value)}
               placeholder="Es. 225000"
-              className="mt-1 h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-primary-600 focus:outline-none"
+              className="mt-1 h-9 w-full rounded-lg border border-slate-300 bg-white px-3 text-xs text-slate-900 focus:border-primary-600 focus:outline-none sm:text-sm"
             />
           </div>
           <div>
-            <label className="block text-[11px] font-semibold uppercase tracking-wide text-slate-600">
+            <label className="block text-[10px] font-semibold uppercase tracking-wide text-slate-600 sm:text-[11px]">
               Durata richiesta
             </label>
             <select
               value={years}
               onChange={(e) => setYears(Number(e.target.value))}
-              className="mt-1 h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-sm text-slate-900 focus:border-primary-600 focus:outline-none"
+              className="mt-1 h-9 w-full rounded-lg border border-slate-300 bg-white px-2.5 text-xs text-slate-900 focus:border-primary-600 focus:outline-none sm:text-sm"
             >
-              {[15, 20, 25, 30, 35, 40].map((y) => (
+              {[15, 20, 25, 30].map((y) => (
                 <option key={y} value={y}>
                   {y} anni
                 </option>
@@ -230,12 +264,12 @@ export function BankPrescoringPanel({
       ) : null}
 
       {netMonthlyIncome <= 0 ? (
-        <p className="mt-4 rounded-lg border border-dashed border-slate-200 bg-slate-50 px-4 py-3 text-xs text-slate-600 sm:text-sm">
+        <p className="mt-4 rounded-lg border border-dashed border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs text-slate-600 sm:px-4 sm:py-3 sm:text-sm">
           Carica almeno una busta paga o modello CU/Unico per calcolare automaticamente la rata sostenibile su ciascuna banca.
         </p>
       ) : (
         <>
-          <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          <div className="mt-3.5 grid gap-2.5 sm:mt-4 sm:grid-cols-2 sm:gap-3 xl:grid-cols-3">
             {visibleBanks.map((b) => {
               const badgeStyle =
                 b.status === "ok"
@@ -257,12 +291,16 @@ export function BankPrescoringPanel({
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <p className="truncate text-sm font-bold text-slate-900">
+                          <p className="truncate text-xs font-bold text-slate-900 sm:text-sm">
                             {b.bankName}
                           </p>
                           {b.isSelected ? (
                             <span className="rounded bg-primary-600 px-1.5 py-0.5 text-[10px] font-bold uppercase text-white">
                               Scelta
+                            </span>
+                          ) : b.isPrimary && showAll ? (
+                            <span className="rounded border border-blue-200 bg-blue-50 px-1.5 py-0.5 text-[10px] font-semibold text-blue-700">
+                              Principale
                             </span>
                           ) : null}
                         </div>
@@ -294,7 +332,7 @@ export function BankPrescoringPanel({
                         <span className="block text-[10px] uppercase text-slate-500">
                           Rata max banca
                         </span>
-                        <span className="font-mono text-sm font-bold text-slate-900">
+                        <span className="font-mono text-xs font-bold text-slate-900 sm:text-sm">
                           €{b.maxInstallment.toFixed(0)}/m
                         </span>
                       </div>
@@ -303,7 +341,10 @@ export function BankPrescoringPanel({
                           Sussistenza · Età
                         </span>
                         <span className="font-mono text-xs font-semibold text-slate-700">
-                          €{b.subsistenceMinimum} · {b.maxAgeAtMaturity}a
+                          {b.subsistenceMinimum > 0
+                            ? `€${b.subsistenceMinimum}`
+                            : "No soglia"}{" "}
+                          · {b.maxAgeAtMaturity}a
                         </span>
                       </div>
                     </div>
@@ -323,7 +364,7 @@ export function BankPrescoringPanel({
             })}
           </div>
 
-          {evaluations.length > 6 ? (
+          {evaluations.length > visibleBanks.length || showAll ? (
             <div className="mt-3 flex justify-center">
               <button
                 type="button"
@@ -332,7 +373,7 @@ export function BankPrescoringPanel({
               >
                 {showAll ? (
                   <>
-                    Mostra principali (6)
+                    Mostra banche principali ({primaryEvaluations.length || 6})
                     <ChevronUp className="h-3.5 w-3.5" />
                   </>
                 ) : (

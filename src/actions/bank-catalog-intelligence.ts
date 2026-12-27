@@ -367,8 +367,8 @@ ${JSON.stringify(catalogContext, null, 2)}
 REGOLE OBBLIGATORIE:
 1. Se il materiale NON contiene alcuna informazione utile di policy creditizia o condizioni mutui bancarie (es. documento cliente, fattura, file vuoto o irrilevante), imposta hasUsefulUpdates = false, updates = [] e spiega chiaramente il motivo in italiano in explanation.
 2. Se contiene informazioni utili per una o più banche:
-   - Associa lo slug esatto dal CATALOGO BANCHE ATTUALE quando l'istituto corrisponde (es. "Intesa Sanpaolo" -> slug "intesa", "Crédit Agricole" -> "credit-agricole", "Mediobanca Premier / CheBanca" -> "che-banca", "Banco BPM" -> "bpm", "Monte dei Paschi" -> "mps", "Cassa di Risparmio di Asti" -> "cr-asti").
-   - Se è una banca nuova non presente a catalogo, imposta isNewBank = true e crea uno slug pulito minuscolo.
+   - Associa lo slug esatto dal CATALOGO BANCHE ATTUALE quando l'istituto corrisponde (es. "ING / ING Bank" -> slug "ing", "Banca Valsabbina" -> "valsabbina", "BPER Banca" -> "bper", "BDM Banca / Mediocredito Centrale" -> "bdm", "Crédit Agricole" -> "credit-agricole", "Mediobanca Premier / CheBanca" -> "che-banca", "Banco BPM" -> "bpm", "Monte dei Paschi" -> "mps", "Cassa di Risparmio di Asti" -> "cr-asti").
+   - Se è una banca nuova non presente a catalogo (escludendo Intesa Sanpaolo che non fa parte del catalogo convenzionato), imposta isNewBank = true e crea uno slug pulito minuscolo.
    - NON includere MAI nomi di direttori di filiale, numeri di telefono personali, email personali o note riservate a una singola città: estrai SOLO regole di credito, tassi, prodotti e procedure valide a livello nazionale.
    - In rowsToUpsert usa etichette coerenti con quelle già presenti in rowLabels della banca (es. "DURATA", "LTV / LTC", "RAPPORTO RATA/REDDITO", "SUSSISTENZA", "TASSI / CONDIZIONI", "CONSAP", "CONTRATTO DETERMINATO", "AUTONOMI", "PARTICOLARITA'") aggiornando solo le voci toccate dal documento.
    - In scoringRulesPatch inserisci SOLO i numeri effettivamente indicati o aggiornati dal documento (es. maxRrSingle = 0.35 per 35%, indicativeTan = 0.0295 per TAN 2,95%, maxAgeAtMaturity = 80, subsistence1 = 850, subsistence2 = 1150, formula = "GROSS_RATIO" oppure "NET_AVAILABLE_RATIO"). Lascia null i parametri non menzionati.`;
@@ -445,6 +445,12 @@ REGOLE OBBLIGATORIE:
     const cleanSlug = catalogBySlug.has(upd.slug)
       ? upd.slug
       : slugifyBankName(upd.slug || upd.bankName);
+    if (
+      cleanSlug === "intesa" ||
+      upd.bankName.trim().toLowerCase().includes("intesa")
+    ) {
+      continue;
+    }
     const existingBase = catalogBySlug.get(cleanSlug);
     const bankName = existingBase?.bankName || upd.bankName.trim().toUpperCase();
     const isNewBank = !existingBase;

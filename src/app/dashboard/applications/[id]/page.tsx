@@ -24,7 +24,10 @@ import {
   getStudioConfigAndFolder,
   getStudioSettings,
 } from "@/lib/studio-context";
-import { ensureBankPolicySeed } from "@/lib/banks/ensure-seed";
+import {
+  ensureBankPolicySeed,
+  getEuroansaRogitateBankWeights,
+} from "@/lib/banks/ensure-seed";
 import { computePreScoring } from "@/lib/prescoring";
 import {
   evaluateChecklist,
@@ -96,38 +99,46 @@ export default async function ApplicationDetailPage({
   const current = app;
 
   // Una sola cartella DOC ufficiale + caricamento dati studio/utenti/banche in parallelo
-  const [folders, sendLogs, settings, studioCfg, allUsers, studioBanks] =
-    await Promise.all([
-      (async () => {
-        await normalizePracticeDocFolders(id);
-        return syncStorageFoldersForApp(id);
-      })(),
-      db
+  const [
+    folders,
+    sendLogs,
+    settings,
+    studioCfg,
+    allUsers,
+    studioBanks,
+    bankPopularityWeights,
+  ] = await Promise.all([
+    (async () => {
+      await normalizePracticeDocFolders(id);
+      return syncStorageFoldersForApp(id);
+    })(),
+    db
+      .select()
+      .from(secretarySendLogs)
+      .where(eq(secretarySendLogs.applicationId, id))
+      .orderBy(desc(secretarySendLogs.createdAt))
+      .limit(8),
+    getStudioSettings(session.studioId),
+    getStudioConfigAndFolder(session.studioId),
+    db
+      .select({
+        id: users.id,
+        name: users.name,
+        payoutSharePercent: users.payoutSharePercent,
+        overrideOnOthersPercent: users.overrideOnOthersPercent,
+      })
+      .from(users)
+      .where(eq(users.studioId, session.studioId)),
+    (async () => {
+      await ensureBankPolicySeed(session.studioId);
+      return db
         .select()
-        .from(secretarySendLogs)
-        .where(eq(secretarySendLogs.applicationId, id))
-        .orderBy(desc(secretarySendLogs.createdAt))
-        .limit(8),
-      getStudioSettings(session.studioId),
-      getStudioConfigAndFolder(session.studioId),
-      db
-        .select({
-          id: users.id,
-          name: users.name,
-          payoutSharePercent: users.payoutSharePercent,
-          overrideOnOthersPercent: users.overrideOnOthersPercent,
-        })
-        .from(users)
-        .where(eq(users.studioId, session.studioId)),
-      (async () => {
-        await ensureBankPolicySeed(session.studioId);
-        return db
-          .select()
-          .from(bankPolicies)
-          .where(eq(bankPolicies.studioId, session.studioId))
-          .orderBy(asc(bankPolicies.sortOrder), asc(bankPolicies.bankName));
-      })(),
-    ]);
+        .from(bankPolicies)
+        .where(eq(bankPolicies.studioId, session.studioId))
+        .orderBy(asc(bankPolicies.sortOrder), asc(bankPolicies.bankName));
+    })(),
+    getEuroansaRogitateBankWeights(),
+  ]);
 
   const docs = await db
     .select()
@@ -264,6 +275,7 @@ export default async function ApplicationDetailPage({
     loanAmount: current.loanAmount,
     propertyAmount: current.propertyAmount,
     ltvPercent: current.ltvPercent,
+    bankPopularityWeights,
     studioBanks,
   });
   const availableIncome = Math.max(
@@ -813,6 +825,7 @@ export default async function ApplicationDetailPage({
         initialLoanAmount={current.loanAmount}
         initialPropertyAmount={current.propertyAmount}
         initialLtvPercent={current.ltvPercent}
+        bankPopularityWeights={bankPopularityWeights}
       />
 
       {(scoring?.monthly_obligations ?? 0) > 0 && (

@@ -1,11 +1,16 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNotNull, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
+  applications,
   bankPolicies,
   globalBankCatalog,
   studios,
   type BankScoringRules,
 } from "@/db/schema";
+import {
+  isRemovedRepositoryBank,
+  normalizeBankSlugKey,
+} from "@/lib/banks/policy-rules";
 import {
   getBankPolicySeedsForStudio,
   hasEuroansaLocalBankContacts,
@@ -20,6 +25,90 @@ export type EffectiveBankSeed = BankSeed & {
   scoringRules?: Partial<BankScoringRules> | null;
 };
 
+let cachedRogitateWeights: {
+  expiresAt: number;
+  weights: Record<string, number>;
+} | null = null;
+
+/**
+ * Calcola il conteggio reale delle pratiche ROGITATE di Euroansa Inzago per istituto
+ * bancario (cache 5 minuti in memoria) per ordinare le "Banche Principali" nel pre-scoring.
+ */
+export async function getEuroansaRogitateBankWeights(): Promise<
+  Record<string, number>
+> {
+  const now = Date.now();
+  if (cachedRogitateWeights && cachedRogitateWeights.expiresAt > now) {
+    return cachedRogitateWeights.weights;
+  }
+
+  try {
+    const rows = await db
+      .select({
+        bankName: applications.bankName,
+        n: sql<number>`count(*)::int`,
+      })
+      .from(applications)
+      .where(
+        and(
+          eq(applications.studioId, DEFAULT_EUROANSA_STUDIO_ID),
+          eq(applications.status, "ROGITATA"),
+          eq(applications.isTest, false),
+          isNotNull(applications.bankName),
+        ),
+      )
+      .groupBy(applications.bankName);
+
+    const weights: Record<string, number> = {};
+    for (const r of rows) {
+      if (!r.bankName) continue;
+      if (isRemovedRepositoryBank(r.bankName)) continue;
+      const key = normalizeBankSlugKey(r.bankName);
+      weights[key] = (weights[key] ?? 0) + Number(r.n ?? 0);
+    }
+
+    cachedRogitateWeights = {
+      expiresAt: now + 5 * 60 * 1000,
+      weights,
+    };
+    return weights;
+  } catch {
+    return {};
+  }
+}
+
+/**
+ * Rimuove eventuali righe residue di banche rimosse dalla repository (es. INTESA).
+ */
+async function purgeRemovedRepositoryBanks(studioId?: string): Promise<void> {
+  try {
+    const cond = or(
+      eq(bankPolicies.slug, "intesa"),
+      sql`lower(${bankPolicies.bankName}) = 'intesa'`,
+      sql`lower(${bankPolicies.bankName}) = 'intesa sanpaolo'`,
+    );
+    await db
+      .delete(bankPolicies)
+      .where(studioId ? and(eq(bankPolicies.studioId, studioId), cond) : cond);
+  } catch {
+    // Tabella non ancora inizializzata
+  }
+
+  try {
+    await db
+      .delete(globalBankCatalog)
+      .where(
+        or(
+          eq(globalBankCatalog.slug, "intesa"),
+          sql`lower(${globalBankCatalog.bankName}) = 'intesa'`,
+          sql`lower(${globalBankCatalog.bankName}) = 'intesa sanpaolo'`,
+        ),
+      );
+  } catch {
+    // Tabella non ancora inizializzata
+  }
+}
+
 /**
  * Unisce il seed base (Euroansa locale vs nazionale pulito) con eventuali
  * aggiornamenti caricati dal Super-Admin nel `global_bank_catalog`.
@@ -27,14 +116,18 @@ export type EffectiveBankSeed = BankSeed & {
 export async function getEffectiveBankSeedsForStudio(
   studioId = DEFAULT_EUROANSA_STUDIO_ID,
 ): Promise<EffectiveBankSeed[]> {
-  const baseSeeds = getBankPolicySeedsForStudio(studioId);
+  const baseSeeds = getBankPolicySeedsForStudio(studioId).filter(
+    (b) => !isRemovedRepositoryBank(b.slug) && !isRemovedRepositoryBank(b.bankName),
+  );
   let overrides: Array<typeof globalBankCatalog.$inferSelect> = [];
   try {
     overrides = await db.select().from(globalBankCatalog);
   } catch {
-    // Tabella non ancora inizializzata al primo boot
     return baseSeeds;
   }
+  overrides = overrides.filter(
+    (o) => !isRemovedRepositoryBank(o.slug) && !isRemovedRepositoryBank(o.bankName),
+  );
   if (overrides.length === 0) return baseSeeds;
 
   const overrideMap = new Map(overrides.map((o) => [o.slug, o]));
@@ -45,7 +138,6 @@ export async function getEffectiveBankSeedsForStudio(
     const ov = overrideMap.get(seed.slug);
     if (!ov) return seed;
 
-    // Per Euroansa Inzago preserviamo eventuali righe/contatti locali in coda a detailText
     let nextDetail = ov.detailText ?? seed.detailText ?? null;
     if (
       studioId === DEFAULT_EUROANSA_STUDIO_ID &&
@@ -74,7 +166,6 @@ export async function getEffectiveBankSeedsForStudio(
     };
   });
 
-  // Aggiungi eventuali nuovi istituti inseriti tramite aggiornamento Super-Admin
   for (const ov of overrides) {
     if (seenSlugs.has(ov.slug)) continue;
     merged.push({
@@ -100,6 +191,8 @@ export async function syncBankPoliciesFromSeed(
   inserted: number;
   updated: number;
 }> {
+  await purgeRemovedRepositoryBanks(studioId);
+
   let inserted = 0;
   let updated = 0;
   const studioSeeds = await getEffectiveBankSeedsForStudio(studioId);
@@ -112,7 +205,7 @@ export async function syncBankPoliciesFromSeed(
   const enabledBanks = ((studioRow?.config as StudioCustomConfig | null)
     ?.enabledBanks ?? [])
     .map((s) => s.trim().toLowerCase())
-    .filter(Boolean);
+    .filter((s) => Boolean(s) && !isRemovedRepositoryBank(s));
   const filterSet = enabledBanks.length > 0 ? new Set(enabledBanks) : null;
 
   const existing = await db
@@ -170,11 +263,14 @@ export async function syncBankPoliciesFromSeed(
 }
 
 /**
- * Se vuoto / seed vecchio / manca dettaglio tab per questo studio: sincronizza dal seed effettivo.
+ * Se vuoto / seed vecchio / manca dettaglio tab per questo studio: sincronizza dal seed effettivo
+ * e rimuove banche eliminate dalla repository (INTESA).
  */
 export async function ensureBankPolicySeed(
   studioId = DEFAULT_EUROANSA_STUDIO_ID,
 ): Promise<number> {
+  await purgeRemovedRepositoryBanks(studioId);
+
   const studioSeeds = await getEffectiveBankSeedsForStudio(studioId);
   const existing = await db
     .select()
@@ -189,7 +285,7 @@ export async function ensureBankPolicySeed(
     const enabledBanks = ((studioRow?.config as StudioCustomConfig | null)
       ?.enabledBanks ?? [])
       .map((s) => s.trim().toLowerCase())
-      .filter(Boolean);
+      .filter((s) => Boolean(s) && !isRemovedRepositoryBank(s));
     const filterSet = enabledBanks.length > 0 ? new Set(enabledBanks) : null;
 
     const toInsert = studioSeeds.filter((b) =>
@@ -249,12 +345,9 @@ export async function ensureBankPolicySeed(
     ...existing.map((e) => (Array.isArray(e.rows) ? e.rows.length : 0)),
     0,
   );
-  const hasIntesa = existing.some(
-    (e) => e.bankName.toLowerCase() === "intesa",
-  );
   const missingDetail = existing.every((e) => !e.detailText);
 
-  if (maxRows < 20 || !hasIntesa || missingDetail) {
+  if (maxRows < 20 || missingDetail) {
     const { inserted, updated } = await syncBankPoliciesFromSeed(studioId);
     return inserted + updated;
   }

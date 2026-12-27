@@ -9,6 +9,8 @@ import { clientSurnameShort } from "@/lib/config/documents";
 import {
   evaluateBankPolicyForPractice,
   extractAgeFromFiscalCode,
+  isRemovedRepositoryBank,
+  resolveBankPopularityScore,
 } from "@/lib/banks/policy-rules";
 import { NATIONAL_BANK_POLICY_SEEDS } from "@/lib/banks/seed-policies";
 import {
@@ -43,6 +45,7 @@ export type PreScoringContext = {
   loanAmount?: number | null;
   propertyAmount?: number | null;
   ltvPercent?: number | null;
+  bankPopularityWeights?: Record<string, number> | null;
   studioBanks?: Array<{
     slug?: string | null;
     bankName: string;
@@ -195,11 +198,14 @@ export function computePreScoring(
     .map((cf) => extractAgeFromFiscalCode(cf))
     .filter((age): age is number => age !== null);
 
-  // Valutazione su tutte le banche attive dello studio
-  const activeBanks =
+  // Valutazione su tutte le banche attive dello studio (escluse banche rimosse dalla repository)
+  const rawBanks =
     context?.studioBanks && context.studioBanks.length > 0
       ? context.studioBanks
       : NATIONAL_BANK_POLICY_SEEDS;
+  const activeBanks = rawBanks.filter(
+    (b) => !isRemovedRepositoryBank(b.slug || b.bankName),
+  );
 
   const evalInput = {
     netMonthlyIncome,
@@ -212,6 +218,8 @@ export function computePreScoring(
     ltvPercent: context?.ltvPercent ?? null,
   };
 
+  const popWeights = context?.bankPopularityWeights ?? null;
+
   const bankEvaluations = activeBanks
     .map((b) => evaluateBankPolicyForPractice(b, evalInput))
     .sort((a, b) => {
@@ -219,6 +227,10 @@ export function computePreScoring(
       if (rank[a.status] !== rank[b.status]) {
         return rank[a.status] - rank[b.status];
       }
+      const popDiff =
+        resolveBankPopularityScore(b.slug || b.bankName, popWeights) -
+        resolveBankPopularityScore(a.slug || a.bankName, popWeights);
+      if (popDiff !== 0) return popDiff;
       return b.maxInstallment - a.maxInstallment;
     });
 
