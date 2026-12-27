@@ -4,192 +4,261 @@ import { APP_NAME } from "@/lib/brand";
 
 export const metadata = {
   title: "Informativa sulla privacy",
-  description: `Informativa privacy di ${APP_NAME}`,
+  description: `Informativa sulla privacy e meccanismi di protezione dei dati sensibili di ${APP_NAME}`,
 };
 
 export default function PrivacyPage() {
   return (
-    <div className="min-h-screen bg-slate-50 px-4 py-12">
-      <article className="mx-auto max-w-3xl rounded-2xl border border-slate-200 bg-white p-8 shadow-sm md:p-10">
+    <div className="min-h-screen bg-slate-50 px-3.5 py-6 pb-[calc(1.75rem+env(safe-area-inset-bottom))] sm:px-4 sm:py-12">
+      <article className="mx-auto max-w-3xl rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:rounded-2xl sm:p-8 md:p-10">
         <Link
           href="/"
-          className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-600 hover:text-slate-900"
+          className="inline-flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-slate-600 hover:text-slate-900 sm:text-xs"
         >
           <Image
             src="/icon-192.png"
             alt={APP_NAME}
             width={24}
             height={24}
-            className="h-6 w-6 rounded-md shadow-2xs"
+            className="h-5 w-5 rounded-md shadow-2xs sm:h-6 sm:w-6"
           />
           <span>{APP_NAME}</span>
         </Link>
-        <h1 className="mt-3 text-3xl font-bold text-slate-900">
+        <h1 className="mt-2.5 text-xl font-extrabold tracking-tight text-slate-950 sm:mt-3 sm:text-3xl">
           Informativa sulla privacy
         </h1>
-        <p className="mt-1 text-sm text-slate-500">
-          Ultimo aggiornamento: 17 dicembre 2026
+        <p className="mt-1 text-[11px] text-slate-500 sm:text-sm">
+          Ultimo aggiornamento: 27 dicembre 2026
         </p>
-        <p className="mt-2 font-medium text-slate-700">
-          Gestione pratiche mutuo
+        <p className="mt-1 text-xs font-medium text-slate-700 sm:mt-2 sm:text-sm">
+          Gestione pratiche mutuo e protezione dei dati sensibili
         </p>
 
-        <div className="mt-8 space-y-6 text-sm leading-relaxed text-slate-700">
-          <section className="space-y-2">
-            <h2 className="text-lg font-semibold text-slate-900">
+        <div className="mt-5 space-y-4 text-xs leading-relaxed text-slate-700 sm:mt-8 sm:space-y-6 sm:text-sm">
+          <section className="space-y-1.5 sm:space-y-2">
+            <h2 className="text-sm font-bold text-slate-900 sm:text-lg">
               1. Ruoli del Trattamento
             </h2>
             <p>
-              La presente piattaforma è uno strumento gestionale tecnico a uso interno e riservato, destinato ai singoli professionisti e agli operatori autorizzati per l&apos;istruttoria delle pratiche di credito.
+              La presente piattaforma è uno strumento gestionale cloud destinato agli studi di mediazione creditizia, ai singoli professionisti e agli operatori autorizzati per l&apos;istruttoria delle pratiche di credito.
             </p>
-            <ul className="list-disc space-y-1 pl-5">
+            <ul className="list-disc space-y-1 pl-4 sm:pl-5">
               <li>
-                <strong>Titolari del Trattamento:</strong> I titolari del trattamento dei dati dei clienti finali sono i singoli professionisti / mediatori creditizi che raccolgono la documentazione e gestiscono il rapporto contrattuale.
+                <strong>Titolari del Trattamento:</strong> I titolari del trattamento dei dati dei clienti finali sono i singoli studi / mediatori creditizi che raccolgono la documentazione e gestiscono il rapporto contrattuale.
               </li>
               <li>
-                <strong>Responsabile del Trattamento (Fornitore Tecnico):</strong> Lo sviluppatore/gestore tecnico dell&apos;infrastruttura software agisce esclusivamente quale Responsabile del Trattamento (ex art. 28 GDPR) su istruzione documentata dei Titolari.
+                <strong>Responsabile del Trattamento (Fornitore Tecnico):</strong> Il gestore tecnico dell&apos;infrastruttura software agisce esclusivamente quale Responsabile del Trattamento (ex art. 28 GDPR) su istruzione documentata dei Titolari.
               </li>
             </ul>
             <p>
-              Per comunicazioni tecniche o privacy:{" "}
-              <a className="text-primary-700 underline" href="mailto:supporto@prontopratica.app">
+              Per comunicazioni tecniche, sicurezza o privacy:{" "}
+              <a
+                className="font-medium text-primary-700 underline"
+                href="mailto:supporto@prontopratica.app"
+              >
                 supporto@prontopratica.app
               </a>
               .
             </p>
           </section>
 
-          <section className="space-y-2">
-            <h2 className="text-lg font-semibold text-slate-900">
+          <section className="space-y-1.5 sm:space-y-2">
+            <h2 className="text-sm font-bold text-slate-900 sm:text-lg">
               2. Finalità del Servizio
             </h2>
             <p>
-              Prontopratica è un software di ausilio tecnico per mediatori creditizi: ricezione, archiviazione protetta e organizzazione documentale, estrazione assistita dei parametri di calcolo reddituale, checklist operative e condivisione sicura dei fascicoli con la segreteria.
+              Prontopratica supporta l&apos;operatività degli studi di mediazione creditizia: ricezione, archiviazione crittografata e organizzazione documentale, estrazione assistita dei parametri reddituali, checklist istruttoria, compilazione moduli PDF e invio sicuro dei fascicoli alla segreteria e delle comunicazioni ai clienti.
             </p>
           </section>
 
-          <section className="space-y-2">
-            <h2 className="text-lg font-semibold text-slate-900">
+          <section className="space-y-1.5 sm:space-y-2">
+            <h2 className="text-sm font-bold text-slate-900 sm:text-lg">
               3. Dati trattati
             </h2>
-            <ul className="list-disc space-y-1 pl-5">
+            <ul className="list-disc space-y-1 pl-4 sm:pl-5">
               <li>
-                <strong>Dati degli account operatori:</strong> indirizzo email professionale dell&apos;operatore, nominativo, studio di appartenenza e identificativo di sessione tecnico.
+                <strong>Dati degli account operatori:</strong> indirizzo email professionale dell&apos;operatore, nominativo, ruolo, studio di appartenenza, credenziali sottoposte a hashing crittografico e identificativo di sessione tecnico.
               </li>
               <li>
-                <strong>Dati delle pratiche e dei clienti finali:</strong> dati anagrafici, codici fiscali, documenti d&apos;identità, buste paga, certificazioni uniche (CU), modelli 730/Unico ed estratti conto bancari, preventivamente acquisiti dai Titolari con idoneo consenso e informativa privacy.
+                <strong>Dati delle pratiche e dei clienti finali:</strong> dati anagrafici, codici fiscali, documenti d&apos;identità, buste paga, certificazioni uniche (CU), modelli 730/Unico ed estratti conto bancari acquisiti dai Titolari con idonea base giuridica.
               </li>
               <li>
-                <strong>Collegamento Gmail per solo invio (opzionale per singolo studio):</strong> indirizzo email mittente (<code>userinfo.email</code>) e token OAuth limitato esclusivamente all&apos;invio di email (<code>gmail.send</code>), senza alcuna lettura o scansione dei messaggi ricevuti.
+                <strong>Dati dell&apos;integrazione Google OAuth per solo invio email (opzionale):</strong> indirizzo email dell&apos;account Google collegato dallo studio (<code>https://www.googleapis.com/auth/userinfo.email</code>) e token OAuth limitato esclusivamente all&apos;invio di messaggi email su azione dell&apos;operatore (<code>https://www.googleapis.com/auth/gmail.send</code>), senza alcun accesso in lettura, modifica o cancellazione alla casella di posta.
               </li>
               <li>
-                <strong>Log tecnici di sicurezza:</strong> registri di accesso per finalità di auditing e protezione informatica.
+                <strong>Log tecnici di sicurezza:</strong> registri di autenticazione, invio pacchetti e audit trail per finalità di sicurezza informatica e prevenzione abusi.
               </li>
             </ul>
           </section>
 
-          <section className="space-y-2">
-            <h2 className="text-lg font-semibold text-slate-900">
-              4. Integrazione Google (Gmail) e Informativa &quot;Limited Use&quot;
+          <section className="space-y-1.5 sm:space-y-2">
+            <h2 className="text-sm font-bold text-slate-900 sm:text-lg">
+              4. Integrazione Google (Gmail API) e Conformità &quot;Limited Use&quot;
             </h2>
             <p>
-              L&apos;integrazione opzionale Google OAuth richiede esclusivamente i permessi{" "}
-              <code>https://www.googleapis.com/auth/gmail.send</code> e{" "}
-              <code>https://www.googleapis.com/auth/userinfo.email</code> ed è utilizzata unicamente per:
+              L&apos;integrazione opzionale Google OAuth rispetta il principio del privilegio minimo e richiede esclusivamente gli ambiti{" "}
+              <code className="rounded bg-slate-100 px-1 py-0.5 text-[11px]">
+                https://www.googleapis.com/auth/gmail.send
+              </code>{" "}
+              e{" "}
+              <code className="rounded bg-slate-100 px-1 py-0.5 text-[11px]">
+                https://www.googleapis.com/auth/userinfo.email
+              </code>
+              , utilizzati unicamente per:
             </p>
-            <ul className="list-disc space-y-1 pl-5">
-              <li>Identificare l&apos;indirizzo email collegato dallo studio nelle Impostazioni (<code>userinfo.email</code>).</li>
-              <li>Inviare su richiesta dell&apos;operatore notifiche, solleciti documentali e pacchetti istruttoria alla segreteria tramite l&apos;account Gmail dello studio (<code>gmail.send</code>).</li>
+            <ul className="list-disc space-y-1 pl-4 sm:pl-5">
+              <li>
+                Mostrare all&apos;Amministratore dello Studio nelle Impostazioni quale indirizzo Gmail risulta attualmente collegato (<code>userinfo.email</code>).
+              </li>
+              <li>
+                Inviare, su esplicita azione o configurazione dello studio, le email transazionali contenenti i solleciti documentali ai clienti e i link crittografati dei pacchetti istruttoria alla segreteria direttamente tramite l&apos;indirizzo Gmail dello studio (<code>gmail.send</code>).
+              </li>
             </ul>
             <p>
-              Prontopratica <strong>non legge, non scarica, non indicizza e non modifica</strong> le email presenti nella casella di posta dell&apos;utente.
+              Prontopratica <strong>non legge, non scarica, non indicizza, non conserva e non modifica</strong> alcuna email presente nella posta in arrivo o nelle altre cartelle Gmail dell&apos;utente.
             </p>
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4">
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 sm:p-4">
               <p className="font-semibold text-slate-900">
-                Dichiarazione d&apos;uso limitato Google:
+                Dichiarazione di Uso Limitato (Google API Services User Data Policy):
               </p>
               <p className="mt-1">
-                L&apos;uso e il trasferimento ad altre app di informazioni ricevute dalle API di Google da parte di Prontopratica sono rigorosamente conformi alle norme{" "}
+                L&apos;uso e il trasferimento ad altre applicazioni delle informazioni ricevute dalle API di Google da parte di Prontopratica rispettano rigorosamente la{" "}
                 <a
-                  className="text-primary-700 underline"
+                  className="font-medium text-primary-700 underline"
                   href="https://developers.google.com/terms/api-services-user-data-policy"
                   target="_blank"
                   rel="noreferrer"
                 >
                   Google API Services User Data Policy
                 </a>
-                , compresi i requisiti di Uso Limitato (Limited Use).
+                , inclusi i requisiti di Uso Limitato (Limited Use).
               </p>
-              <p className="mt-2">
-                I dati della casella Gmail non vengono mai venduti, non vengono utilizzati per annunci pubblicitari e non vengono condivisi con terzi per finalità estranee al funzionamento tecnico del servizio.
+              <p className="mt-1.5">
+                I dati ottenuti tramite le API di Google Workspace (Gmail API e UserInfo) non vengono mai venduti, non vengono utilizzati per profilazione o annunci pubblicitari, non vengono ceduti a data broker o terze parti non essenziali all&apos;erogazione del servizio e{" "}
+                <strong>
+                  non vengono mai conservati o utilizzati per sviluppare, migliorare o addestrare modelli di Intelligenza Artificiale e/o Machine Learning generalizzati
+                </strong>
+                .
               </p>
             </div>
           </section>
 
-          <section className="space-y-2">
-            <h2 className="text-lg font-semibold text-slate-900">
-              5. Destinatari, Infrastruttura e Modelli AI
+          <section id="data-protection-mechanisms" className="space-y-2">
+            <h2 className="text-sm font-bold text-slate-900 sm:text-lg">
+              5. Meccanismi di Protezione dei Dati Sensibili e Misure di Sicurezza
             </h2>
             <p>
-              I dati transitano e risiedono su infrastrutture tecniche sicure e circoscritte:
+              Per proteggere i dati sensibili degli utenti, inclusi i token e i dati relativi alle API di Google (<code>gmail.send</code> e <code>userinfo.email</code>) e la documentazione finanziaria delle pratiche, Prontopratica adotta misure di sicurezza tecniche e organizzative rigorose:
             </p>
-            <ul className="list-disc space-y-1 pl-5">
+            <ul className="list-disc space-y-1.5 pl-4 sm:pl-5">
               <li>
-                <strong>Archiviazione Documenti:</strong> Storage protetto su Cloudflare R2 con allocazione dati all&apos;interno della giurisdizione dell&apos;Unione Europea (UE). L&apos;accesso ai documenti avviene tramite link temporanei firmati e protetti.
+                <strong>Crittografia in transito (Encryption in Transit — TLS 1.2 / TLS 1.3):</strong> Tutte le comunicazioni di rete tra il browser dell&apos;utente, i server applicativi di Prontopratica, il database, lo storage documentale e gli endpoint delle Google APIs avvengono esclusivamente tramite connessioni crittografate <strong>HTTPS con protocollo TLS 1.2 o TLS 1.3</strong>, imposizione di HTTP Strict Transport Security (HSTS) e verifica dei certificati digitali.
               </li>
               <li>
-                <strong>Elaborazione AI:</strong> L&apos;estrazione documentale avviene tramite chiamate API a pagamento su Google Cloud (Gemini API) con divieto contrattuale di ritenzione dei dati e divieto di riutilizzo per l&apos;addestramento dei modelli.
-              </li>
-            </ul>
-          </section>
-
-          <section className="space-y-2">
-            <h2 className="text-lg font-semibold text-slate-900">
-              6. Condivisione e Conservazione dei Dati
-            </h2>
-            <ul className="list-disc space-y-1 pl-5">
-              <li>
-                <strong>Condivisione sicura:</strong> I pacchetti trasmessi alla segreteria sono accessibili esclusivamente tramite link crittografati con scadenza prefissata a 7 giorni.
+                <strong>Crittografia a riposo (Encryption at Rest — AES-256):</strong> Tutti i dati sensibili archiviati, inclusi i token OAuth 2.0 di Google (<code>refresh_token</code>), le credenziali, i metadati delle pratiche e i documenti caricati, sono protetti mediante <strong>crittografia a riposo AES-256</strong> sia sul database cloud PostgreSQL gestito (con volumi crittografati AES-256 e canale SSL obbligatorio) sia sullo storage oggetto Cloudflare R2 (crittografia server-side AES-256 con residenza dei dati nell&apos;Unione Europea).
               </li>
               <li>
-                <strong>Conservazione:</strong> I file restano memorizzati per il tempo strettamente necessario all&apos;istruttoria. Gli operatori autorizzati possono selezionare ed eliminare manualmente la documentazione al completamento della pratica.
+                <strong>Protezione Server-Side dei Token OAuth e Autenticazione Sicura:</strong> I parametri OAuth <code>state</code> sono firmati crittograficamente tramite JWT (<code>HS256</code> con scadenza breve di 15 minuti) contro attacchi CSRF. I token di accesso e aggiornamento Google vengono custoditi e utilizzati esclusivamente lato server (server-side) e non vengono mai trasmessi o esposti al browser client. Le password degli operatori sono protette con hashing crittografico unidirezionale (<code>bcrypt</code>) e le sessioni applicative utilizzano cookie <code>HttpOnly</code>, <code>Secure</code> e <code>SameSite=Lax</code>.
+              </li>
+              <li>
+                <strong>Controllo degli Accessi Basato sui Ruoli (RBAC) e Isolamento Multi-Tenant:</strong> L&apos;accesso ai dati è regolato dal principio del privilegio minimo e da un isolamento logico rigoroso per singolo Studio (<code>studioId</code>). Solo gli utenti autenticati con ruolo Amministratore dello Studio possono autorizzare, modificare o revocare il collegamento Gmail OAuth dello studio; nessun altro studio o soggetto esterno può accedere ai token o ai fascicoli.
+              </li>
+              <li>
+                <strong>Condivisione Crittografata a Scadenza, Audit Log e Cancellazione Immediata:</strong> I link dei pacchetti documentali inviati alla segreteria utilizzano token casuali crittografici ad alta entropia (192 bit) con scadenza automatica dopo 7 giorni e accesso ai file tramite URL firmati temporanei. Gli invii e gli eventi critici sono registrati in audit log di sicurezza. Quando lo studio clicca su &quot;Scollega&quot; nelle Impostazioni, i token OAuth Google vengono immediatamente e permanentemente cancellati dal database.
               </li>
             </ul>
+
+            <div className="mt-2 rounded-lg border border-blue-200 bg-blue-50/60 p-3 text-slate-800 sm:p-4">
+              <p className="font-semibold text-slate-950">
+                Summary of Data Protection Mechanisms for Sensitive Data (Google OAuth &amp; Workspace APIs):
+              </p>
+              <ul className="mt-1.5 list-disc space-y-1 pl-4">
+                <li>
+                  <strong>Encryption in Transit:</strong> All data transmitted between user browsers, Prontopratica servers, databases, storage, and Google APIs is encrypted in transit using HTTPS / TLS 1.2 and TLS 1.3 with HSTS enforced.
+                </li>
+                <li>
+                  <strong>Encryption at Rest:</strong> All sensitive data, including Google OAuth 2.0 refresh tokens, user account records, and uploaded mortgage documents, is encrypted at rest using industry-standard AES-256 encryption across our managed PostgreSQL database and EU-hosted Cloudflare R2 object storage.
+                </li>
+                <li>
+                  <strong>Strict Access Controls &amp; Token Protection:</strong> OAuth flows are protected with signed short-lived JWT <code>state</code> tokens; OAuth tokens are stored and executed strictly server-side (never exposed to client-side scripts). User authentication enforces <code>bcrypt</code> password hashing, <code>HttpOnly</code>/<code>Secure</code>/<code>SameSite</code> session cookies, strict multi-tenant studio isolation, and Role-Based Access Control (RBAC).
+                </li>
+                <li>
+                  <strong>Limited Use, AI/ML &amp; Token Revocation:</strong> Prontopratica complies with the Google API Services User Data Policy (including Limited Use). Data accessed via Google Workspace APIs (<code>gmail.send</code>, <code>userinfo.email</code>) is never sold, shared for advertising, or used to develop, improve, or train generalized AI and/or ML models. Disconnecting Google in Studio Settings immediately deletes stored OAuth tokens.
+                </li>
+              </ul>
+            </div>
           </section>
 
-          <section className="space-y-2">
-            <h2 className="text-lg font-semibold text-slate-900">
-              7. Diritti dell&apos;Interessato
+          <section className="space-y-1.5 sm:space-y-2">
+            <h2 className="text-sm font-bold text-slate-900 sm:text-lg">
+              6. Infrastruttura Cloud e Modelli AI Documentali
             </h2>
             <p>
-              Gli interessati possono esercitare i diritti previsti dal Regolamento UE 2016/679 (accesso, rettifica, cancellazione, limitazione) rivolgendosi ai Titolari del Trattamento (i singoli professionisti incaricati) o al supporto tecnico all&apos;indirizzo{" "}
-              <a className="text-primary-700 underline" href="mailto:supporto@prontopratica.app">
+              I dati della piattaforma risiedono su fornitori cloud qualificati con garanzie contrattuali ex art. 28 GDPR:
+            </p>
+            <ul className="list-disc space-y-1 pl-4 sm:pl-5">
+              <li>
+                <strong>Storage Documentale:</strong> Cloudflare R2 con giurisdizione nell&apos;Unione Europea (UE), crittografia AES-256 a riposo e accesso esclusivo tramite URL firmati a scadenza.
+              </li>
+              <li>
+                <strong>Estrazione Documentale AI:</strong> I soli documenti caricati manualmente dall&apos;operatore nei fascicoli vengono elaborati tramite API enterprise a pagamento su Google Cloud (Gemini API) con esclusione contrattuale di addestramento sui dati dei clienti. Nessun dato proveniente da Gmail API viene inviato a modelli AI.
+              </li>
+            </ul>
+          </section>
+
+          <section className="space-y-1.5 sm:space-y-2">
+            <h2 className="text-sm font-bold text-slate-900 sm:text-lg">
+              7. Conservazione dei Dati e Cancellazione
+            </h2>
+            <ul className="list-disc space-y-1 pl-4 sm:pl-5">
+              <li>
+                <strong>Link segreteria a tempo:</strong> I link crittografati dei pacchetti inviati alla segreteria scadono automaticamente dopo 7 giorni dalla generazione.
+              </li>
+              <li>
+                <strong>Conservazione e pulizia:</strong> I file restano archiviati per il solo tempo necessario all&apos;istruttoria della pratica; gli operatori autorizzati dello studio possono eliminare in qualsiasi momento singoli documenti, fascicoli chiusi o scollegare i token email.
+              </li>
+            </ul>
+          </section>
+
+          <section className="space-y-1.5 sm:space-y-2">
+            <h2 className="text-sm font-bold text-slate-900 sm:text-lg">
+              8. Diritti dell&apos;Interessato e Revoca dell&apos;Accesso Google
+            </h2>
+            <p>
+              Gli interessati possono esercitare i diritti previsti dagli artt. 15–22 del Regolamento UE 2016/679 (accesso, rettifica, cancellazione, limitazione, opposizione) rivolgendosi allo Studio Titolare del Trattamento o scrivendo a{" "}
+              <a
+                className="font-medium text-primary-700 underline"
+                href="mailto:supporto@prontopratica.app"
+              >
                 supporto@prontopratica.app
               </a>
               .
             </p>
-          </section>
-
-          <section className="space-y-2">
-            <h2 className="text-lg font-semibold text-slate-900">
-              8. Revoca dell&apos;Accesso Google
-            </h2>
             <p>
-              L&apos;amministratore può revocare in qualsiasi momento i permessi concessi a Prontopratica dalla console dell&apos;applicazione o tramite la pagina di gestione autorizzazioni del proprio account Google.
+              L&apos;Amministratore dello Studio può revocare in qualsiasi momento l&apos;autorizzazione Google OAuth tramite il pulsante <strong>Scollega</strong> nella sezione Impostazioni di Prontopratica (che elimina immediatamente il token salvato) oppure direttamente dalla pagina{" "}
+              <a
+                className="font-medium text-primary-700 underline"
+                href="https://myaccount.google.com/permissions"
+                target="_blank"
+                rel="noreferrer"
+              >
+                Sicurezza e autorizzazioni dell&apos;Account Google
+              </a>
+              .
             </p>
           </section>
         </div>
 
-        <p className="mt-10 border-t border-slate-100 pt-6 text-sm text-slate-500">
-          <Link href="/" className="text-primary-700 underline">
+        <p className="mt-6 border-t border-slate-100 pt-4 text-xs text-slate-500 sm:mt-10 sm:pt-6 sm:text-sm">
+          <Link href="/" className="font-medium text-primary-700 underline">
             Torna alla home
           </Link>
           {" · "}
-          <Link href="/terms" className="text-primary-700 underline">
+          <Link href="/terms" className="font-medium text-primary-700 underline">
             Termini di servizio
           </Link>
           {" · "}
-          <Link href="/dashboard" className="text-primary-700 underline">
+          <Link href="/dashboard" className="font-medium text-primary-700 underline">
             Area Studio
           </Link>
         </p>

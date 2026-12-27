@@ -18,10 +18,12 @@ export default async function RisorsePage() {
     .orderBy(desc(agencyResources.createdAt));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <div>
-        <h1 className="text-3xl font-bold text-slate-900">Risorse</h1>
-        <p className="mt-2 text-slate-600">
+        <h1 className="text-xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
+          Risorse
+        </h1>
+        <p className="mt-1 text-xs text-slate-600 sm:mt-2 sm:text-sm">
           Modulistica, template, policy e documenti di filiale.
         </p>
       </div>

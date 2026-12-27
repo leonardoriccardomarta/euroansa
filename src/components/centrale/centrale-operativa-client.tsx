@@ -415,34 +415,34 @@ export function CentraleOperativaClient({
   return (
     <div className="space-y-8">
       {/* Header Centrale Operativa */}
-      <div className="flex flex-col gap-4 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-3.5 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:rounded-2xl sm:p-6">
         <div>
-          <div className="inline-flex items-center gap-2 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1 text-xs font-bold text-indigo-800">
-            <ShieldCheck className="h-3.5 w-3.5" />
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-2.5 py-0.5 text-[10px] font-bold text-indigo-800 sm:gap-2 sm:px-3 sm:py-1 sm:text-xs">
+            <ShieldCheck className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
             Centrale Operativa Super-Admin · Multi-Studio SRLS
           </div>
-          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900 sm:text-3xl">
+          <h1 className="mt-1.5 text-xl font-extrabold tracking-tight text-slate-950 sm:mt-2 sm:text-3xl">
             Gestione Studi, Inviti &amp; Personalizzazioni
           </h1>
-          <p className="mt-1 text-sm text-slate-600">
+          <p className="mt-1 text-xs text-slate-600 sm:text-sm">
             Crea nuovi studi con link di invito o account Admin pronti, personalizza
             sottocartelle, checklist documenti, banche e limiti broker senza toccare i
             dati esistenti di Euroansa Inzago.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
           <Button
             type="button"
             variant="outline"
             disabled={pending || creatingDemo}
             onClick={handleCreateDemoStudio}
-            className="h-11 shrink-0 gap-2 rounded-xl border-amber-300 bg-amber-50 px-4 font-bold text-amber-900 hover:bg-amber-100"
+            className="h-9 flex-1 gap-1.5 rounded-xl border-amber-300 bg-amber-50 px-3 font-bold text-amber-900 hover:bg-amber-100 sm:h-11 sm:flex-none sm:gap-2 sm:px-4"
           >
             {creatingDemo ? (
-              <Loader2 className="h-4 w-4 animate-spin" />
+              <Loader2 className="h-3.5 w-3.5 animate-spin sm:h-4 sm:w-4" />
             ) : (
-              <Sparkles className="h-4 w-4 text-amber-600" />
+              <Sparkles className="h-3.5 w-3.5 text-amber-600 sm:h-4 sm:w-4" />
             )}
             {creatingDemo ? "Creazione Demo..." : "Crea Studio Demo"}
           </Button>
@@ -450,48 +450,48 @@ export function CentraleOperativaClient({
           <Button
             type="button"
             onClick={() => setCreateOpen((prev) => !prev)}
-            className="h-11 shrink-0 gap-2 rounded-xl bg-primary-600 px-5 font-bold text-white shadow-md hover:bg-primary-700"
+            className="h-9 flex-1 gap-1.5 rounded-xl bg-primary-600 px-3.5 font-bold text-white shadow-sm hover:bg-primary-700 sm:h-11 sm:flex-none sm:gap-2 sm:px-5 sm:shadow-md"
           >
-            <Plus className="h-4 w-4" />
+            <Plus className="h-3.5 w-3.5 sm:h-4 sm:w-4" />
             {createOpen ? "Chiudi Nuovo Studio" : "Nuovo Studio"}
           </Button>
         </div>
       </div>
 
       {/* KPI globali */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <p className="text-xs font-semibold uppercase text-slate-500">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs sm:p-4">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:text-xs">
             Studi Attivi
           </p>
-          <p className="mt-1 text-2xl font-extrabold text-slate-900">
+          <p className="mt-1 text-lg font-extrabold text-slate-900 sm:text-2xl">
             {activeStudiosCount}{" "}
-            <span className="text-sm font-medium text-slate-500">
+            <span className="text-xs font-medium text-slate-500 sm:text-sm">
               / {totalStudios}
             </span>
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <p className="text-xs font-semibold uppercase text-slate-500">
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs sm:p-4">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:text-xs">
             Totale Broker Piattaforma
           </p>
-          <p className="mt-1 text-2xl font-extrabold text-slate-900">
+          <p className="mt-1 text-lg font-extrabold text-slate-900 sm:text-2xl">
             {totalBrokers}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <p className="text-xs font-semibold uppercase text-slate-500">
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs sm:p-4">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:text-xs">
             Pratiche Totali
           </p>
-          <p className="mt-1 text-2xl font-extrabold text-slate-900">
+          <p className="mt-1 text-lg font-extrabold text-slate-900 sm:text-2xl">
             {totalApps}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-          <p className="text-xs font-semibold uppercase text-slate-500">
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs sm:p-4">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:text-xs">
             Pratiche Rogitate
           </p>
-          <p className="mt-1 text-2xl font-extrabold text-emerald-700">
+          <p className="mt-1 text-lg font-extrabold text-emerald-700 sm:text-2xl">
             {totalRogitate}
           </p>
         </div>

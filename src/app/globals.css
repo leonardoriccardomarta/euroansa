@@ -424,6 +424,17 @@ body:has(.pp-landing) {
     border-radius: 0.625rem;
     font-size: 0.78125rem;
   }
+
+  .pp-app-shell main {
+    font-size: 0.75rem;
+    line-height: 1.45;
+  }
+
+  .pp-app-shell main input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  .pp-app-shell main select,
+  .pp-app-shell main textarea {
+    font-size: 0.75rem;
+  }
 }
 
 .pp-comb-strip {

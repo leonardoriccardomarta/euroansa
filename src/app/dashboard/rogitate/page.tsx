@@ -198,10 +198,12 @@ export default async function RogitatePage() {
   const overridePayout = overrideRows.reduce((s, r) => s + r.payout, 0);
 
   return (
-    <div className="mx-auto w-full max-w-[1650px] space-y-8">
+    <div className="mx-auto w-full max-w-[1650px] space-y-5 sm:space-y-8">
       <div>
-        <h1 className="text-3xl font-bold text-slate-900">Rogitate</h1>
-        <p className="mt-2 text-slate-600">
+        <h1 className="text-xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
+          Rogitate
+        </h1>
+        <p className="mt-1 text-xs text-slate-600 sm:mt-2 sm:text-sm">
           Audit gestionale pratiche concluse con metriche finanziarie complete (Erogato, Casa, LTC, Redditività, Provvigioni e Quote).{" "}
           {adminLike ? (
             <>Quote per broker (impostate in Utenti o nella pratica).</>
@@ -218,52 +220,52 @@ export default async function RogitatePage() {
       </div>
 
       {/* Audit Totali Complessivi: Top 6 KPI Summary Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm flex flex-col justify-between">
-          <p className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase whitespace-nowrap truncate">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 md:grid-cols-3 xl:grid-cols-6">
+        <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+          <p className="truncate whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-slate-500 sm:text-[11px]">
             Totale Rogiti
           </p>
-          <p className="mt-1 text-xl xl:text-2xl font-bold tracking-tight text-slate-900 tabular-nums">
+          <p className="mt-1 text-base font-bold tracking-tight text-slate-900 tabular-nums sm:text-xl xl:text-2xl">
             {grandRogiti}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm flex flex-col justify-between">
-          <p className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase whitespace-nowrap truncate">
+        <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+          <p className="truncate whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-slate-500 sm:text-[11px]">
             Totale Erogato
           </p>
-          <p className="mt-1 text-xl xl:text-2xl font-bold tracking-tight text-slate-900 tabular-nums truncate" title={formatEuro(grandErogato)}>
+          <p className="mt-1 truncate text-base font-bold tracking-tight text-slate-900 tabular-nums sm:text-xl xl:text-2xl" title={formatEuro(grandErogato)}>
             {formatEuro(grandErogato)}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm flex flex-col justify-between">
-          <p className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase whitespace-nowrap truncate">
+        <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+          <p className="truncate whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-slate-500 sm:text-[11px]">
             Totale Casa
           </p>
-          <p className="mt-1 text-xl xl:text-2xl font-bold tracking-tight text-slate-900 tabular-nums truncate" title={formatEuro(grandCasa)}>
+          <p className="mt-1 truncate text-base font-bold tracking-tight text-slate-900 tabular-nums sm:text-xl xl:text-2xl" title={formatEuro(grandCasa)}>
             {formatEuro(grandCasa)}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm flex flex-col justify-between">
-          <p className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase whitespace-nowrap truncate">
+        <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+          <p className="truncate whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-slate-500 sm:text-[11px]">
             LTC Ponderato
           </p>
-          <p className="mt-1 text-xl xl:text-2xl font-bold tracking-tight text-sky-700 tabular-nums">
+          <p className="mt-1 text-base font-bold tracking-tight text-sky-700 tabular-nums sm:text-xl xl:text-2xl">
             {grandLtv == null ? "n.d." : `${grandLtv.toFixed(1)}%`}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm flex flex-col justify-between">
-          <p className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase whitespace-nowrap truncate">
+        <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+          <p className="truncate whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-slate-500 sm:text-[11px]">
             % Redd. Cliente
           </p>
-          <p className="mt-1 text-xl xl:text-2xl font-bold tracking-tight text-indigo-700 tabular-nums">
+          <p className="mt-1 text-base font-bold tracking-tight text-indigo-700 tabular-nums sm:text-xl xl:text-2xl">
             {grandProfitability == null ? "n.d." : `${grandProfitability.toFixed(2)}%`}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm flex flex-col justify-between">
-          <p className="text-[11px] font-semibold tracking-wider text-slate-500 uppercase whitespace-nowrap truncate">
+        <div className="flex flex-col justify-between rounded-xl border border-slate-200 bg-white p-3 shadow-sm sm:p-4">
+          <p className="truncate whitespace-nowrap text-[10px] font-semibold uppercase tracking-wider text-slate-500 sm:text-[11px]">
             Fatturato Totale
           </p>
-          <p className="mt-1 text-xl xl:text-2xl font-bold tracking-tight text-emerald-800 tabular-nums truncate" title={formatEuro(grandRevenue)}>
+          <p className="mt-1 truncate text-base font-bold tracking-tight text-emerald-800 tabular-nums sm:text-xl xl:text-2xl" title={formatEuro(grandRevenue)}>
             {formatEuro(grandRevenue)}
           </p>
         </div>

@@ -79,16 +79,16 @@ export function SollecitoDialog({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-sm">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-3 backdrop-blur-sm sm:p-4">
       <div
-        className="w-full max-w-lg rounded-2xl border border-slate-200 bg-white p-6 shadow-2xl animate-in fade-in-0 zoom-in-95"
+        className="w-full max-w-lg rounded-xl border border-slate-200 bg-white p-4 shadow-2xl animate-in fade-in-0 zoom-in-95 sm:rounded-2xl sm:p-6"
         role="dialog"
         aria-modal="true"
       >
-        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+        <div className="flex items-center justify-between border-b border-slate-100 pb-2.5 sm:pb-3">
           <div className="flex items-center gap-2">
-            <Mail className="h-5 w-5 text-primary-600" />
-            <h3 className="text-lg font-bold text-slate-900">
+            <Mail className="h-4 w-4 text-primary-600 sm:h-5 sm:w-5" />
+            <h3 className="text-sm font-bold text-slate-900 sm:text-lg">
               Sollecito Documenti
             </h3>
           </div>
@@ -101,9 +101,9 @@ export function SollecitoDialog({
           </button>
         </div>
 
-        <div className="mt-4 space-y-4">
+        <div className="mt-3 space-y-3 sm:mt-4 sm:space-y-4">
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600">
+            <label className="block text-[10px] font-semibold uppercase tracking-wider text-slate-600 sm:text-xs">
               Email Destinatario Cliente
             </label>
             <input
@@ -111,27 +111,27 @@ export function SollecitoDialog({
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="cliente@email.com"
-              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+              className="mt-1 h-9 w-full rounded-lg border border-slate-300 px-3 text-xs text-slate-900 shadow-xs focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 sm:h-10 sm:text-sm"
             />
-            <p className="mt-1 text-xs text-slate-500">
+            <p className="mt-1 text-[11px] text-slate-500 sm:text-xs">
               Precompilata con l&apos;email del cliente (modificabile prima dell&apos;invio).
             </p>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold uppercase tracking-wider text-slate-600">
+            <label className="block text-[10px] font-semibold uppercase tracking-wider text-slate-600 sm:text-xs">
               Testo Messaggio
             </label>
             <textarea
-              rows={8}
+              rows={7}
               value={text}
               onChange={(e) => setText(e.target.value)}
-              className="mt-1 w-full rounded-lg border border-slate-300 p-3 font-mono text-xs text-slate-800 shadow-sm focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500"
+              className="mt-1 w-full rounded-lg border border-slate-300 p-2.5 font-mono text-xs text-slate-800 shadow-xs focus:border-primary-500 focus:outline-none focus:ring-1 focus:ring-primary-500 sm:p-3"
             />
           </div>
         </div>
 
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-4">
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 sm:mt-6 sm:pt-4">
           <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"

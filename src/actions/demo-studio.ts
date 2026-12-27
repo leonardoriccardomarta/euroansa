@@ -17,6 +17,7 @@ import { createStudioFromCentraleAction } from "@/actions/centrale";
 import { getAppBaseUrl } from "@/lib/app-url";
 import { hashPassword, requireSuperAdmin } from "@/lib/auth";
 import { resolveStudioStorageFolders } from "@/lib/config/studio-config";
+import { clearAllGoogleConnections } from "@/lib/google/auth";
 import { refreshApplicationState } from "@/lib/pipeline";
 import {
   getStudioConfigAndFolder,
@@ -33,7 +34,7 @@ const DEMO_STUDIO_NAME = "Studio Demo";
 const DEMO_ADMIN_EMAIL = "demo@prontopratica.app";
 const DEMO_SECRETARY_EMAIL = "supporto@prontopratica.app";
 const DEMO_CLIENT_NAME = "Mario Rossi";
-const DEMO_CLIENT_EMAIL = "mario.rossi.demo@prontopratica.local";
+const DEMO_CLIENT_EMAIL = "supporto@prontopratica.app";
 /** Codice fiscale di fantasia (non appartiene a una persona reale). */
 const DEMO_FISCAL_CODE = "RSSMRA85T10F205Z";
 
@@ -267,8 +268,9 @@ export async function createDemoStudioAction(): Promise<
     collaboratorSharePercent: 0.35,
   });
 
-  // Assicura account Admin con password fresca
+  // Assicura account Admin con password fresca e guida iniziale già completata (nessun popup di blocco per i reviewer)
   const passwordHash = await hashPassword(password);
+  const now = new Date();
   const [admin] = await db
     .select({ id: users.id })
     .from(users)
@@ -278,7 +280,7 @@ export async function createDemoStudioAction(): Promise<
   if (admin) {
     await db
       .update(users)
-      .set({ passwordHash, isActive: true })
+      .set({ passwordHash, isActive: true, tutorialCompletedAt: now })
       .where(eq(users.id, admin.id));
     adminId = admin.id;
   } else {
@@ -301,11 +303,15 @@ export async function createDemoStudioAction(): Promise<
         isActive: true,
         payoutSharePercent: 0.3,
         overrideOnOthersPercent: 0,
+        tutorialCompletedAt: now,
       })
       .returning({ id: users.id });
     if (!insertedAdmin) return { error: "Creazione admin demo fallita." };
     adminId = insertedAdmin.id;
   }
+
+  // Pulisce eventuale collegamento Google precedente dello Studio Demo così il flusso OAuth parte pulito
+  await clearAllGoogleConnections(studio.id);
 
   // Rimuove eventuali vecchie pratiche demo nello Studio Demo
   await db
@@ -313,7 +319,7 @@ export async function createDemoStudioAction(): Promise<
     .where(
       and(
         eq(applications.studioId, studio.id),
-        eq(applications.clientEmail, DEMO_CLIENT_EMAIL),
+        eq(applications.clientName, DEMO_CLIENT_NAME),
       ),
     );
 

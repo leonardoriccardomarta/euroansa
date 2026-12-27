@@ -297,12 +297,12 @@ export default async function DashboardPage({
   });
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5 sm:space-y-8">
       <div>
-        <h1 className="text-3xl font-bold text-slate-900 md:text-4xl">
+        <h1 className="text-xl font-extrabold tracking-tight text-slate-950 sm:text-3xl md:text-4xl">
           Pratiche
         </h1>
-        <p className="mt-2 max-w-2xl text-slate-600">
+        <p className="mt-1 max-w-2xl text-xs text-slate-600 sm:mt-2 sm:text-sm">
           {isAdmin
             ? "Vedi tutte le pratiche attive e assegna i broker."
             : "Le tue pratiche attive assegnate."}
@@ -311,12 +311,14 @@ export default async function DashboardPage({
 
       <EstimatedPayinPanel items={payinItems} />
 
-      <div className="-mx-4 overflow-x-auto px-4 pb-1 md:mx-0 md:overflow-visible md:px-0">
+      <div className="-mx-3.5 overflow-x-auto px-3.5 pb-1 sm:-mx-4 sm:px-4 md:mx-0 md:overflow-visible md:px-0">
         <StatusFilter current={status} counts={statusCounts} />
       </div>
 
-      <section className="space-y-3">
-        <h2 className="text-xl font-bold text-slate-900">Elenco pratiche</h2>
+      <section className="space-y-2.5 sm:space-y-3">
+        <h2 className="text-base font-bold text-slate-900 sm:text-xl">
+          Elenco pratiche
+        </h2>
 
         <ApplicationsListClient
           initialApplications={allPreparedApps}

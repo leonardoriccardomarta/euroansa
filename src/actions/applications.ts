@@ -529,17 +529,15 @@ export async function sendSollecitoEmailAction(
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;")}</pre>`;
 
-    if (brokerUser?.googleRefreshToken) {
+    const hub = await getOfficeGoogleHub(targetStudioId);
+    if (hub?.googleRefreshToken) {
+      const client = oauthClientFromRefreshToken(hub.googleRefreshToken);
+      await sendGmailHtml({ to, subject, html }, client);
+      sent = true;
+    } else if (brokerUser?.googleRefreshToken) {
       const client = oauthClientFromRefreshToken(brokerUser.googleRefreshToken);
       await sendGmailHtml({ to, subject, html }, client);
       sent = true;
-    } else {
-      const hub = await getOfficeGoogleHub(app.studioId ?? session.studioId);
-      if (hub?.googleRefreshToken) {
-        const client = oauthClientFromRefreshToken(hub.googleRefreshToken);
-        await sendGmailHtml({ to, subject, html }, client);
-        sent = true;
-      }
     }
   } catch (err) {
     sendError = err instanceof Error ? err.message : String(err);

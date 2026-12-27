@@ -272,29 +272,29 @@ export default async function ApplicationDetailPage({
   );
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-5 sm:space-y-8">
       {isTutorialPractice(current) ? <TutorialPracticeBanner /> : null}
 
       {pipelineWarning ? (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 sm:px-4 sm:py-3 sm:text-sm">
           <p className="font-semibold">Avviso operativo</p>
           <p className="mt-0.5">{pipelineWarning}</p>
         </div>
       ) : null}
 
-      <div className="flex flex-col gap-6 lg:flex-row lg:items-start lg:justify-between">
+      <div className="flex flex-col gap-4 sm:gap-6 lg:flex-row lg:items-start lg:justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900 md:text-4xl">
+          <h1 className="text-xl font-extrabold tracking-tight text-slate-950 sm:text-3xl md:text-4xl">
             {displayClientName}
           </h1>
-          <p className="mt-2 text-slate-600">
+          <p className="mt-1 text-xs text-slate-600 sm:mt-2 sm:text-sm">
             {displayCf}
             {displayClientEmail(current.clientEmail)
               ? ` · ${displayClientEmail(current.clientEmail)}`
               : ""}
             {brokerName ? ` · ${brokerName}` : ""}
           </p>
-          <div className="mt-3 flex flex-wrap items-center gap-2">
+          <div className="mt-2.5 flex flex-wrap items-center gap-1.5 sm:mt-3 sm:gap-2">
             <PracticeTypeSwitcher
               applicationId={current.id}
               clientName={current.clientName}
@@ -330,7 +330,7 @@ export default async function ApplicationDetailPage({
               return (
                 <Badge
                   variant="outline"
-                  className={`${cfg.className} font-medium text-xs shadow-none`}
+                  className={`${cfg.className} font-medium text-[11px] shadow-none sm:text-xs`}
                 >
                   {cfg.label}
                 </Badge>
@@ -338,7 +338,7 @@ export default async function ApplicationDetailPage({
             })()}
           </div>
         </div>
-        <div className="flex w-full flex-col gap-3 sm:w-auto sm:items-end">
+        <div className="flex w-full flex-col gap-2.5 sm:w-auto sm:items-end sm:gap-3">
           <ApplicationActions
             applicationId={current.id}
             status={current.status}
@@ -366,7 +366,7 @@ export default async function ApplicationDetailPage({
       </div>
 
       {legacyDocs.length > 0 || missingStorageDocs.length > 0 ? (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+        <div className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 sm:px-4 sm:py-3 sm:text-sm">
           <p className="font-semibold">
             Documenti da aggiornare ({legacyDocs.length || missingStorageDocs.length})
           </p>
@@ -378,8 +378,8 @@ export default async function ApplicationDetailPage({
       ) : null}
 
       {current.packageToken ? (
-        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 shadow-sm">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <div className="rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-xs text-slate-700 shadow-sm sm:px-4 sm:py-3 sm:text-sm">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:text-xs">
             Link pacchetto
           </p>
           <p className="mt-1">
@@ -404,7 +404,7 @@ export default async function ApplicationDetailPage({
         </div>
       ) : null}
 
-      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+      <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-6">
         <RequiredDocsEditor
           applicationId={current.id}
           requiredDocumentTypes={current.requiredDocumentTypes ?? []}
@@ -413,12 +413,12 @@ export default async function ApplicationDetailPage({
         />
       </div>
 
-      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
+      <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-6">
         <div className="flex items-center justify-between gap-3">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:text-xs">
             Stato documenti
           </p>
-          <p className="text-sm font-semibold text-slate-700">
+          <p className="text-xs font-semibold text-slate-700 sm:text-sm">
             {checklist.progressLabel}
           </p>
         </div>
@@ -753,43 +753,43 @@ export default async function ApplicationDetailPage({
         )}
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <p className="text-xs font-semibold uppercase text-slate-500">
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-5">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:text-xs">
             Netto mensile medio
           </p>
-          <p className="mt-2 text-2xl font-bold text-slate-900">
+          <p className="mt-1.5 text-lg font-bold text-slate-900 tabular-nums sm:mt-2 sm:text-2xl">
             €{(scoring?.net_monthly_income ?? 0).toFixed(2)}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <p className="text-xs font-semibold uppercase text-slate-500">
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-5">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:text-xs">
             Obblighi mensili
           </p>
-          <p className="mt-2 text-2xl font-bold text-slate-900">
+          <p className="mt-1.5 text-lg font-bold text-slate-900 tabular-nums sm:mt-2 sm:text-2xl">
             €{(scoring?.monthly_obligations ?? 0).toFixed(2)}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <p className="text-xs font-semibold uppercase text-slate-500">
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-5">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:text-xs">
             {scoring?.selected_bank_name
               ? `Rata max · ${scoring.selected_bank_name} (${scoring.selected_bank_rr_percent ?? 33}%)`
               : "Rata max prudenziale (35%)"}
           </p>
-          <p className="mt-2 text-2xl font-bold text-primary-600">
+          <p className="mt-1.5 text-lg font-bold text-primary-600 tabular-nums sm:mt-2 sm:text-2xl">
             €{(scoring?.estimated_max_installment ?? 0).toFixed(2)}
           </p>
-          <p className="mt-1 text-xs text-slate-500">
+          <p className="mt-1 text-[11px] text-slate-500 sm:text-xs">
             {scoring?.subsistence_minimum
               ? `sussistenza min. €${scoring.subsistence_minimum} · disp. €${availableIncome.toFixed(0)}`
               : `su disponibilità €${availableIncome.toFixed(2)}`}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
-          <p className="text-xs font-semibold uppercase text-slate-500">
+        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-5">
+          <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:text-xs">
             CU / Reddito lordo
           </p>
-          <p className="mt-2 text-2xl font-bold text-slate-900">
+          <p className="mt-1.5 text-lg font-bold text-slate-900 tabular-nums sm:mt-2 sm:text-2xl">
             €{(scoring?.cud_gross_annual_income ?? 0).toFixed(2)}
           </p>
         </div>
@@ -816,9 +816,9 @@ export default async function ApplicationDetailPage({
       />
 
       {(scoring?.monthly_obligations ?? 0) > 0 && (
-        <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-800">
+        <div className="rounded-lg border border-red-200 bg-red-50 p-3.5 text-xs text-red-800 sm:p-4 sm:text-sm">
           <p className="font-semibold">Trattenute rilevate</p>
-          <p className="mt-1 text-sm">
+          <p className="mt-1">
             Obblighi mensili stimati: €
             {scoring?.monthly_obligations.toFixed(2)}. Riducono la rata
             massima sostenibile.
@@ -827,11 +827,11 @@ export default async function ApplicationDetailPage({
       )}
 
       {scoring?.notes && scoring.notes.length > 0 && (
-        <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-          <p className="text-sm font-semibold text-slate-900">
+        <div className="rounded-lg border border-slate-200 bg-white p-3.5 shadow-sm sm:p-4">
+          <p className="text-xs font-semibold text-slate-900 sm:text-sm">
             Note e suggerimenti
           </p>
-          <ul className="mt-2 list-disc space-y-1 pl-4 text-sm text-slate-600">
+          <ul className="mt-1.5 list-disc space-y-1 pl-4 text-xs text-slate-600 sm:mt-2 sm:text-sm">
             {scoring.notes.map((n) => (
               <li key={n}>{n}</li>
             ))}
@@ -860,15 +860,15 @@ export default async function ApplicationDetailPage({
         officeFolderName={studioCfg.officeFolderName}
       />
 
-      <section className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <h2 className="text-lg font-semibold text-slate-900">
+      <section className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm sm:p-6">
+        <h2 className="text-base font-bold text-slate-900 sm:text-lg">
           Economia e audit
         </h2>
-        <p className="mt-1 text-sm text-slate-600">
+        <p className="mt-1 text-xs text-slate-600 sm:text-sm">
           Provvigioni e spunte conformità — da compilare a mano (il sistema non
           le conosce). Totale e quota si calcolano in automatico.
         </p>
-        <div className="mt-5">
+        <div className="mt-4 sm:mt-5">
           <PracticeEconomicsForm
             applicationId={current.id}
             collaboratorSharePercent={practiceBrokerShare}

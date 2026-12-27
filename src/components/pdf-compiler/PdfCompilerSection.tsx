@@ -1264,25 +1264,25 @@ export function PdfCompilerSection({
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-4 sm:gap-6">
       {/* Header allineato alle altre pagine dashboard */}
       <div>
-        <h1 className="text-3xl font-bold text-slate-900">
+        <h1 className="text-xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
           Compilazione documenti
         </h1>
-        <p className="mt-2 text-slate-600">
+        <p className="mt-1 text-xs text-slate-600 sm:mt-2 sm:text-sm">
           Scegli la pratica e il modulo PDF: Prontopratica compila i campi con i
           dati della pratica e salva il file nella cartella del cliente.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-12">
         {/* Colonna Sinistra: Step 1..4 */}
-        <div className="flex flex-col gap-5 lg:col-span-5">
+        <div className="flex flex-col gap-3.5 sm:gap-5 lg:col-span-5">
           {/* STEP 1: Pratica Cliente, Cartelle & Relazione Broker */}
-          <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
+          <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm sm:rounded-2xl sm:p-5">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-slate-500 sm:text-xs">
                 1. Pratica, Cartelle & Relazione
               </label>
               {selectedClientId ? (
@@ -1290,7 +1290,7 @@ export function PdfCompilerSection({
                   type="button"
                   disabled={loadingDossier || refreshingDossier || isBusy}
                   onClick={() => void handleForceRefreshDossier()}
-                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-semibold text-slate-700 transition hover:border-primary-300 hover:bg-primary-50 hover:text-primary-700 disabled:opacity-50"
+                  className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 py-1 text-[10px] font-semibold text-slate-700 transition hover:border-primary-300 hover:bg-primary-50 hover:text-primary-700 disabled:opacity-50 sm:px-2.5 sm:text-[11px]"
                   title="Rilegge tutti i documenti nelle cartelle e la Relazione della pratica"
                 >
                   <RefreshCw
@@ -1311,7 +1311,7 @@ export function PdfCompilerSection({
                 type="button"
                 disabled={loadingClients || isBusy}
                 onClick={() => setDropdownOpen((prev) => !prev)}
-                className="flex h-11 w-full items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white px-3.5 text-sm font-semibold text-slate-800 shadow-xs transition hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-primary-500"
+                className="flex h-9 w-full items-center justify-between gap-2 rounded-xl border border-slate-300 bg-white px-3 text-xs font-semibold text-slate-800 shadow-xs transition hover:border-slate-400 focus:outline-none focus:ring-2 focus:ring-primary-500 sm:h-11 sm:px-3.5 sm:text-sm"
               >
                 <div className="flex items-center gap-2.5 truncate">
                   {selectedClient?.isCouple ? (

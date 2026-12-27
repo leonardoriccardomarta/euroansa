@@ -71,21 +71,23 @@ export default async function FilesIndexPage({
   const countMap = new Map(counts.map((c) => [c.applicationId, c.n]));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       <div>
-        <h1 className="text-3xl font-bold text-slate-900">File</h1>
-        <p className="mt-2 text-slate-600">
+        <h1 className="text-xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
+          File
+        </h1>
+        <p className="mt-1 text-xs text-slate-600 sm:mt-2 sm:text-sm">
           Crea cartelle clienti, carica documenti con classificazione AI, sostituisci o organizza i file delle pratiche.
         </p>
       </div>
 
       <CreateClientFolderForm />
 
-      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
+      <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-2.5 sm:pb-3">
         <Link
           href="/dashboard/files"
           className={cn(
-            "inline-flex min-h-10 shrink-0 items-center rounded-lg px-4 text-sm font-medium transition-colors",
+            "inline-flex min-h-9 shrink-0 items-center rounded-lg px-3 text-xs font-medium transition-colors sm:min-h-10 sm:px-4 sm:text-sm",
             currentTab === "tutte"
               ? "bg-primary-600 text-white shadow-sm"
               : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
@@ -96,7 +98,7 @@ export default async function FilesIndexPage({
         <Link
           href="/dashboard/files?tab=archiviate"
           className={cn(
-            "inline-flex min-h-10 shrink-0 items-center rounded-lg px-4 text-sm font-medium transition-colors",
+            "inline-flex min-h-9 shrink-0 items-center rounded-lg px-3 text-xs font-medium transition-colors sm:min-h-10 sm:px-4 sm:text-sm",
             currentTab === "archiviate"
               ? "bg-primary-600 text-white shadow-sm"
               : "border border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
@@ -106,9 +108,9 @@ export default async function FilesIndexPage({
         </Link>
       </div>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid gap-2.5 sm:grid-cols-2 sm:gap-3 lg:grid-cols-3">
         {filtered.length === 0 ? (
-          <div className="col-span-full rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
+          <div className="col-span-full rounded-xl border border-dashed border-slate-300 bg-white p-6 text-center text-xs text-slate-500 sm:p-10 sm:text-sm">
             {currentTab === "archiviate"
               ? "Nessuna cartella archiviata. Le cartelle delle pratiche completate (rogitate) compariranno qui."
               : "Nessuna cartella attiva. Crea una nuova cartella qui sopra per iniziare."}
@@ -122,10 +124,10 @@ export default async function FilesIndexPage({
                 key={app.id}
                 href={`/dashboard/files/${app.id}`}
                 prefetch
-                className="flex items-start gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-sm transition hover:border-primary-300 hover:shadow-md active:scale-[0.99]"
+                className="flex items-start gap-2.5 rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm transition hover:border-primary-300 hover:shadow-md active:scale-[0.99] sm:gap-3 sm:p-4"
               >
-                <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700">
-                  <Folder className="h-6 w-6" />
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700 sm:h-11 sm:w-11">
+                  <Folder className="h-5 w-5 sm:h-6 sm:w-6" />
                 </span>
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">

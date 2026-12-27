@@ -63,7 +63,7 @@ export function ApplicationActions({
       data-tour="tour-actions"
       className="flex w-full flex-col gap-2 sm:w-auto sm:items-end"
     >
-      <div className="flex w-full flex-wrap gap-2 sm:w-auto">
+      <div className="flex w-full flex-wrap gap-1.5 sm:w-auto sm:gap-2">
         {canSendToSecretary ? (
           <Button
             disabled={pending || !hasRelazione}
@@ -72,7 +72,7 @@ export function ApplicationActions({
                 ? "Carica prima la relazione PDF"
                 : "Scegli file e invia link pacchetto a segreteria"
             }
-            className="min-h-11 flex-1 rounded-lg bg-primary-600 font-semibold shadow-md active:scale-95 hover:bg-primary-700 disabled:opacity-50 sm:flex-none"
+            className="min-h-9 flex-1 rounded-lg bg-primary-600 font-semibold shadow-sm active:scale-95 hover:bg-primary-700 disabled:opacity-50 sm:min-h-10 sm:flex-none sm:shadow-md"
             onClick={() => setSendOpen(true)}
           >
             {isResend ? "Reinvia a segreteria" : "Invia ora a segreteria"}
@@ -84,7 +84,7 @@ export function ApplicationActions({
           <Button
             variant="outline"
             disabled={pending}
-            className="min-h-11 flex-1 rounded-lg active:scale-95 sm:flex-none"
+            className="min-h-9 flex-1 rounded-lg active:scale-95 sm:min-h-10 sm:flex-none"
             onClick={() => {
               startTransition(async () => {
                 const res = await regeneratePackageLinkAction(applicationId);
@@ -105,15 +105,15 @@ export function ApplicationActions({
         ) : null}
         <Link
           href={`/dashboard/pdf-compiler?applicationId=${encodeURIComponent(applicationId)}`}
-          className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3.5 text-sm font-medium text-slate-800 shadow-2xs transition hover:bg-slate-50 active:scale-95 sm:flex-none"
+          className="inline-flex min-h-9 flex-1 items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-800 shadow-2xs transition hover:bg-slate-50 active:scale-95 sm:min-h-10 sm:flex-none sm:px-3.5 sm:text-sm"
         >
-          <FilePenLine className="h-4 w-4 text-primary-600" />
+          <FilePenLine className="h-3.5 w-3.5 text-primary-600 sm:h-4 sm:w-4" />
           Compila documenti
         </Link>
         <Button
           variant="outline"
           disabled={pending}
-          className="min-h-11 flex-1 rounded-lg active:scale-95 sm:flex-none"
+          className="min-h-9 flex-1 rounded-lg active:scale-95 sm:min-h-10 sm:flex-none"
           onClick={() => {
             startTransition(async () => {
               const res = await getSollecitoTextAction(applicationId);
@@ -133,7 +133,7 @@ export function ApplicationActions({
           <Button
             variant="outline"
             disabled={pending}
-            className="min-h-11 flex-1 rounded-lg border-red-200 text-red-700 hover:bg-red-50 active:scale-95 sm:flex-none"
+            className="min-h-9 flex-1 rounded-lg border-red-200 text-red-700 hover:bg-red-50 active:scale-95 sm:min-h-10 sm:flex-none"
             onClick={() => setConfirmDelete(true)}
           >
             Elimina pratica

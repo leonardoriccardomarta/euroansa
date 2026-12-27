@@ -56,16 +56,16 @@ export function CentraleSetupForm({
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
-      <div className="mx-auto flex max-w-md flex-col justify-center px-4 py-14">
-        <div className="rounded-xl border border-amber-200 bg-white p-7 shadow-lg">
+    <div className="min-h-screen bg-slate-50 pb-[calc(1.5rem+env(safe-area-inset-bottom))]">
+      <div className="mx-auto flex max-w-md flex-col justify-center px-3.5 py-7 sm:px-4 sm:py-14">
+        <div className="rounded-xl border border-amber-200 bg-white p-4 shadow-sm sm:p-7 sm:shadow-lg">
           <div className="flex items-center gap-2 text-amber-800">
-            <ShieldCheck className="h-5 w-5" />
-            <h1 className="text-xl font-bold text-slate-900">
+            <ShieldCheck className="h-4 w-4 shrink-0 sm:h-5 sm:w-5" />
+            <h1 className="text-lg font-extrabold tracking-tight text-slate-950 sm:text-xl">
               Setup Centrale Operativa ({APP_NAME})
             </h1>
           </div>
-          <p className="mt-2 text-xs leading-relaxed text-slate-600">
+          <p className="mt-1.5 text-xs leading-relaxed text-slate-600 sm:mt-2">
             Crea il tuo account personale <strong>Super-Admin</strong> per
             gestire tutti gli studi, i pacchetti documenti e i link di invito.
             L&apos;account storico di Euroansa Inzago resta completamente
@@ -73,27 +73,27 @@ export function CentraleSetupForm({
           </p>
 
           {error ? (
-            <div className="mt-4 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-xs text-red-800">
+            <div className="mt-3.5 flex items-center gap-2 rounded-lg border border-red-200 bg-red-50 p-2.5 text-xs text-red-800 sm:mt-4 sm:p-3">
               <AlertCircle className="h-4 w-4 shrink-0" />
               <span>{error}</span>
             </div>
           ) : null}
 
-          <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-slate-700">
+          <form onSubmit={handleSubmit} className="mt-4 space-y-3 sm:mt-5 sm:space-y-4">
+            <div className="space-y-1 sm:space-y-1.5">
+              <Label className="text-[11px] font-semibold uppercase tracking-wide text-slate-600 sm:text-xs sm:normal-case sm:tracking-normal sm:text-slate-700">
                 Nome proprietario
               </Label>
               <Input
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="h-10"
+                className="h-9 sm:h-10"
               />
             </div>
 
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-slate-700">
+            <div className="space-y-1 sm:space-y-1.5">
+              <Label className="text-[11px] font-semibold uppercase tracking-wide text-slate-600 sm:text-xs sm:normal-case sm:tracking-normal sm:text-slate-700">
                 Email proprietario autorizzata
               </Label>
               <Input
@@ -102,13 +102,13 @@ export function CentraleSetupForm({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="martaleo110@gmail.com"
-                className="h-10"
+                className="h-9 sm:h-10"
               />
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-slate-700">
+            <div className="grid gap-2.5 sm:grid-cols-2 sm:gap-3">
+              <div className="space-y-1 sm:space-y-1.5">
+                <Label className="text-[11px] font-semibold uppercase tracking-wide text-slate-600 sm:text-xs sm:normal-case sm:tracking-normal sm:text-slate-700">
                   Password (min 8 car.)
                 </Label>
                 <Input
@@ -117,11 +117,11 @@ export function CentraleSetupForm({
                   minLength={8}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="h-10"
+                  className="h-9 sm:h-10"
                 />
               </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-slate-700">
+              <div className="space-y-1 sm:space-y-1.5">
+                <Label className="text-[11px] font-semibold uppercase tracking-wide text-slate-600 sm:text-xs sm:normal-case sm:tracking-normal sm:text-slate-700">
                   Conferma
                 </Label>
                 <Input
@@ -130,14 +130,14 @@ export function CentraleSetupForm({
                   minLength={8}
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="h-10"
+                  className="h-9 sm:h-10"
                 />
               </div>
             </div>
 
             {hasExistingSuperAdmin ? (
-              <div className="space-y-1.5">
-                <Label className="text-xs font-semibold text-slate-700">
+              <div className="space-y-1 sm:space-y-1.5">
+                <Label className="text-[11px] font-semibold uppercase tracking-wide text-slate-600 sm:text-xs sm:normal-case sm:tracking-normal sm:text-slate-700">
                   Master Secret (CRON_SECRET o AUTH_SECRET)
                 </Label>
                 <Input
@@ -145,7 +145,7 @@ export function CentraleSetupForm({
                   required
                   value={masterSecret}
                   onChange={(e) => setMasterSecret(e.target.value)}
-                  className="h-10 font-mono text-xs"
+                  className="h-9 font-mono text-xs sm:h-10"
                 />
               </div>
             ) : null}
@@ -153,7 +153,7 @@ export function CentraleSetupForm({
             <Button
               type="submit"
               disabled={pending}
-              className="h-10 w-full bg-slate-900 font-semibold text-white hover:bg-slate-800"
+              className="h-9 w-full bg-slate-900 font-semibold text-white hover:bg-slate-800 sm:h-10"
             >
               {pending
                 ? "Creazione account..."
@@ -161,7 +161,7 @@ export function CentraleSetupForm({
             </Button>
           </form>
 
-          <div className="mt-5 border-t border-slate-100 pt-4 text-center">
+          <div className="mt-4 border-t border-slate-100 pt-3.5 text-center sm:mt-5 sm:pt-4">
             <Link
               href="/login"
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900"

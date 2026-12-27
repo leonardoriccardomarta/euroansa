@@ -100,19 +100,21 @@ export function StudioUsersClient({
   }
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-start justify-between gap-4">
+    <div className="space-y-5 sm:space-y-8">
+      <div className="flex flex-wrap items-start justify-between gap-3 sm:gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-slate-900">Utenti Studio</h1>
-          <p className="mt-1.5 text-slate-600">
+          <h1 className="text-xl font-extrabold tracking-tight text-slate-950 sm:text-3xl">
+            Utenti Studio
+          </h1>
+          <p className="mt-1 text-xs text-slate-600 sm:mt-1.5 sm:text-sm">
             Crea e gestisci in autonomia i broker di{" "}
             <strong className="text-slate-900">{studioName}</strong> (email,
             password personale e quote collaboratore).
           </p>
         </div>
 
-        <div className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-800 shadow-xs">
-          <UserCheck className="h-4 w-4 text-primary-600" />
+        <div className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-800 shadow-xs sm:gap-2 sm:px-4 sm:py-2.5 sm:text-sm">
+          <UserCheck className="h-3.5 w-3.5 text-primary-600 sm:h-4 sm:w-4" />
           Broker attivi: {brokers.length} / {maxBrokers}
         </div>
       </div>
@@ -123,18 +125,18 @@ export function StudioUsersClient({
           {admins.map((admin) => (
             <div
               key={admin.id}
-              className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-primary-200 bg-primary-50/50 p-4"
+              className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-primary-200 bg-primary-50/50 p-3.5 sm:gap-3 sm:p-4"
             >
               <div>
-                <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-primary-700">
-                  <Shield className="h-3.5 w-3.5" />
+                <p className="inline-flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-primary-700 sm:text-xs">
+                  <Shield className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
                   Admin Studio · {studioName}
                 </p>
-                <p className="mt-1 font-semibold text-slate-900">{admin.name}</p>
-                <p className="text-sm text-slate-600">{admin.email}</p>
+                <p className="mt-0.5 text-xs font-semibold text-slate-900 sm:mt-1 sm:text-sm">{admin.name}</p>
+                <p className="text-xs text-slate-600 sm:text-sm">{admin.email}</p>
               </div>
-              <span className="inline-flex items-center gap-1 rounded-lg bg-white px-3 py-1 text-xs font-semibold text-slate-600 border border-primary-100">
-                <Building2 className="h-3.5 w-3.5 text-primary-600" />
+              <span className="inline-flex items-center gap-1 rounded-lg border border-primary-100 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-600 sm:px-3 sm:text-xs">
+                <Building2 className="h-3 w-3 text-primary-600 sm:h-3.5 sm:w-3.5" />
                 Gestore Pratiche &amp; Broker
               </span>
             </div>
@@ -143,14 +145,14 @@ export function StudioUsersClient({
       ) : null}
 
       {/* Form Nuovo Broker */}
-      <div className="rounded-xl border border-slate-200 bg-white p-6 shadow-sm">
-        <p className="mb-4 flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
+      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-6">
+        <p className="mb-3 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:mb-4 sm:gap-2 sm:text-xs">
           <Plus className="h-3.5 w-3.5 text-primary-600" />
           Nuovo broker dello studio
         </p>
 
         {atLimit ? (
-          <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+          <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900 sm:mb-4 sm:p-3 sm:text-sm">
             Hai raggiunto il numero massimo di broker previsti dal piano (
             <strong>
               {brokers.length}/{maxBrokers}
