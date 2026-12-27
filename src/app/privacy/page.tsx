@@ -54,9 +54,9 @@ export default function PrivacyPage() {
               Per comunicazioni tecniche, sicurezza o privacy:{" "}
               <a
                 className="font-medium text-primary-700 underline"
-                href="mailto:supporto@prontopratica.app"
+                href="mailto:aiorchestratoor@gmail.com"
               >
-                supporto@prontopratica.app
+                aiorchestratoor@gmail.com
               </a>
               .
             </p>
@@ -228,9 +228,9 @@ export default function PrivacyPage() {
               Gli interessati possono esercitare i diritti previsti dagli artt. 15–22 del Regolamento UE 2016/679 (accesso, rettifica, cancellazione, limitazione, opposizione) rivolgendosi allo Studio Titolare del Trattamento o scrivendo a{" "}
               <a
                 className="font-medium text-primary-700 underline"
-                href="mailto:supporto@prontopratica.app"
+                href="mailto:aiorchestratoor@gmail.com"
               >
-                supporto@prontopratica.app
+                aiorchestratoor@gmail.com
               </a>
               .
             </p>

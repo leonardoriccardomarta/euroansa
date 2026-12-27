@@ -99,9 +99,9 @@ export default function TermsPage() {
               Per supporto o segnalazioni tecniche:{" "}
               <a
                 className="font-medium text-primary-700 underline"
-                href="mailto:supporto@prontopratica.app"
+                href="mailto:aiorchestratoor@gmail.com"
               >
-                supporto@prontopratica.app
+                aiorchestratoor@gmail.com
               </a>
               .
             </p>
