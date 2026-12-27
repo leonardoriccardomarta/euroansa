@@ -35,8 +35,8 @@ const STAGES: Array<{
   {
     id: "scoring",
     step: "02",
-    title: "Pre-scoring & Banche",
-    subtitle: "Netto cedolini, rata max 35% e schede banche",
+    title: "Pre-scoring Banche",
+    subtitle: "Rata max, sussistenza ed età sulle policy di ogni banca",
   },
   {
     id: "pdf",
@@ -47,7 +47,7 @@ const STAGES: Array<{
   {
     id: "dispatch",
     step: "04",
-    title: "Segreteria, CRM & Rogitate",
+    title: "Segreteria & Rogitate",
     subtitle: "Pacchetto 7 giorni, account broker e quote",
   },
 ];
@@ -63,28 +63,28 @@ const COUPLE_FOLDERS = [
 const RAW_FILES = [
   {
     raw: "WhatsApp_Image_2026_19_41.jpeg",
-    clean: "ROSSI_CartaIdentita.pdf",
+    clean: "ROSSI_CartaIdentita.jpg",
     folder: "ROSSI DOC",
     badge: "Valido · Scad. 14/08/2033",
     ok: true,
   },
   {
-    raw: "scan_finale_2(1).pdf",
-    clean: "ROSSI_BustaPaga_11_2026.pdf",
+    raw: "scan_finale_10_2026(1).pdf",
+    clean: "ROSSI_BustaPaga_Ottobre_2026.pdf",
     folder: "ROSSI DOC",
     badge: "Valido · Netto € 2.180",
     ok: true,
   },
   {
-    raw: "cu_2026_firmata.pdf",
-    clean: "ROSSI_Modello_CU.pdf",
+    raw: "contratto_integrazione.pdf",
+    clean: "ROSSI_Contratto_Lavoro_2.pdf",
     folder: "ROSSI DOC",
-    badge: "Valido · CU € 34.900",
+    badge: "Valido · Indeterminato",
     ok: true,
   },
   {
-    raw: "estratto_intesa_ott_dic.pdf",
-    clean: "ROSSI_EC_INTESA_Q4_2026.pdf",
+    raw: "estratto_intesa_10_12.pdf",
+    clean: "ROSSI_EC_Intesa_Ottobre_Dicembre_2026.pdf",
     folder: "ROSSI DOC",
     badge: "Valido · Intesa Sanpaolo",
     ok: true,
@@ -98,9 +98,9 @@ const RAW_FILES = [
   },
   {
     raw: "IMG_0089_tessera.jpg",
-    clean: "BIANCHI_TesseraSanitaria.pdf",
+    clean: "BIANCHI_TesseraSanitaria.jpg",
     folder: "BIANCHI DOC",
-    badge: "Scaduta 03/2026 · Sollecito pronto",
+    badge: "Scaduta · Sollecito pronto",
     ok: false,
   },
 ];
@@ -108,6 +108,7 @@ const RAW_FILES = [
 export function LandingWorkflowSimulator() {
   const [activeStage, setActiveStage] = useState<StageId>("ocr");
   const [showStructuredFiles, setShowStructuredFiles] = useState(true);
+  const [showAllMobileFiles, setShowAllMobileFiles] = useState(false);
   const [scoringProfile, setScoringProfile] = useState<"single" | "couple">(
     "couple",
   );
@@ -115,12 +116,12 @@ export function LandingWorkflowSimulator() {
   const [privacyAccepted, setPrivacyAccepted] = useState(true);
 
   return (
-    <div className="space-y-5 sm:space-y-6">
-      {/* Selettore fasi responsive */}
+    <div className="space-y-3.5 sm:space-y-6">
+      {/* Selettore fasi: griglia 2x2 super compatta su mobile, 4 colonne su desktop */}
       <div
         role="tablist"
         aria-label="Fasi del flusso operativo Prontopratica"
-        className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4"
+        className="grid grid-cols-2 gap-2 lg:grid-cols-4 lg:gap-2.5"
       >
         {STAGES.map((stage) => {
           const active = stage.id === activeStage;
@@ -132,24 +133,24 @@ export function LandingWorkflowSimulator() {
               role="tab"
               aria-selected={active}
               onClick={() => setActiveStage(stage.id)}
-              className={`rounded-xl border px-4 py-3.5 text-left transition ${
+              className={`rounded-xl border px-3 py-2.5 text-left transition sm:px-4 sm:py-3.5 ${
                 active
                   ? "border-blue-700 bg-white shadow-sm ring-1 ring-blue-700/15"
                   : "border-slate-200/90 bg-white/70 hover:border-slate-300 hover:bg-white"
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-xs font-semibold text-blue-700">
+              <div className="flex items-center justify-between gap-1.5">
+                <span className="font-mono text-[11px] font-semibold text-blue-700 sm:text-xs">
                   FASE {stage.step}
                 </span>
                 {active ? (
                   <span className="h-2 w-2 rounded-full bg-blue-700" />
                 ) : null}
               </div>
-              <p className="mt-1 text-sm font-bold text-slate-900">
+              <p className="mt-0.5 text-xs font-bold text-slate-900 sm:mt-1 sm:text-sm">
                 {stage.title}
               </p>
-              <p className="mt-0.5 text-xs leading-snug text-slate-600">
+              <p className="mt-0.5 hidden text-xs leading-snug text-slate-600 sm:block">
                 {stage.subtitle}
               </p>
             </button>
@@ -158,61 +159,67 @@ export function LandingWorkflowSimulator() {
       </div>
 
       {/* Contenuto interattivo della fase selezionata */}
-      <div className="pp-stage-surface p-4 sm:p-8">
+      <div className="pp-stage-surface p-3.5 sm:p-8">
         {activeStage === "ocr" ? (
-          <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
-            <div className="space-y-4 lg:col-span-5">
+          <div className="grid gap-5 lg:grid-cols-12 lg:items-start lg:gap-6">
+            <div className="space-y-3 sm:space-y-4 lg:col-span-5">
               <p className="pp-eyebrow">01 · File &amp; Checklist</p>
-              <h3 className="pp-heading text-xl font-bold text-slate-950 sm:text-2xl">
+              <h3 className="pp-heading text-lg font-bold text-slate-950 sm:text-2xl">
                 Carica i file così come arrivano dal cliente. Vanno già al loro posto.
               </h3>
-              <p className="text-sm leading-relaxed text-slate-600">
+              <p className="text-xs leading-relaxed text-slate-600 sm:text-sm">
                 Trascina PDF o foto da WhatsApp: Prontopratica riconosce il
-                documento, applica la rinomina fissa dello studio (es.{" "}
-                <span className="font-mono text-xs text-slate-800">
-                  COGNOME_TipoDocumento.pdf
+                documento, scrive sempre il mese per esteso (es.{" "}
+                <span className="font-mono text-[11px] text-slate-800 sm:text-xs">
+                  ROSSI_BustaPaga_Ottobre_2026.pdf
                 </span>
-                ), lo smista nella sottocartella del richiedente giusto, aggiorna
-                la checklist e prepara il testo di sollecito per ciò che manca o
-                è scaduto.
+                ), numera in automatico più file dello stesso tipo (
+                <span className="font-mono text-[11px] text-slate-800 sm:text-xs">
+                  _1
+                </span>
+                ,{" "}
+                <span className="font-mono text-[11px] text-slate-800 sm:text-xs">
+                  _2
+                </span>
+                ) e aggiorna checklist e sollecito.
               </p>
-              <div className="flex flex-wrap gap-2 pt-1">
+              <div className="flex flex-wrap gap-2 pt-0.5">
                 <button
                   id="btn-toggle-raw-files"
                   type="button"
                   onClick={() => setShowStructuredFiles(false)}
-                  className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition sm:px-3.5 sm:py-2 ${
                     !showStructuredFiles
                       ? "bg-slate-900 text-white"
                       : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
                   }`}
                 >
-                  Prima: file caricati (6)
+                  Prima: grezzi (6)
                 </button>
                 <button
                   id="btn-toggle-clean-files"
                   type="button"
                   onClick={() => setShowStructuredFiles(true)}
-                  className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition sm:px-3.5 sm:py-2 ${
                     showStructuredFiles
                       ? "bg-blue-700 text-white"
                       : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
                   }`}
                 >
-                  Dopo: rinominati in cartella
+                  Dopo: ordinati in cartella
                 </button>
               </div>
             </div>
 
-            <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 lg:col-span-7">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-5 lg:col-span-7">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5 sm:pb-3">
                 <div className="flex min-w-0 items-center gap-2">
                   <FolderOpen className="h-4 w-4 shrink-0 text-amber-600" />
                   <span className="truncate text-xs font-bold uppercase tracking-wide text-slate-800">
-                    Pratica Coppia · Rossi Marco &amp; Bianchi Giulia
+                    Coppia · Rossi Marco &amp; Bianchi Giulia
                   </span>
                 </div>
-                <span className="rounded-md bg-emerald-50 px-2.5 py-1 font-mono text-xs font-semibold text-emerald-800">
+                <span className="rounded-md bg-emerald-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-800 sm:px-2.5 sm:py-1 sm:text-xs">
                   {showStructuredFiles
                     ? "Checklist 14/15 · 1 scaduto"
                     : "In caricamento"}
@@ -220,11 +227,11 @@ export function LandingWorkflowSimulator() {
               </div>
 
               {showStructuredFiles ? (
-                <div className="mt-3 flex flex-wrap gap-1.5 border-b border-slate-100 pb-3">
+                <div className="mt-2.5 flex flex-wrap gap-1.5 border-b border-slate-100 pb-2.5">
                   {COUPLE_FOLDERS.map((folder) => (
                     <span
                       key={folder}
-                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700"
+                      className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-slate-50 px-2 py-0.5 font-mono text-[10px] font-semibold text-slate-700 sm:text-[11px]"
                     >
                       <FolderOpen className="h-3 w-3 text-slate-400" />
                       {folder}
@@ -233,17 +240,19 @@ export function LandingWorkflowSimulator() {
                 </div>
               ) : null}
 
-              <ul className="mt-2 divide-y divide-slate-100">
-                {RAW_FILES.map((item) => (
+              <ul className="mt-1.5 divide-y divide-slate-100">
+                {RAW_FILES.map((item, idx) => (
                   <li
                     key={item.raw}
-                    className="flex flex-col justify-between gap-1.5 py-2.5 sm:flex-row sm:items-center sm:gap-3"
+                    className={`${
+                      idx >= 4 && !showAllMobileFiles ? "hidden sm:flex" : "flex"
+                    } flex-col justify-between gap-1 py-2 sm:flex-row sm:items-center sm:gap-3 sm:py-2.5`}
                   >
                     <div className="min-w-0">
-                      <p className="break-all font-mono text-xs font-semibold text-slate-900 sm:truncate">
+                      <p className="break-all font-mono text-[11px] font-semibold text-slate-900 sm:truncate sm:text-xs">
                         {showStructuredFiles ? item.clean : item.raw}
                       </p>
-                      <p className="mt-0.5 text-xs text-slate-500">
+                      <p className="text-[11px] text-slate-500 sm:text-xs">
                         {showStructuredFiles
                           ? `Cartella: ${item.folder}`
                           : "Allegato grezzo non classificato"}
@@ -251,51 +260,58 @@ export function LandingWorkflowSimulator() {
                     </div>
                     {showStructuredFiles ? (
                       <span
-                        className={`inline-flex shrink-0 items-center gap-1.5 self-start rounded-md px-2.5 py-1 text-xs font-medium sm:self-auto ${
+                        className={`inline-flex shrink-0 items-center gap-1 self-start rounded-md px-2 py-0.5 text-[11px] font-medium sm:self-auto sm:px-2.5 sm:py-1 sm:text-xs ${
                           item.ok
                             ? "bg-emerald-50 text-emerald-800"
                             : "bg-amber-50 text-amber-900"
                         }`}
                       >
                         {item.ok ? (
-                          <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                          <CheckCircle2 className="h-3 w-3 shrink-0 text-emerald-600 sm:h-3.5 sm:w-3.5" />
                         ) : (
-                          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                          <AlertTriangle className="h-3 w-3 shrink-0 text-amber-600 sm:h-3.5 sm:w-3.5" />
                         )}
                         {item.badge}
                       </span>
                     ) : (
-                      <span className="shrink-0 font-mono text-xs text-slate-400">
+                      <span className="shrink-0 font-mono text-[11px] text-slate-400">
                         Da analizzare
                       </span>
                     )}
                   </li>
                 ))}
               </ul>
+
+              <button
+                type="button"
+                onClick={() => setShowAllMobileFiles((v) => !v)}
+                className="mt-2 w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 text-center text-xs font-semibold text-slate-700 sm:hidden"
+              >
+                {showAllMobileFiles ? "Mostra meno file" : "Mostra tutti i 6 file"}
+              </button>
             </div>
           </div>
         ) : null}
 
         {activeStage === "scoring" ? (
-          <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
-            <div className="space-y-4 lg:col-span-5">
-              <p className="pp-eyebrow">02 · Pre-scoring &amp; Banche</p>
-              <h3 className="pp-heading text-xl font-bold text-slate-950 sm:text-2xl">
-                Netto medio dai cedolini, trattenute, rata massima e Centro Banche.
+          <div className="grid gap-5 lg:grid-cols-12 lg:items-start lg:gap-6">
+            <div className="space-y-3 sm:space-y-4 lg:col-span-5">
+              <p className="pp-eyebrow">02 · Pre-scoring &amp; Policy Banche</p>
+              <h3 className="pp-heading text-lg font-bold text-slate-950 sm:text-2xl">
+                Rata massima, sussistenza ed età calcolate sulle policy di ogni banca.
               </h3>
-              <p className="text-sm leading-relaxed text-slate-600">
-                La scheda pratica legge netto e trattenute dalle buste paga e il
-                lordo annuo dalla CU/730, calcola la rata massima sostenibile al
-                35% e verifica la coerenza dei codici fiscali. Nella sezione{" "}
-                <strong>Banche</strong> confronti subito matrice rapida e policy
-                complete degli istituti attivi per il tuo studio.
+              <p className="text-xs leading-relaxed text-slate-600 sm:text-sm">
+                Ogni istituto ha regole diverse: la pratica estrae netto,
+                trattenute, CU ed età dal Codice Fiscale e confronta in tempo
+                reale rapporto rata/reddito (30%–45%), soglie di sussistenza e
+                durata massima sulle banche del tuo studio.
               </p>
-              <div className="flex flex-wrap gap-2 pt-1">
+              <div className="flex flex-wrap gap-2 pt-0.5">
                 <button
                   id="btn-profile-couple"
                   type="button"
                   onClick={() => setScoringProfile("couple")}
-                  className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition sm:px-3.5 sm:py-2 ${
                     scoringProfile === "couple"
                       ? "bg-blue-700 text-white"
                       : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
@@ -307,7 +323,7 @@ export function LandingWorkflowSimulator() {
                   id="btn-profile-single"
                   type="button"
                   onClick={() => setScoringProfile("single")}
-                  className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition ${
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition sm:px-3.5 sm:py-2 ${
                     scoringProfile === "single"
                       ? "bg-blue-700 text-white"
                       : "border border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
@@ -318,65 +334,73 @@ export function LandingWorkflowSimulator() {
               </div>
             </div>
 
-            <div className="space-y-4 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 lg:col-span-7">
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-3">
-                  <p className="text-xs font-medium text-slate-500">
+            <div className="space-y-3.5 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-5 lg:col-span-7">
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3">
+                <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-2.5 sm:p-3">
+                  <p className="text-[11px] font-medium text-slate-500 sm:text-xs">
                     Netto mensile
                   </p>
-                  <p className="mt-1 font-mono text-base font-bold text-slate-950 sm:text-lg">
+                  <p className="mt-0.5 font-mono text-sm font-bold text-slate-950 sm:mt-1 sm:text-lg">
                     {scoringProfile === "couple" ? "€ 3.840" : "€ 1.960"}
                   </p>
                 </div>
-                <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-3">
-                  <p className="text-xs font-medium text-slate-500">
-                    Trattenute / Impegni
+                <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-2.5 sm:p-3">
+                  <p className="text-[11px] font-medium text-slate-500 sm:text-xs">
+                    Impegni in corso
                   </p>
-                  <p className="mt-1 font-mono text-base font-bold text-slate-950 sm:text-lg">
+                  <p className="mt-0.5 font-mono text-sm font-bold text-slate-950 sm:mt-1 sm:text-lg">
                     {scoringProfile === "couple" ? "€ 210" : "€ 0"}
                   </p>
                 </div>
-                <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-3">
-                  <p className="text-xs font-medium text-slate-500">
-                    Rata max (35%)
+                <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-2.5 sm:p-3">
+                  <p className="text-[11px] font-medium text-slate-500 sm:text-xs">
+                    Rata max policy
                   </p>
-                  <p className="mt-1 font-mono text-base font-bold text-blue-700 sm:text-lg">
-                    {scoringProfile === "couple" ? "€ 1.270" : "€ 686"}
+                  <p className="mt-0.5 font-mono text-sm font-bold text-blue-700 sm:mt-1 sm:text-lg">
+                    {scoringProfile === "couple" ? "€ 1.057–1.518" : "€ 588–784"}
                   </p>
                 </div>
-                <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-3">
-                  <p className="text-xs font-medium text-slate-500">
+                <div className="rounded-lg border border-slate-200/80 bg-slate-50/70 p-2.5 sm:p-3">
+                  <p className="text-[11px] font-medium text-slate-500 sm:text-xs">
                     Lordo annuo CU
                   </p>
-                  <p className="mt-1 font-mono text-base font-bold text-emerald-700 sm:text-lg">
+                  <p className="mt-0.5 font-mono text-sm font-bold text-emerald-700 sm:mt-1 sm:text-lg">
                     {scoringProfile === "couple" ? "€ 54.200" : "€ 28.400"}
                   </p>
                 </div>
               </div>
 
               <div className="border-t border-slate-100 pt-3">
-                <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
-                  Note Pre-scoring &amp; Centro Banche Studio
+                <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500 sm:text-xs">
+                  Compatibilità Policy Banche (Mutuo {scoringProfile === "couple" ? "€ 210.000" : "€ 135.000"} · 30 anni)
                 </p>
-                <div className="mt-2.5 space-y-2 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-emerald-50/70 px-3 py-2 text-emerald-950">
-                    <span className="font-semibold">
-                      {scoringProfile === "couple"
-                        ? "Media 3 cedolini vs stima CU (72% su 13 mensilità)"
-                        : "Media 3 cedolini vs stima CU · Zero trattenute in busta"}
-                    </span>
-                    <span className="font-mono font-semibold text-emerald-800">
-                      Coerenza CF OK
-                    </span>
+                <div className="mt-2 grid gap-2 text-xs sm:grid-cols-3">
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-2.5">
+                    <div className="flex items-center justify-between font-bold text-emerald-950">
+                      <span>BNL</span>
+                      <span className="font-mono text-[11px]">OK · {scoringProfile === "couple" ? "45%" : "40%"}</span>
+                    </div>
+                    <p className="mt-0.5 font-mono text-[11px] text-emerald-800">
+                      Max {scoringProfile === "couple" ? "€ 1.518/m" : "€ 784/m"} · Suss. OK
+                    </p>
                   </div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-slate-700">
-                    <span>
-                      Schede Banche studio: matrice rapida (LTV, RRR, età,
-                      contratti) + policy estesa per istituto
-                    </span>
-                    <span className="font-mono font-semibold text-slate-900">
-                      Sempre consultabili
-                    </span>
+                  <div className="rounded-lg border border-emerald-200 bg-emerald-50/60 p-2.5">
+                    <div className="flex items-center justify-between font-bold text-emerald-950">
+                      <span>INTESA</span>
+                      <span className="font-mono text-[11px]">OK · 33%</span>
+                    </div>
+                    <p className="mt-0.5 font-mono text-[11px] text-emerald-800">
+                      Max {scoringProfile === "couple" ? "€ 1.057/m" : "€ 647/m"} · Fino 40a
+                    </p>
+                  </div>
+                  <div className="rounded-lg border border-amber-200 bg-amber-50/60 p-2.5">
+                    <div className="flex items-center justify-between font-bold text-amber-950">
+                      <span>CR ASTI</span>
+                      <span className="font-mono text-[11px]">{scoringProfile === "couple" ? "OK · 40%" : "Limite · 30%"}</span>
+                    </div>
+                    <p className="mt-0.5 font-mono text-[11px] text-amber-900">
+                      Max {scoringProfile === "couple" ? "€ 1.326/m" : "€ 588/m"} · Max 80a
+                    </p>
                   </div>
                 </div>
               </div>
@@ -385,56 +409,55 @@ export function LandingWorkflowSimulator() {
         ) : null}
 
         {activeStage === "pdf" ? (
-          <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
-            <div className="space-y-4 lg:col-span-5">
+          <div className="grid gap-5 lg:grid-cols-12 lg:items-start lg:gap-6">
+            <div className="space-y-3 sm:space-y-4 lg:col-span-5">
               <p className="pp-eyebrow">03 · Compilazione documenti</p>
-              <h3 className="pp-heading text-xl font-bold text-slate-950 sm:text-2xl">
+              <h3 className="pp-heading text-lg font-bold text-slate-950 sm:text-2xl">
                 I dati della pratica e della Relazione riportati nei moduli PDF.
               </h3>
-              <p className="text-sm leading-relaxed text-slate-600">
+              <p className="text-xs leading-relaxed text-slate-600 sm:text-sm">
                 Da <strong>Compila documenti</strong> scegli la pratica e carichi
-                un modulo PDF (oppure ne apri uno già presente nelle cartelle
-                della pratica). Prontopratica incrocia i documenti e la
-                Relazione Broker, compila campi e caselle, ti permette di
-                ritoccare ogni voce e salva il PDF direttamente nella cartella
+                un modulo PDF (oppure ne apri uno già in cartella). Prontopratica
+                incrocia documenti e Relazione Broker, compila campi e caselle,
+                ti permette di ritoccare ogni voce e salva il PDF nella cartella
                 scelta.
               </p>
             </div>
 
-            <div className="rounded-xl border border-slate-200 bg-white p-4 sm:p-6 lg:col-span-7">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-6 lg:col-span-7">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2.5 sm:pb-3">
                 <div>
-                  <p className="font-mono text-xs font-semibold uppercase text-slate-500">
-                    Dossier Pratica + Relazione letta
+                  <p className="font-mono text-[11px] font-semibold uppercase text-slate-500 sm:text-xs">
+                    Dati Pratica + Relazione letta
                   </p>
                   <p className="text-xs text-slate-600">
                     ROSSI MARCO · RSSMRC88M14F205Z
                   </p>
                 </div>
-                <span className="rounded-md bg-blue-50 px-2.5 py-1 font-mono text-xs font-semibold text-blue-800">
+                <span className="rounded-md bg-blue-50 px-2 py-0.5 font-mono text-[11px] font-semibold text-blue-800 sm:px-2.5 sm:py-1 sm:text-xs">
                   Salva in: MODULI STUDIO
                 </span>
               </div>
 
-              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+              <div className="mt-3.5 grid grid-cols-2 gap-3 sm:mt-4 sm:gap-4">
                 {[
                   ["Cognome e nome", "ROSSI MARCO"],
                   ["Codice fiscale", "RSSMRC88M14F205Z"],
                   ["Data di nascita", "14/08/1988"],
-                  ["Residenza", "Via G. Verdi 18, Milano (MI)"],
+                  ["Residenza", "Via G. Verdi 18, Milano"],
                 ].map(([label, value]) => (
                   <div key={label}>
-                    <p className="mb-1 font-mono text-xs font-semibold text-slate-500">
+                    <p className="mb-0.5 font-mono text-[10px] font-semibold text-slate-500 sm:mb-1 sm:text-xs">
                       {label.toUpperCase()}
                     </p>
-                    <div className="border-b border-slate-300 px-1 py-1 font-mono text-xs font-semibold text-slate-900">
+                    <div className="truncate border-b border-slate-300 px-1 py-1 font-mono text-[11px] font-semibold text-slate-900 sm:text-xs">
                       {value}
                     </div>
                   </div>
                 ))}
               </div>
 
-              <div className="mt-5 grid gap-2 sm:grid-cols-2">
+              <div className="mt-4 grid gap-2 sm:mt-5 sm:grid-cols-2">
                 <button
                   id="btn-checkbox-consap"
                   type="button"
@@ -464,9 +487,9 @@ export function LandingWorkflowSimulator() {
                 </button>
               </div>
 
-              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-700">
+              <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-[11px] text-slate-700 sm:mt-4 sm:text-xs">
                 <span className="break-all font-mono font-semibold text-slate-900">
-                  MODULI STUDIO / ROSSI_STUDIO_Allegato_1_Privacy.pdf
+                  MODULI STUDIO / ROSSI_Studio_Allegato_1_Privacy.pdf
                 </span>
                 <span className="font-semibold text-emerald-700">
                   Salvato in pratica
@@ -477,27 +500,27 @@ export function LandingWorkflowSimulator() {
         ) : null}
 
         {activeStage === "dispatch" ? (
-          <div className="grid gap-6 lg:grid-cols-12 lg:items-start">
-            <div className="space-y-4 lg:col-span-5">
+          <div className="grid gap-5 lg:grid-cols-12 lg:items-start lg:gap-6">
+            <div className="space-y-3 sm:space-y-4 lg:col-span-5">
               <p className="pp-eyebrow">04 · Segreteria, CRM &amp; Rogitate</p>
-              <h3 className="pp-heading text-xl font-bold text-slate-950 sm:text-2xl">
+              <h3 className="pp-heading text-lg font-bold text-slate-950 sm:text-2xl">
                 Pacchetto per la segreteria, CRM per ogni broker e quote sul rogitato.
               </h3>
-              <p className="text-sm leading-relaxed text-slate-600">
-                Allegata la Relazione Broker, invii il pacchetto (anteprima dei
-                singoli PDF + ZIP ordinato con scadenza 7 giorni) via Gmail
-                dello studio oppure copiando il link per la tua email abituale.
-                Ogni broker lavora nel proprio spazio con Lead, Appuntamenti,
+              <p className="text-xs leading-relaxed text-slate-600 sm:text-sm">
+                Allegata la Relazione Broker, invii il pacchetto (anteprima PDF
+                singoli + ZIP ordinato con scadenza 7 giorni) via Gmail dello
+                studio oppure copiando il link per la tua email abituale. Ogni
+                broker lavora nel proprio spazio con Lead, Appuntamenti,
                 Sviluppo agenzie e pratiche rogitate.
               </p>
             </div>
 
-            <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 lg:col-span-7">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/60 px-3.5 py-2.5">
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-3.5 sm:p-5 lg:col-span-7">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-emerald-50/60 px-3 py-2">
                 <div className="flex items-center gap-2">
                   <Lock className="h-4 w-4 shrink-0 text-emerald-700" />
                   <span className="text-xs font-semibold text-emerald-950">
-                    Pacchetto Segreteria · Link 7 giorni (Anteprima PDF + ZIP)
+                    Pacchetto Segreteria · Link 7 giorni (Anteprima + ZIP)
                   </span>
                 </div>
                 <span className="font-mono text-xs font-semibold text-emerald-800">
@@ -514,13 +537,13 @@ export function LandingWorkflowSimulator() {
                 ].map(([name, count, state, payin]) => (
                   <div
                     key={name}
-                    className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-3 text-xs"
+                    className="rounded-lg border border-slate-200/80 bg-slate-50/50 p-2.5 text-xs"
                   >
                     <div className="flex items-center justify-between font-semibold text-slate-900">
                       <span>{name}</span>
                       <span className="font-mono">{payin}</span>
                     </div>
-                    <div className="mt-1 flex items-center justify-between text-slate-600">
+                    <div className="mt-0.5 flex items-center justify-between text-[11px] text-slate-600">
                       <span className="font-mono">{count}</span>
                       <span>{state}</span>
                     </div>
@@ -595,24 +618,24 @@ export function LandingRoiCalculator() {
     .replace(".", ",");
 
   return (
-    <div className="pp-paper-surface p-5 sm:p-8">
-      <div className="grid gap-8 lg:grid-cols-12 lg:items-center">
-        <div className="space-y-5 lg:col-span-6">
+    <div className="pp-paper-surface p-4 sm:p-8">
+      <div className="grid gap-6 sm:gap-8 lg:grid-cols-12 lg:items-center">
+        <div className="space-y-4 sm:space-y-5 lg:col-span-6">
           <div>
             <p className="pp-eyebrow">Risparmio di Tempo</p>
-            <h3 className="pp-heading mt-1.5 text-xl font-bold text-slate-950 sm:text-2xl">
+            <h3 className="pp-heading mt-1 text-lg font-bold text-slate-950 sm:mt-1.5 sm:text-2xl">
               Quanto tempo recupera il tuo studio ogni mese?
             </h3>
-            <p className="mt-2 text-sm text-slate-600">
+            <p className="mt-1.5 text-xs text-slate-600 sm:mt-2 sm:text-sm">
               Sposta i cursori in base alla dimensione del tuo studio per
               stimare le ore di rinomina file, controlli manuali e compilazione
               moduli risparmiate.
             </p>
           </div>
 
-          <div className="space-y-4">
+          <div className="space-y-3.5 sm:space-y-4">
             <div>
-              <div className="flex flex-wrap items-center justify-between gap-1 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-1 text-xs sm:text-sm">
                 <label
                   htmlFor="input-calc-brokers"
                   className="font-semibold text-slate-800"
@@ -630,12 +653,12 @@ export function LandingRoiCalculator() {
                 max={25}
                 value={brokers}
                 onChange={(e) => setBrokers(Number(e.target.value))}
-                className="mt-2 h-2 w-full cursor-pointer accent-blue-700"
+                className="mt-1.5 h-2 w-full cursor-pointer accent-blue-700"
               />
             </div>
 
             <div>
-              <div className="flex flex-wrap items-center justify-between gap-1 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-1 text-xs sm:text-sm">
                 <label
                   htmlFor="input-calc-practices"
                   className="font-semibold text-slate-800"
@@ -654,54 +677,53 @@ export function LandingRoiCalculator() {
                 step={5}
                 value={practicesPerMonth}
                 onChange={(e) => setPracticesPerMonth(Number(e.target.value))}
-                className="mt-2 h-2 w-full cursor-pointer accent-blue-700"
+                className="mt-1.5 h-2 w-full cursor-pointer accent-blue-700"
               />
             </div>
           </div>
         </div>
 
-        <div className="grid gap-3.5 sm:grid-cols-2 lg:col-span-6">
-          <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-5">
-            <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+        <div className="grid grid-cols-2 gap-2.5 sm:gap-3.5 lg:col-span-6">
+          <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 sm:p-5">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:text-xs">
               Back-office risparmiato
             </p>
-            <p className="mt-2 font-mono text-3xl font-extrabold text-slate-950">
-              {hoursSavedMonth} ore
-              <span className="text-sm font-medium text-slate-500"> / mese</span>
+            <p className="mt-1.5 font-mono text-2xl font-extrabold text-slate-950 sm:mt-2 sm:text-3xl">
+              {hoursSavedMonth}h
+              <span className="text-xs font-medium text-slate-500 sm:text-sm"> / mese</span>
             </p>
-            <p className="mt-1 text-xs text-slate-600">
-              Circa {hoursPerBroker} ore al mese liberate per ogni collaboratore
-            </p>
-          </div>
-
-          <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-5">
-            <p className="text-xs font-semibold uppercase tracking-wide text-blue-800">
-              Tempo commerciale recuperato
-            </p>
-            <p className="mt-2 font-mono text-3xl font-extrabold text-blue-900">
-              {workDaysRecovered} giorni
-            </p>
-            <p className="mt-1 text-xs text-blue-900/80">
-              Giornate lavorative piene da dedicare a clienti e agenzie partner
+            <p className="mt-1 text-[11px] text-slate-600 sm:text-xs">
+              ~{hoursPerBroker} ore/mese per collaboratore
             </p>
           </div>
 
-          <div className="rounded-xl border border-slate-200 bg-slate-50/80 p-5 sm:col-span-2">
-            <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="rounded-xl border border-blue-200 bg-blue-50/60 p-3.5 sm:p-5">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-blue-800 sm:text-xs">
+              Tempo recuperato
+            </p>
+            <p className="mt-1.5 font-mono text-2xl font-extrabold text-blue-900 sm:mt-2 sm:text-3xl">
+              {workDaysRecovered} gg
+            </p>
+            <p className="mt-1 text-[11px] text-blue-900/80 sm:text-xs">
+              Giornate piene per clienti e agenzie
+            </p>
+          </div>
+
+          <div className="col-span-2 rounded-xl border border-slate-200 bg-slate-50/80 p-3.5 sm:p-5">
+            <div className="flex items-center justify-between gap-2">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+                <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:text-xs">
                   Moduli PDF compilati senza ricopiare dati
                 </p>
-                <p className="mt-1 text-sm font-semibold text-slate-900">
+                <p className="mt-1 text-xs font-semibold text-slate-900 sm:text-sm">
                   Circa{" "}
                   <span className="font-mono text-blue-700">
                     {pdfModulesCompiled} moduli/mese
                   </span>{" "}
-                  tra Privacy, IDD, Adeguata Verifica, CONSAP e questionari
-                  banca
+                  tra Privacy, IDD, Adeguata Verifica, CONSAP e banche
                 </p>
               </div>
-              <FileCheck2 className="h-6 w-6 shrink-0 text-emerald-600" />
+              <FileCheck2 className="h-5 w-5 shrink-0 text-emerald-600 sm:h-6 sm:w-6" />
             </div>
           </div>
         </div>
@@ -739,7 +761,7 @@ export function LandingDemoRequestForm() {
   return (
     <form
       id="form-richiesta-demo"
-      className="pp-paper-surface space-y-4 p-6 sm:p-8"
+      className="pp-paper-surface space-y-3.5 p-4 sm:space-y-4 sm:p-8"
       onSubmit={async (e) => {
         e.preventDefault();
         if (sending) return;
@@ -778,11 +800,11 @@ export function LandingDemoRequestForm() {
         className="hidden"
       />
       {sent ? (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm font-medium text-emerald-800">
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3.5 text-sm font-medium text-emerald-800">
           Grazie! Abbiamo ricevuto la tua richiesta e ti contatteremo presto.
         </div>
       ) : null}
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-3.5 sm:grid-cols-2 sm:gap-4">
         <div>
           <label
             htmlFor="input-demo-studio"
@@ -797,7 +819,7 @@ export function LandingDemoRequestForm() {
             value={studioName}
             onChange={(e) => setStudioName(e.target.value)}
             placeholder="Es. Studio Credito Milano"
-            className="mt-1.5 h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+            className="mt-1 h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
           />
         </div>
 
@@ -815,12 +837,12 @@ export function LandingDemoRequestForm() {
             value={city}
             onChange={(e) => setCity(e.target.value)}
             placeholder="Es. Milano, Roma, Torino…"
-            className="mt-1.5 h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+            className="mt-1 h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
           />
         </div>
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className="grid gap-3.5 sm:grid-cols-2 sm:gap-4">
         <div>
           <label
             htmlFor="select-demo-brokers"
@@ -832,7 +854,7 @@ export function LandingDemoRequestForm() {
             id="select-demo-brokers"
             value={teamSize}
             onChange={(e) => setTeamSize(e.target.value)}
-            className="mt-1.5 h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+            className="mt-1 h-11 w-full rounded-lg border border-slate-300 bg-white px-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
           >
             <option value="1 broker (Studio singolo)">
               1 broker (Studio singolo)
@@ -859,7 +881,7 @@ export function LandingDemoRequestForm() {
             value={contact}
             onChange={(e) => setContact(e.target.value)}
             placeholder="nome@tuostudio.it · +39 333…"
-            className="mt-1.5 h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+            className="mt-1 h-11 w-full rounded-lg border border-slate-300 bg-white px-3.5 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
           />
         </div>
       </div>
@@ -873,15 +895,15 @@ export function LandingDemoRequestForm() {
         </label>
         <textarea
           id="textarea-demo-notes"
-          rows={3}
+          rows={2}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
-          placeholder="Es. struttura sottocartelle attuale, moduli PDF da automatizzare, banche principali…"
-          className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white p-3.5 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
+          placeholder="Es. struttura sottocartelle, moduli PDF da automatizzare, banche principali…"
+          className="mt-1 w-full rounded-lg border border-slate-300 bg-white p-3 text-sm text-slate-900 focus:border-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-700/15"
         />
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+      <div className="flex flex-wrap items-center justify-between gap-2.5 pt-1 sm:gap-3 sm:pt-2">
         <button
           id="btn-submit-demo-email"
           type="submit"
@@ -923,16 +945,16 @@ export function LandingDemoRequestForm() {
         </button>
       </div>
 
-      <div className="flex flex-wrap items-center gap-4 border-t border-slate-100 pt-3 text-xs text-slate-500">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-slate-100 pt-2.5 text-[11px] text-slate-500 sm:text-xs">
         <span className="inline-flex items-center gap-1.5">
           <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" />
-          Configurazione iniziale chiavi in mano del tuo studio
+          Configurazione chiavi in mano
         </span>
         <span className="inline-flex items-center gap-1.5">
           <Mail className="h-3.5 w-3.5 text-blue-700" />
-          Contatto diretto: supporto@prontopratica.app
+          supporto@prontopratica.app
         </span>
-        <span className="inline-flex items-center gap-1.5">
+        <span className="hidden items-center gap-1.5 sm:inline-flex">
           <FilePenLine className="h-3.5 w-3.5 text-slate-600" />
           Sottocartelle, checklist e banche su misura
         </span>

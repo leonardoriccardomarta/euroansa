@@ -81,6 +81,12 @@ export function hasEuroansaLocalBankContacts(text: string | null | undefined): b
   });
 }
 
+export function sanitizeBankTextForNationalCatalog(
+  text: string | null | undefined,
+): string {
+  return sanitizeBankTextForNationalStudio(text);
+}
+
 function sanitizeBankTextForNationalStudio(text: string | null | undefined): string {
   if (!text) return "";
   let working = text;

@@ -11,6 +11,7 @@ import { getSession, isAdminLike } from "@/lib/auth";
 import { db } from "@/db";
 import {
   applications,
+  bankPolicies,
   documents,
   secretarySendLogs,
   users,
@@ -23,6 +24,8 @@ import {
   getStudioConfigAndFolder,
   getStudioSettings,
 } from "@/lib/studio-context";
+import { ensureBankPolicySeed } from "@/lib/banks/ensure-seed";
+import { computePreScoring } from "@/lib/prescoring";
 import {
   evaluateChecklist,
   evaluateCoupleChecklist,
@@ -43,6 +46,7 @@ import { isTutorialPractice } from "@/lib/tutorial";
 import { getStatusConfig } from "@/lib/pipeline-priority";
 import { Badge } from "@/components/ui/badge";
 import { ApplicationActions } from "@/components/dashboard/application-actions";
+import { BankPrescoringPanel } from "@/components/dashboard/bank-prescoring-panel";
 import { ClosedPracticeCleanup } from "@/components/dashboard/closed-practice-cleanup";
 import { PracticeDocumentsSection } from "@/components/dashboard/practice-documents-section";
 import { RelazioneUpload } from "@/components/dashboard/relazione-upload";
@@ -91,30 +95,39 @@ export default async function ApplicationDetailPage({
 
   const current = app;
 
-  // Una sola cartella DOC ufficiale + caricamento dati studio/utenti in parallelo
-  const [folders, sendLogs, settings, studioCfg, allUsers] = await Promise.all([
-    (async () => {
-      await normalizePracticeDocFolders(id);
-      return syncStorageFoldersForApp(id);
-    })(),
-    db
-      .select()
-      .from(secretarySendLogs)
-      .where(eq(secretarySendLogs.applicationId, id))
-      .orderBy(desc(secretarySendLogs.createdAt))
-      .limit(8),
-    getStudioSettings(session.studioId),
-    getStudioConfigAndFolder(session.studioId),
-    db
-      .select({
-        id: users.id,
-        name: users.name,
-        payoutSharePercent: users.payoutSharePercent,
-        overrideOnOthersPercent: users.overrideOnOthersPercent,
-      })
-      .from(users)
-      .where(eq(users.studioId, session.studioId)),
-  ]);
+  // Una sola cartella DOC ufficiale + caricamento dati studio/utenti/banche in parallelo
+  const [folders, sendLogs, settings, studioCfg, allUsers, studioBanks] =
+    await Promise.all([
+      (async () => {
+        await normalizePracticeDocFolders(id);
+        return syncStorageFoldersForApp(id);
+      })(),
+      db
+        .select()
+        .from(secretarySendLogs)
+        .where(eq(secretarySendLogs.applicationId, id))
+        .orderBy(desc(secretarySendLogs.createdAt))
+        .limit(8),
+      getStudioSettings(session.studioId),
+      getStudioConfigAndFolder(session.studioId),
+      db
+        .select({
+          id: users.id,
+          name: users.name,
+          payoutSharePercent: users.payoutSharePercent,
+          overrideOnOthersPercent: users.overrideOnOthersPercent,
+        })
+        .from(users)
+        .where(eq(users.studioId, session.studioId)),
+      (async () => {
+        await ensureBankPolicySeed(session.studioId);
+        return db
+          .select()
+          .from(bankPolicies)
+          .where(eq(bankPolicies.studioId, session.studioId))
+          .orderBy(asc(bankPolicies.sortOrder), asc(bankPolicies.bankName));
+      })(),
+    ]);
 
   const docs = await db
     .select()
@@ -240,7 +253,19 @@ export default async function ApplicationDetailPage({
     checklist.totalRequired > 0
       ? (checklist.completedCount / checklist.totalRequired) * 100
       : 0;
-  const scoring = current.preScoringData;
+  const scoring = computePreScoring(docs, {
+    isCouple: isCouplePractice,
+    clientName: current.clientName,
+    coApplicantName: current.coApplicantName,
+    clientFiscalCode: cf1,
+    coApplicantFiscalCode: cf2,
+    employmentType,
+    bankName: current.bankName,
+    loanAmount: current.loanAmount,
+    propertyAmount: current.propertyAmount,
+    ltvPercent: current.ltvPercent,
+    studioBanks,
+  });
   const availableIncome = Math.max(
     (scoring?.net_monthly_income ?? 0) - (scoring?.monthly_obligations ?? 0),
     0,
@@ -747,24 +772,48 @@ export default async function ApplicationDetailPage({
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <p className="text-xs font-semibold uppercase text-slate-500">
-            Rata max (35%)
+            {scoring?.selected_bank_name
+              ? `Rata max · ${scoring.selected_bank_name} (${scoring.selected_bank_rr_percent ?? 33}%)`
+              : "Rata max prudenziale (35%)"}
           </p>
           <p className="mt-2 text-2xl font-bold text-primary-600">
             €{(scoring?.estimated_max_installment ?? 0).toFixed(2)}
           </p>
           <p className="mt-1 text-xs text-slate-500">
-            su disponibilità €{availableIncome.toFixed(2)}
+            {scoring?.subsistence_minimum
+              ? `sussistenza min. €${scoring.subsistence_minimum} · disp. €${availableIncome.toFixed(0)}`
+              : `su disponibilità €${availableIncome.toFixed(2)}`}
           </p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
           <p className="text-xs font-semibold uppercase text-slate-500">
-            CUD reddito lordo
+            CU / Reddito lordo
           </p>
           <p className="mt-2 text-2xl font-bold text-slate-900">
             €{(scoring?.cud_gross_annual_income ?? 0).toFixed(2)}
           </p>
         </div>
       </div>
+
+      <BankPrescoringPanel
+        banks={studioBanks.map((b) => ({
+          slug: b.slug,
+          bankName: b.bankName,
+          summary: b.summary,
+          rows: b.rows,
+          detailText: b.detailText,
+          scoringRules: b.scoringRules,
+        }))}
+        netMonthlyIncome={scoring?.net_monthly_income ?? 0}
+        monthlyObligations={scoring?.monthly_obligations ?? 0}
+        isCouple={isCouplePractice}
+        employmentType={employmentType}
+        applicantAges={scoring?.applicant_ages ?? []}
+        selectedBankName={current.bankName}
+        initialLoanAmount={current.loanAmount}
+        initialPropertyAmount={current.propertyAmount}
+        initialLtvPercent={current.ltvPercent}
+      />
 
       {(scoring?.monthly_obligations ?? 0) > 0 && (
         <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-800">

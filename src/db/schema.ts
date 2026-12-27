@@ -99,12 +99,58 @@ export const documentTypeEnum = pgEnum("document_type", [
   "SCONOSCIUTO",
 ]);
 
+export type BankRrFormula = "GROSS_RATIO" | "NET_AVAILABLE_RATIO";
+
+export type BankScoringRules = {
+  formula: BankRrFormula;
+  maxRrSingle: number;
+  maxRrCouple: number;
+  maxRrHighLtv?: number | null;
+  maxTotalDebtRatio?: number | null;
+  maxLtvStandard: number;
+  maxLtvGuaranteed: number;
+  maxDurationYears: number;
+  maxAgeAtMaturity: number;
+  ageReference?: "oldest" | "youngest";
+  subsistence1: number;
+  subsistence2: number;
+  subsistenceExtra: number;
+  indicativeTan: number;
+  tempContractWeight: number;
+  minPivaYears: number;
+  policyHighlights?: string[];
+};
+
+export type PreScoringBankMatch = {
+  slug: string;
+  bankName: string;
+  status: "ok" | "warning" | "ko";
+  maxInstallment: number;
+  maxInstallmentByRr: number;
+  maxInstallmentBySubsistence: number;
+  appliedRrPercent: number;
+  formulaLabel: string;
+  subsistenceMinimum: number;
+  maxDurationByAge: number;
+  maxAgeAtMaturity: number;
+  maxLtv: number;
+  indicativeTanPercent: number;
+  estimatedRequestedInstallment: number | null;
+  maxLoanCapacity: number;
+  reasons: string[];
+};
+
 export type PreScoringData = {
   net_monthly_income: number;
   estimated_max_installment: number;
   monthly_obligations: number;
   cud_gross_annual_income: number;
   notes: string[];
+  selected_bank_name?: string | null;
+  selected_bank_rr_percent?: number | null;
+  subsistence_minimum?: number | null;
+  applicant_ages?: number[];
+  bank_evaluations?: PreScoringBankMatch[];
   master_dossier?: Record<string, unknown> | null;
   /** Se true, lo stato della pratica è stato impostato a mano e nessuna routine automatica può sovrascriverlo */
   isManuallyLocked?: boolean;
@@ -534,14 +580,30 @@ export const bankPolicies = pgTable(
     summary: text("summary"),
     /** Matrice RIEPILOGO (etichetta → valore) */
     rows: jsonb("rows").$type<BankPolicyRow[]>().notNull().default([]),
-    /** Testo completo dal tab per-banca del foglio Excel */
+    /** Testo completo scheda policy istituto */
     detailText: text("detail_text"),
+    /** Parametri numerici strutturati per pre-scoring automatico */
+    scoringRules: jsonb("scoring_rules").$type<Partial<BankScoringRules> | null>(),
     sortOrder: real("sort_order").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (t) => [uniqueIndex("bank_policies_studio_slug_idx").on(t.studioId, t.slug)],
 );
+
+/** Catalogo master nazionale aggiornabile da Super-Admin caricando circolari/file */
+export const globalBankCatalog = pgTable("global_bank_catalog", {
+  slug: varchar("slug", { length: 120 }).primaryKey(),
+  bankName: varchar("bank_name", { length: 120 }).notNull(),
+  summary: text("summary"),
+  rows: jsonb("rows").$type<BankPolicyRow[]>().notNull().default([]),
+  detailText: text("detail_text"),
+  scoringRules: jsonb("scoring_rules").$type<Partial<BankScoringRules> | null>(),
+  sortOrder: real("sort_order").notNull().default(0),
+  lastSourceFile: text("last_source_file"),
+  lastChangeNote: text("last_change_note"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
 
 /** SVILUPPO   rapporti agenzie immobiliari */
 export const agencyDevelopment = pgTable("agency_development", {

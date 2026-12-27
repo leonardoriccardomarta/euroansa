@@ -1,8 +1,9 @@
 import crypto from "crypto";
 import { and, asc, desc, eq, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { applications, documents, users } from "@/db/schema";
+import { applications, bankPolicies, documents, users } from "@/db/schema";
 import type { ApplicationStatus, DocumentAnalysisStatus, DocumentType, ExtractedDocumentData } from "@/db/schema";
+import { getBankPolicySeedsForStudio } from "@/lib/banks/seed-policies";
 import {
   DEFAULT_EUROANSA_STUDIO_ID,
   resolveStudioStorageFolders,
@@ -79,10 +80,24 @@ const PAYSLIP_SLOTS: DocumentType[] = [
   "BUSTA_PAGA_3",
 ];
 
+const UNICO_SLOTS: DocumentType[] = ["MODELLO_UNICO_1", "MODELLO_UNICO_2"];
+
 export function computeFileHash(buffer: Buffer): string {
   return crypto.createHash("sha256").update(buffer).digest("hex");
 }
 
+function stripDuplicateCounterSuffix(stem: string): string {
+  const m = stem.match(/^(.+?)_([1-9]|[1-9]\d)$/);
+  if (!m?.[1]) return stem;
+  return m[1];
+}
+
+/**
+ * Risolve collisioni di nome file in modo pulito su TUTTI i tipi di documento:
+ * - Se è l'unico file di quel tipo: nessun numero (es. `ROSSI_Contratto_Lavoro.pdf`).
+ * - Se arriva un secondo file dello stesso tipo: il primo diventa `ROSSI_Contratto_Lavoro_1.pdf`
+ *   e il nuovo diventa `ROSSI_Contratto_Lavoro_2.pdf` (poi `_3`, `_4`... senza mai `_1_1`).
+ */
 export async function resolveUniqueFileName(
   applicationId: string,
   targetFileName: string,
@@ -93,26 +108,54 @@ export async function resolveUniqueFileName(
     .from(documents)
     .where(eq(documents.applicationId, applicationId));
 
+  const otherDocs = existingDocs.filter(
+    (d) => !excludeDocumentId || d.id !== excludeDocumentId,
+  );
   const usedNames = new Set(
-    existingDocs
-      .filter((d) => !excludeDocumentId || d.id !== excludeDocumentId)
-      .map((d) => d.renamedFileName.trim().toLowerCase()),
+    otherDocs.map((d) => d.renamedFileName.trim().toLowerCase()),
   );
 
   const candidate = targetFileName.trim();
-  if (!usedNames.has(candidate.toLowerCase())) {
-    return candidate;
+  const dot = candidate.lastIndexOf(".");
+  const rawStem = dot > 0 ? candidate.slice(0, dot) : candidate;
+  const ext = dot > 0 ? candidate.slice(dot) : ".pdf";
+  const baseStem = stripDuplicateCounterSuffix(rawStem);
+  const cleanSingle = `${baseStem}${ext}`;
+
+  const hasUnnumbered = usedNames.has(cleanSingle.toLowerCase());
+  const hasNumberedSeries =
+    usedNames.has(`${baseStem}_1${ext}`.toLowerCase()) ||
+    usedNames.has(`${baseStem}_2${ext}`.toLowerCase());
+
+  if (!hasUnnumbered && !hasNumberedSeries) {
+    return cleanSingle;
   }
 
-  const dot = candidate.lastIndexOf(".");
-  const stem = dot > 0 ? candidate.slice(0, dot) : candidate;
-  const ext = dot > 0 ? candidate.slice(dot) : ".pdf";
+  // Se c'era un primo file non numerato (es. ROSSI_Contratto_Lavoro.pdf), rinominalo in _1
+  if (hasUnnumbered) {
+    const firstDoc = otherDocs.find(
+      (d) => d.renamedFileName.trim().toLowerCase() === cleanSingle.toLowerCase(),
+    );
+    if (firstDoc) {
+      let firstCounter = 1;
+      while (usedNames.has(`${baseStem}_${firstCounter}${ext}`.toLowerCase())) {
+        firstCounter++;
+      }
+      const renamedFirst = `${baseStem}_${firstCounter}${ext}`;
+      await db
+        .update(documents)
+        .set({ renamedFileName: renamedFirst })
+        .where(eq(documents.id, firstDoc.id));
+      usedNames.delete(cleanSingle.toLowerCase());
+      usedNames.add(renamedFirst.toLowerCase());
+    }
+  }
 
   let counter = 1;
-  while (usedNames.has(`${stem}_${counter}${ext}`.toLowerCase())) {
+  while (usedNames.has(`${baseStem}_${counter}${ext}`.toLowerCase())) {
     counter++;
   }
-  return `${stem}_${counter}${ext}`;
+  return `${baseStem}_${counter}${ext}`;
 }
 
 export async function isDuplicateUpload(params: {
@@ -134,6 +177,7 @@ export async function isDuplicateUpload(params: {
   const match = existing.some((d) => {
     if (d.fileHash && d.fileHash === params.fileHash) return true;
     if (
+      !d.fileHash &&
       d.rawFileName.trim().toLowerCase() === params.originalFileName.trim().toLowerCase() &&
       d.fileSize != null &&
       Math.abs(d.fileSize - params.fileSize) < 2
@@ -216,8 +260,8 @@ function withResolvedType<
 }
 
 /**
- * Remap buste negli slot liberi. Altri tipi: SEMPRE tieni il file
- * (anche se il tipo c'è già): Filippo confronta / elimina / accetta.
+ * Remap buste paga e modelli unici negli slot liberi.
+ * Altri tipi: SEMPRE tieni il file (rinominato con _1 / _2 pulito).
  */
 function resolveDocumentType(
   detected: DocumentType,
@@ -229,6 +273,14 @@ function resolveDocumentType(
     if (!knownTypes.has(detected)) return detected;
     const free = PAYSLIP_SLOTS.find((slot) => !knownTypes.has(slot));
     return free ?? detected;
+  }
+
+  if (detected === "MODELLO_UNICO" || UNICO_SLOTS.includes(detected)) {
+    const preferred: DocumentType =
+      detected === "MODELLO_UNICO" ? "MODELLO_UNICO_1" : detected;
+    if (!knownTypes.has(preferred)) return preferred;
+    const free = UNICO_SLOTS.find((slot) => !knownTypes.has(slot));
+    return free ?? preferred;
   }
 
   return detected;
@@ -980,16 +1032,18 @@ export async function dedupeApplicationDocuments(applicationId: string) {
     .where(eq(documents.applicationId, applicationId))
     .orderBy(desc(documents.createdAt));
 
-  const seenRaw = new Set<string>();
+  const seenFingerprints = new Set<string>();
   const toDelete: string[] = [];
 
   for (const doc of docs) {
-    const rawKey = doc.rawFileName.trim().toLowerCase();
-    if (seenRaw.has(rawKey)) {
+    const fingerprint = doc.fileHash?.trim()
+      ? `hash:${doc.fileHash.trim()}`
+      : `raw:${doc.rawFileName.trim().toLowerCase()}:${doc.fileSize ?? "na"}`;
+    if (seenFingerprints.has(fingerprint)) {
       toDelete.push(doc.id);
       continue;
     }
-    seenRaw.add(rawKey);
+    seenFingerprints.add(fingerprint);
   }
 
   if (toDelete.length > 0) {
@@ -1770,7 +1824,40 @@ export async function refreshApplicationState(applicationId: string) {
   });
   const isManuallyLocked = Boolean(app.preScoringData?.isManuallyLocked);
 
-  const preScoring = computePreScoring(docs);
+  const studioId = app.studioId ?? DEFAULT_EUROANSA_STUDIO_ID;
+  const [studioCfg, dbStudioBanks] = await Promise.all([
+    getStudioConfigAndFolder(studioId),
+    db
+      .select()
+      .from(bankPolicies)
+      .where(eq(bankPolicies.studioId, studioId))
+      .orderBy(asc(bankPolicies.sortOrder), asc(bankPolicies.bankName)),
+  ]);
+
+  const cf1 = app.clientFiscalCode?.trim().toUpperCase();
+  const cf2 =
+    app.coApplicantFiscalCode?.trim().toUpperCase() ||
+    (app.applicantFiscalCodes?.[1] &&
+    app.applicantFiscalCodes[1].trim().toUpperCase() !== cf1
+      ? app.applicantFiscalCodes[1].trim().toUpperCase()
+      : undefined);
+
+  const preScoring = computePreScoring(docs, {
+    isCouple: app.isCouple,
+    clientName: app.clientName,
+    coApplicantName: app.coApplicantName,
+    clientFiscalCode: cf1,
+    coApplicantFiscalCode: cf2,
+    employmentType,
+    bankName: app.bankName,
+    loanAmount: app.loanAmount,
+    propertyAmount: app.propertyAmount,
+    ltvPercent: app.ltvPercent,
+    studioBanks:
+      dbStudioBanks.length > 0
+        ? dbStudioBanks
+        : getBankPolicySeedsForStudio(studioId),
+  });
   if (app.preScoringData?.master_dossier) {
     preScoring.master_dossier = app.preScoringData.master_dossier;
   }
@@ -1786,17 +1873,6 @@ export async function refreshApplicationState(applicationId: string) {
       preScoring.notes = [...(preScoring.notes ?? []), ...coupleNotes];
     }
   }
-
-  const studioId = app.studioId ?? DEFAULT_EUROANSA_STUDIO_ID;
-  const studioCfg = await getStudioConfigAndFolder(studioId);
-
-  const cf1 = app.clientFiscalCode?.trim().toUpperCase();
-  const cf2 =
-    app.coApplicantFiscalCode?.trim().toUpperCase() ||
-    (app.applicantFiscalCodes?.[1] &&
-    app.applicantFiscalCodes[1].trim().toUpperCase() !== cf1
-      ? app.applicantFiscalCodes[1].trim().toUpperCase()
-      : undefined);
 
   const coupleOpts = {
     isCouple: app.isCouple,

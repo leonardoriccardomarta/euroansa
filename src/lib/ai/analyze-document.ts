@@ -108,6 +108,156 @@ export function sanitizeNamePart(value: string | null | undefined): string {
   );
 }
 
+const ITALIAN_MONTH_NAMES: Record<number, string> = {
+  1: "Gennaio",
+  2: "Febbraio",
+  3: "Marzo",
+  4: "Aprile",
+  5: "Maggio",
+  6: "Giugno",
+  7: "Luglio",
+  8: "Agosto",
+  9: "Settembre",
+  10: "Ottobre",
+  11: "Novembre",
+  12: "Dicembre",
+};
+
+const WORD_MONTH_MAP: Array<[RegExp, number]> = [
+  [/\b(?:gennaio|january|gen|jan)\b/i, 1],
+  [/\b(?:febbraio|february|feb)\b/i, 2],
+  [/\b(?:marzo|march|mar)\b/i, 3],
+  [/\b(?:aprile|april|apr)\b/i, 4],
+  [/\b(?:maggio|may|mag)\b/i, 5],
+  [/\b(?:giugno|june|giu|jun)\b/i, 6],
+  [/\b(?:luglio|july|lug|jul)\b/i, 7],
+  [/\b(?:agosto|august|ago|aug)\b/i, 8],
+  [/\b(?:settembre|september|sett|set|sep)\b/i, 9],
+  [/\b(?:ottobre|october|ott|oct)\b/i, 10],
+  [/\b(?:novembre|november|nov)\b/i, 11],
+  [/\b(?:dicembre|december|dic|dec)\b/i, 12],
+];
+
+/**
+ * Converte qualsiasi riferimento mese/periodo (es. "10/2026", "2026-10", "10", "ott 26", "Q4 2026")
+ * usando SEMPRE il nome del mese in italiano per esteso (es. "Ottobre_2026", "Ottobre", "Ottobre_Dicembre_2026").
+ */
+export function formatItalianMonthPeriod(
+  rawValue: string | null | undefined,
+  fallbackFileName?: string,
+): string {
+  const source = (rawValue?.trim() || "").replace(/\./g, " ");
+  const candidate = source || (fallbackFileName ? fallbackFileName.replace(/\.[^/.]+$/, "") : "");
+  if (!candidate) return "";
+
+  const normalized = candidate
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
+  if (!normalized || normalized.toUpperCase() === "NA") return "";
+
+  // Tredicesima / Quattordicesima
+  const year4Match = normalized.match(/\b(20\d{2})\b/);
+  const explicitYear = year4Match?.[1] ?? "";
+  if (/\b(?:13\s*[aª°]?|13esima|tredicesima)\b/i.test(normalized)) {
+    return explicitYear ? `Tredicesima_${explicitYear}` : "Tredicesima";
+  }
+  if (/\b(?:14\s*[aª°]?|14esima|quattordicesima)\b/i.test(normalized)) {
+    return explicitYear ? `Quattordicesima_${explicitYear}` : "Quattordicesima";
+  }
+
+  // Trimestri (Q1..Q4 / 1° trimestre..4° trimestre)
+  const qMatch = normalized.match(/\b(?:Q([1-4])|([1-4])[°º]?\s*trim(?:estre)?)\b/i);
+  if (qMatch) {
+    const q = Number(qMatch[1] || qMatch[2]);
+    const quarterRanges: Record<number, string> = {
+      1: "Gennaio_Marzo",
+      2: "Aprile_Giugno",
+      3: "Luglio_Settembre",
+      4: "Ottobre_Dicembre",
+    };
+    const qLabel = quarterRanges[q] ?? "";
+    if (qLabel) return explicitYear ? `${qLabel}_${explicitYear}` : qLabel;
+  }
+
+  // Mesi scritti a parola (singolo o intervallo es. "ott - dic 2026")
+  const matchedWordMonths: Array<{ idx: number; month: number }> = [];
+  for (const [re, mNum] of WORD_MONTH_MAP) {
+    const m = re.exec(normalized);
+    if (m) {
+      matchedWordMonths.push({ idx: m.index, month: mNum });
+    }
+  }
+  if (matchedWordMonths.length > 0) {
+    matchedWordMonths.sort((a, b) => a.idx - b.idx);
+    const uniqueMonths = [...new Set(matchedWordMonths.map((x) => ITALIAN_MONTH_NAMES[x.month]!))];
+    const shortYearMatch = !explicitYear ? normalized.match(/\b(2[0-9]|3[0-5])\b/) : null;
+    const yr = explicitYear || (shortYearMatch && source ? `20${shortYearMatch[1]}` : "");
+    return [...uniqueMonths.slice(0, 2), ...(yr ? [yr] : [])].join("_");
+  }
+
+  // Se stiamo usando solo il nome file originale come fallback, accetta solo pattern espliciti MM/YYYY o YYYY-MM
+  if (!source) {
+    const fnMy = normalized.match(/(?:^|[_\s-])(0[1-9]|1[0-2])[_\s/-](20\d{2})(?:$|[_\s-])/);
+    if (fnMy) {
+      return `${ITALIAN_MONTH_NAMES[Number(fnMy[1])]}_${fnMy[2]}`;
+    }
+    const fnYm = normalized.match(/(?:^|[_\s-])(20\d{2})[_\s/-](0[1-9]|1[0-2])(?:$|[_\s-])/);
+    if (fnYm) {
+      return `${ITALIAN_MONTH_NAMES[Number(fnYm[2])]}_${fnYm[1]}`;
+    }
+    return "";
+  }
+
+  // Intervallo numerico: es. "10-12/2026" o "10/2026 - 12/2026"
+  const rangeNum = normalized.match(
+    /\b(0?[1-9]|1[0-2])\s*(?:\/\s*20\d{2})?\s*[-–/]\s*(0?[1-9]|1[0-2])\s*[/_-\s]*(20\d{2})\b/,
+  );
+  if (rangeNum) {
+    const m1 = ITALIAN_MONTH_NAMES[Number(rangeNum[1])];
+    const m2 = ITALIAN_MONTH_NAMES[Number(rangeNum[2])];
+    const yr = rangeNum[3];
+    if (m1 && m2 && m1 !== m2) return `${m1}_${m2}_${yr}`;
+  }
+
+  // Data completa GG/MM/AAAA
+  const dmy = normalized.match(/^(0?[1-9]|[12]\d|3[01])[/_-\s](0?[1-9]|1[0-2])[/_-\s](20\d{2})$/);
+  if (dmy) {
+    return `${ITALIAN_MONTH_NAMES[Number(dmy[2])]}_${dmy[3]}`;
+  }
+  // Data ISO AAAA-MM-GG
+  const ymd = normalized.match(/^(20\d{2})[/_-\s](0?[1-9]|1[0-2])[/_-\s](0?[1-9]|[12]\d|3[01])$/);
+  if (ymd) {
+    return `${ITALIAN_MONTH_NAMES[Number(ymd[2])]}_${ymd[1]}`;
+  }
+  // MM/AAAA o MM_AAAA o MM AAAA o MMAAAA
+  const my = normalized.match(/^(0?[1-9]|1[0-2])[/_-\s]*(20\d{2})$/);
+  if (my) {
+    return `${ITALIAN_MONTH_NAMES[Number(my[1])]}_${my[2]}`;
+  }
+  // AAAA/MM o AAAA-MM o AAAAMM
+  const ym = normalized.match(/^(20\d{2})[/_-\s]*(0?[1-9]|1[0-2])$/);
+  if (ym) {
+    return `${ITALIAN_MONTH_NAMES[Number(ym[2])]}_${ym[1]}`;
+  }
+  // MM/AA (es. 10/26)
+  const myShort = normalized.match(/^(0?[1-9]|1[0-2])[/_-\s](2\d|3[0-5])$/);
+  if (myShort) {
+    return `${ITALIAN_MONTH_NAMES[Number(myShort[1])]}_20${myShort[2]}`;
+  }
+  // Solo numero mese "10" o "08"
+  const onlyMonth = normalized.match(/^(0?[1-9]|1[0-2])$/);
+  if (onlyMonth) {
+    return ITALIAN_MONTH_NAMES[Number(onlyMonth[1])] ?? "";
+  }
+  // Solo anno "2026"
+  if (/^20\d{2}$/.test(normalized)) {
+    return normalized;
+  }
+
+  return sanitizeNamePart(normalized.replace(/[\/\s-]+/g, ""));
+}
+
 /** Standard naming per i documenti della pratica */
 export function buildStandardizedFileName(
   documentType: DocumentType,
@@ -295,41 +445,48 @@ export function buildStandardizedFileName(
   if (documentType === "OMOLOGA_SEPARAZIONE") return `${surname}_Omologa_Separazione${safeExt}`;
   if (documentType === "SENTENZA_DIVORZIO") return `${surname}_Sentenza_Divorzio${safeExt}`;
 
-  // Busta Paga: [COGNOME]_BustaPaga_[Mese/Anno].pdf
+  // Busta Paga: [COGNOME]_BustaPaga_[MeseEsteso_Anno].pdf (es. ROSSI_BustaPaga_Ottobre_2026.pdf)
   if (
     documentType === "BUSTA_PAGA_1" ||
     documentType === "BUSTA_PAGA_2" ||
     documentType === "BUSTA_PAGA_3"
   ) {
-    const monthRaw = extracted.referenceMonth?.trim();
-    let monthSuffix = "";
-    if (monthRaw) {
-      const cleanMonth = sanitizeNamePart(monthRaw.replace(/[\/\s-]+/g, "_"));
-      monthSuffix = cleanMonth && cleanMonth !== "NA" ? `_${cleanMonth}` : "";
-    }
+    const cleanMonth = formatItalianMonthPeriod(
+      extracted.referenceMonth,
+      originalFileName,
+    );
+    const monthSuffix = cleanMonth ? `_${cleanMonth}` : "";
     return `${surname}_BustaPaga${monthSuffix}${safeExt}`;
   }
 
-  // Certificazione Unica: [COGNOME]_Modello_CU.pdf
+  // Certificazione Unica / 730 / Modello Unico
   if (documentType === "MODELLO_CUD" || documentType === "CUD_730") {
-    return `${surname}_Modello_CU${safeExt}`;
+    const yr = extracted.referenceMonth?.match(/\b(20\d{2})\b/)?.[1];
+    return `${surname}_Modello_CU${yr ? `_${yr}` : ""}${safeExt}`;
   }
-  if (documentType === "MODELLO_730") return `${surname}_Modello_730${safeExt}`;
-  if (documentType === "MODELLO_UNICO" || documentType === "MODELLO_UNICO_1") {
-    return `${surname}_Modello_Unico_1${safeExt}`;
+  if (documentType === "MODELLO_730") {
+    const yr = extracted.referenceMonth?.match(/\b(20\d{2})\b/)?.[1];
+    return `${surname}_Modello_730${yr ? `_${yr}` : ""}${safeExt}`;
   }
-  if (documentType === "MODELLO_UNICO_2") {
-    return `${surname}_Modello_Unico_2${safeExt}`;
+  if (
+    documentType === "MODELLO_UNICO" ||
+    documentType === "MODELLO_UNICO_1" ||
+    documentType === "MODELLO_UNICO_2"
+  ) {
+    const yr = extracted.referenceMonth?.match(/\b(20\d{2})\b/)?.[1];
+    return `${surname}_Modello_Unico${yr ? `_${yr}` : ""}${safeExt}`;
   }
 
-  // LISTA MOVIMENTI: [COGNOME]_ListaMovimenti_[Banca]_[Periodo/Mese].pdf
+  // LISTA MOVIMENTI: [COGNOME]_ListaMovimenti_[Banca]_[MeseEsteso_Anno].pdf
   if (documentType === "LISTA_MOVIMENTI_3_MESI") {
-    const bank = extracted.bankName && extracted.bankName !== "NA"
-      ? sanitizeNamePart(extracted.bankName)
-      : "";
-    const monthRaw = extracted.referenceMonth?.trim();
-    const period = monthRaw ? sanitizeNamePart(monthRaw.replace(/[\/\s-]+/g, "_")) : "";
-    const cleanPeriod = period && period !== "NA" ? period : "";
+    const bank =
+      extracted.bankName && extracted.bankName !== "NA"
+        ? sanitizeNamePart(extracted.bankName)
+        : "";
+    const cleanPeriod = formatItalianMonthPeriod(
+      extracted.referenceMonth,
+      originalFileName,
+    );
 
     if (bank && cleanPeriod) {
       return `${surname}_ListaMovimenti_${bank}_${cleanPeriod}${safeExt}`;
@@ -341,15 +498,16 @@ export function buildStandardizedFileName(
     return `${surname}_ListaMovimenti${safeExt}`;
   }
 
-  // ESTRATTO CONTO (Bank Statement) Multi-file Rule:
-  // Prefix strictly EC, extract bank and period: [COGNOME]_EC_[Banca]_[Periodo/Mese].pdf
+  // ESTRATTO CONTO: [COGNOME]_EC_[Banca]_[MeseEsteso_Anno].pdf
   if (documentType === "ESTRATTO_CONTO") {
-    const bank = extracted.bankName && extracted.bankName !== "NA"
-      ? sanitizeNamePart(extracted.bankName)
-      : "";
-    const monthRaw = extracted.referenceMonth?.trim();
-    const period = monthRaw ? sanitizeNamePart(monthRaw.replace(/[\/\s-]+/g, "_")) : "";
-    const cleanPeriod = period && period !== "NA" ? period : "";
+    const bank =
+      extracted.bankName && extracted.bankName !== "NA"
+        ? sanitizeNamePart(extracted.bankName)
+        : "";
+    const cleanPeriod = formatItalianMonthPeriod(
+      extracted.referenceMonth,
+      originalFileName,
+    );
 
     if (bank && cleanPeriod) {
       return `${surname}_EC_${bank}_${cleanPeriod}${safeExt}`;
@@ -361,7 +519,7 @@ export function buildStandardizedFileName(
     return `${surname}_EC${safeExt}`;
   }
 
-  // Altri tipi standard
+  // Altri tipi standard (con eventuale mese esteso su cedolini pensione, F24, quietanze)
   if (documentType === "CONTRATTO_LAVORO") return `${surname}_Contratto_Lavoro${safeExt}`;
   if (documentType === "ESTRATTO_CONTRIBUTIVO_INPS") return `${surname}_Estratto_INPS${safeExt}`;
   if (documentType === "ISEE") return `${surname}_ISEE${safeExt}`;
@@ -369,13 +527,22 @@ export function buildStandardizedFileName(
   if (documentType === "CERTIFICATO_PIVA") return `${surname}_Certificato_PIVA${safeExt}`;
   if (documentType === "BILANCINO") return `${surname}_Bilancino${safeExt}`;
   if (documentType === "FATTURE_EMESSE") return `${surname}_Fatture_Emesse${safeExt}`;
-  if (documentType === "F24") return `${surname}_F24${safeExt}`;
-  if (documentType === "CEDOLINO_PENSIONE") return `${surname}_Cedolino_Pensione${safeExt}`;
+  if (documentType === "F24") {
+    const period = formatItalianMonthPeriod(extracted.referenceMonth, originalFileName);
+    return `${surname}_F24${period ? `_${period}` : ""}${safeExt}`;
+  }
+  if (documentType === "CEDOLINO_PENSIONE") {
+    const period = formatItalianMonthPeriod(extracted.referenceMonth, originalFileName);
+    return `${surname}_Cedolino_Pensione${period ? `_${period}` : ""}${safeExt}`;
+  }
   if (documentType === "MODELLO_OBIS_M") return `${surname}_Modello_OBIS${safeExt}`;
   if (documentType === "CONTRATTO_AFFITTO") return `${surname}_Contratto_Affitto${safeExt}`;
   if (documentType === "POLIZZE_RISPARMIO") return `${surname}_Polizze${safeExt}`;
   if (documentType === "CONTRATTI_FINANZIAMENTO") return `${surname}_Contratti_Finanziamento${safeExt}`;
-  if (documentType === "QUIETANZA_RATA_MUTUO") return `${surname}_Quietanza_Rata_Mutuo${safeExt}`;
+  if (documentType === "QUIETANZA_RATA_MUTUO") {
+    const period = formatItalianMonthPeriod(extracted.referenceMonth, originalFileName);
+    return `${surname}_Quietanza_Rata_Mutuo${period ? `_${period}` : ""}${safeExt}`;
+  }
   if (documentType === "NUMERO_TELEFONO_COMMERCIALISTA") return `${surname}_Telefono_Commercialista${safeExt}`;
 
   if (documentType === "SCONOSCIUTO") {
@@ -471,11 +638,11 @@ Classificazione (contenuto reale, stile checklist Filippo / mediatore):
 - CI + permesso → CARTA_IDENTITA + alsoCovers PERMESSO_SOGGIORNO.
 - Solo permesso di soggiorno / titolo di soggiorno (anche foto WhatsApp) → PERMESSO_SOGGIORNO (mai SCONOSCIUTO se leggibile).
 - CUD / CU → MODELLO_CUD; 730 → MODELLO_730; Unico → MODELLO_UNICO_1/_2.
-- Estratto conto → ESTRATTO_CONTO; lista movimenti → LISTA_MOVIMENTI_3_MESI. Estrai bankName (es. Unicredit, Intesa, BPER, Poste, CreditAgricole, BPM) e referenceMonth (es. Maggio, 05).
+- Estratto conto → ESTRATTO_CONTO; lista movimenti → LISTA_MOVIMENTI_3_MESI. Estrai bankName (es. Unicredit, Intesa, BPER, Poste, CreditAgricole, BPM) e referenceMonth con il NOME DEL MESE IN ITALIANO PER ESTESO + anno (es. "Ottobre 2026" o "Ottobre - Dicembre 2026", MAI il numero "10").
 - APE (Attestato Prestazione Energetica) → APE.
 - Schede catastali / visura / planimetria → SCHEDE_CATASTALI. Estrai in propertyDetail eventuale subalterno o destinazione (es. SUB 1, SUB 2, BOX, APPARTAMENTO).
 - Atto immobile / rogito acquisto → ATTO_IMMOBILE; preliminare compravendita / proposta → PRELIMINARE_COMPRAVENDITA.
-- Moduli interni Euroansa (fuori checklist cliente, imposta documentType = SCONOSCIUTO):
+- Moduli interni studio (fuori checklist cliente, imposta documentType = SCONOSCIUTO):
   * "Youdomus" / "Adeguata Verifica" / "LAR" → euroansaDocType = "Youdomus_Adeguata_Verifica"
   * "DATI PRATICA MUTUO" / "RELAZIONE TIPO" → euroansaDocType = "Relazione_Mutuo"
   * "Informativa Privacy" / "PRIV REV" → euroansaDocType = "Allegato_1_Privacy"
@@ -488,7 +655,7 @@ Classificazione (contenuto reale, stile checklist Filippo / mediatore):
   * PIES → bancaDocType = "PIES" con bankName
   * Richiesta mutuo firmata → bancaDocType = "Richiesta_Mutuo_Firmata" con bankName
 
-isValid = true se il file è leggibile e utilizzabile in istruttoria mutua banca (anche moduli Euroansa e Banca compilati e firmati sono validi).
+isValid = true se il file è leggibile e utilizzabile in istruttoria mutua banca (anche moduli Studio e Banca compilati e firmati sono validi).
 isValid = false + validationIssues (italiano) se:
 1) Illeggibile / tipo incoerente
 2) Scaduto rispetto alla DATA DI OGGI (anno letto correttamente!)
@@ -496,7 +663,7 @@ isValid = false + validationIssues (italiano) se:
 4) Estratto incompleto / busta con CIG-cessioni rilevanti (loanDeductions; isValid può restare true se leggibile)
 Il broker può comunque accettare a mano: non inventare scadenze false.
 
-Estrai: nome, cognome, CF, expiryDate (GG/MM/AAAA), referenceMonth, bankName, propertyDetail, euroansaDocType, bancaDocType, netto, trattenute, lordo annuale.
+Estrai: nome, cognome, CF, expiryDate (GG/MM/AAAA), referenceMonth (SEMPRE nome mese italiano per esteso + anno, es. "Ottobre 2026" o "Tredicesima 2026", mai "10/2026"), bankName, propertyDetail, euroansaDocType, bancaDocType, netto, trattenute, lordo annuale.
 Numeri numerici. File originale (solo hint): ${params.originalFileName}`;
 
   const mimeType =

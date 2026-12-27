@@ -115,19 +115,19 @@ export function BanksClient({
       </div>
 
       <div className="grid gap-4 lg:grid-cols-[240px_1fr]">
-        <ul className="max-h-[70vh] space-y-1 overflow-y-auto rounded-xl border border-slate-200 bg-white p-2 shadow-sm">
+        <ul className="flex gap-1.5 overflow-x-auto rounded-xl border border-slate-200 bg-white p-2 shadow-sm [scrollbar-width:none] [&::-webkit-scrollbar]:hidden lg:block lg:max-h-[72vh] lg:space-y-1 lg:overflow-y-auto">
           {filtered.map((b) => (
-            <li key={b.id}>
+            <li key={b.id} className="shrink-0 lg:shrink">
               <button
                 type="button"
                 onClick={() => {
                   setSelectedId(b.id);
                   setEditMode(false);
                 }}
-                className={`w-full rounded-lg px-3 py-2 text-left text-sm font-medium transition ${
+                className={`min-h-9 whitespace-nowrap rounded-lg px-3 py-2 text-left text-xs font-semibold transition sm:text-sm lg:w-full lg:whitespace-normal lg:font-medium ${
                   selected?.id === b.id && !editMode
-                    ? "bg-primary-50 text-primary-800"
-                    : "text-slate-700 hover:bg-slate-50"
+                    ? "bg-primary-600 text-white lg:bg-primary-50 lg:text-primary-800"
+                    : "bg-slate-50 text-slate-700 hover:bg-slate-100 lg:bg-transparent lg:hover:bg-slate-50"
                 }`}
               >
                 {b.bankName}
@@ -135,13 +135,13 @@ export function BanksClient({
             </li>
           ))}
           {filtered.length === 0 ? (
-            <li className="px-3 py-6 text-center text-sm text-slate-500">
+            <li className="px-3 py-3 text-center text-sm text-slate-500 lg:py-6">
               Nessun risultato
             </li>
           ) : null}
         </ul>
 
-        <div className="rounded-xl border border-slate-200 bg-white p-5 shadow-sm">
+        <div className="min-w-0 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
           {editMode && isAdmin ? (
             <BankEditor
               initial={
@@ -168,7 +168,7 @@ export function BanksClient({
             <div className="space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <h2 className="text-2xl font-bold text-slate-900">
+                  <h2 className="text-xl font-bold text-slate-900 sm:text-2xl">
                     {selected.bankName}
                   </h2>
                   {selected.summary ? (
@@ -213,7 +213,7 @@ export function BanksClient({
                   </div>
                 ) : null}
               </div>
-              <div className="max-h-[70vh] space-y-4 overflow-y-auto">
+              <div className="space-y-4 lg:max-h-[72vh] lg:overflow-y-auto">
                 {selected.rows.length > 0 ? (
                   <section>
                     <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
@@ -223,12 +223,12 @@ export function BanksClient({
                       {selected.rows.map((row, idx) => (
                         <div
                           key={`${row.label}-${idx}`}
-                          className="grid gap-1 px-3 py-2.5 sm:grid-cols-[220px_1fr]"
+                          className="grid gap-1 px-3 py-2.5 sm:grid-cols-[200px_1fr]"
                         >
                           <dt className="text-xs font-semibold uppercase tracking-wide text-slate-500">
                             {row.label}
                           </dt>
-                          <dd className="text-sm whitespace-pre-wrap text-slate-800">
+                          <dd className="break-words text-sm whitespace-pre-wrap text-slate-800">
                             {row.value}
                           </dd>
                         </div>
@@ -239,9 +239,9 @@ export function BanksClient({
                 {selected.detailText ? (
                   <section>
                     <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                      Policy completa (tab Excel)
+                      Policy completa istituto
                     </h3>
-                    <pre className="whitespace-pre-wrap rounded-lg border border-slate-100 bg-slate-50 px-3 py-3 font-sans text-sm leading-relaxed text-slate-800">
+                    <pre className="break-words whitespace-pre-wrap rounded-lg border border-slate-100 bg-slate-50 px-3 py-3 font-sans text-sm leading-relaxed text-slate-800">
                       {selected.detailText}
                     </pre>
                   </section>

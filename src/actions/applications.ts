@@ -705,6 +705,8 @@ export async function updatePracticeEconomicsAction(
     })
     .where(eq(applications.id, applicationId));
 
+  await refreshApplicationState(applicationId);
+
   revalidatePath(`/dashboard/applications/${applicationId}`);
   revalidatePath("/dashboard");
   revalidatePath("/dashboard/rogitate");

@@ -8,11 +8,14 @@ import {
   studios,
   users,
 } from "@/db/schema";
+import { listRecentCatalogUpdates } from "@/actions/bank-catalog-intelligence";
 import { getAppBaseUrl } from "@/lib/app-url";
 import { getSession } from "@/lib/auth";
-import { BANK_POLICY_SEEDS } from "@/lib/banks/seed-policies";
 import { DEFAULT_EUROANSA_STUDIO_ID, type StudioCustomConfig } from "@/lib/config/studio-config";
-import { ensureBankPolicySeed } from "@/lib/banks/ensure-seed";
+import {
+  ensureBankPolicySeed,
+  getEffectiveBankSeedsForStudio,
+} from "@/lib/banks/ensure-seed";
 import { getStudioSettings } from "@/lib/studio-context";
 import {
   CentraleOperativaClient,
@@ -28,47 +31,56 @@ export default async function CentraleOperativaPage() {
 
   await ensureBankPolicySeed(DEFAULT_EUROANSA_STUDIO_ID);
 
-  const [allStudios, allUsers, allInvites, allApps, allBankRows] =
-    await Promise.all([
-      db
-        .select()
-        .from(studios)
-        .orderBy(asc(studios.createdAt), asc(studios.name)),
-      db
-        .select({
-          id: users.id,
-          studioId: users.studioId,
-          name: users.name,
-          email: users.email,
-          role: users.role,
-          isActive: users.isActive,
-          payoutSharePercent: users.payoutSharePercent,
-          createdAt: users.createdAt,
-        })
-        .from(users)
-        .orderBy(asc(users.role), desc(users.createdAt)),
-      db
-        .select()
-        .from(studioInvites)
-        .orderBy(desc(studioInvites.createdAt)),
-      db
-        .select({
-          id: applications.id,
-          studioId: applications.studioId,
-          status: applications.status,
-          isTest: applications.isTest,
-        })
-        .from(applications),
-      db
-        .select({
-          studioId: bankPolicies.studioId,
-          slug: bankPolicies.slug,
-          bankName: bankPolicies.bankName,
-        })
-        .from(bankPolicies),
-    ]);
+  const [
+    allStudios,
+    allUsers,
+    allInvites,
+    allApps,
+    allBankRows,
+    effectiveSeeds,
+    recentBankUpdates,
+  ] = await Promise.all([
+    db
+      .select()
+      .from(studios)
+      .orderBy(asc(studios.createdAt), asc(studios.name)),
+    db
+      .select({
+        id: users.id,
+        studioId: users.studioId,
+        name: users.name,
+        email: users.email,
+        role: users.role,
+        isActive: users.isActive,
+        payoutSharePercent: users.payoutSharePercent,
+        createdAt: users.createdAt,
+      })
+      .from(users)
+      .orderBy(asc(users.role), desc(users.createdAt)),
+    db
+      .select()
+      .from(studioInvites)
+      .orderBy(desc(studioInvites.createdAt)),
+    db
+      .select({
+        id: applications.id,
+        studioId: applications.studioId,
+        status: applications.status,
+        isTest: applications.isTest,
+      })
+      .from(applications),
+    db
+      .select({
+        studioId: bankPolicies.studioId,
+        slug: bankPolicies.slug,
+        bankName: bankPolicies.bankName,
+      })
+      .from(bankPolicies),
+    getEffectiveBankSeedsForStudio("national-catalog"),
+    listRecentCatalogUpdates(),
+  ]);
 
-  const seedSlugSet = new Set(BANK_POLICY_SEEDS.map((b) => b.slug));
+  const seedSlugSet = new Set(effectiveSeeds.map((b) => b.slug));
 
   const studiosData: CentraleStudioItem[] = await Promise.all(
     allStudios.map(async (studio) => {
@@ -137,9 +149,16 @@ export default async function CentraleOperativaPage() {
       activeStudioId={session.studioId}
       baseUrl={getAppBaseUrl()}
       studios={studiosData}
-      seedBanks={BANK_POLICY_SEEDS.map((b) => ({
+      seedBanks={effectiveSeeds.map((b) => ({
         slug: b.slug,
         bankName: b.bankName,
+      }))}
+      recentBankUpdates={recentBankUpdates.map((u) => ({
+        slug: u.slug,
+        bankName: u.bankName,
+        lastSourceFile: u.lastSourceFile,
+        lastChangeNote: u.lastChangeNote,
+        updatedAtIso: u.updatedAt.toISOString(),
       }))}
     />
   );

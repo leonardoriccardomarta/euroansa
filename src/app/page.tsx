@@ -61,7 +61,7 @@ const COMPARISON_ROWS = [
     before:
       "Apertura manuale di ogni file WhatsApp o scanner, rinomina e spostamento a mano tra cartelle",
     after:
-      "File riconosciuti e rinominati con lo standard dello studio (es. ROSSI_CartaIdentita.pdf), divisi per richiedente anche in coppia",
+      "File riconosciuti e rinominati con mese per esteso e standard dello studio (es. ROSSI_BustaPaga_Ottobre_2026.pdf), divisi per richiedente",
   },
   {
     task: "Controllo scadenze e solleciti cliente",
@@ -256,97 +256,101 @@ export default function LandingPage() {
 
       <main>
         {/* Hero Section */}
-        <section className="border-b border-slate-200/80 pt-12 pb-16 sm:pt-16 sm:pb-20">
+        <section className="border-b border-slate-200/80 pt-8 pb-10 sm:pt-16 sm:pb-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="max-w-4xl">
               <p className="pp-eyebrow">
                 Gestionale per mediatori creditizi e broker mutui
               </p>
-              <h1 className="pp-display mt-3 text-3xl font-extrabold text-slate-950 sm:text-5xl lg:text-[3.35rem]">
+              <h1 className="pp-display mt-2.5 text-[1.75rem] leading-[1.15] font-extrabold text-slate-950 sm:mt-3 sm:text-5xl lg:text-[3.35rem]">
                 Le pratiche mutuo del tuo studio, in ordine e sempre sotto controllo.
               </h1>
-              <p className="mt-5 max-w-3xl text-base leading-relaxed text-slate-600 sm:text-lg">
-                Raccogli i documenti dei clienti, ritrova tutto al suo posto,
-                controlla cosa manca e invia il fascicolo alla segreteria.
-                Prontopratica tiene insieme pratiche, documenti, banche e
-                collaboratori in un unico posto, configurato sul modo di
+              <p className="mt-3.5 max-w-3xl text-sm leading-relaxed text-slate-600 sm:mt-5 sm:text-lg">
+                Raccogli i documenti dei clienti, ritrova tutto rinominato nella
+                cartella giusta, verifica subito quali banche reggono la rata e
+                invia il fascicolo alla segreteria. Configurato sul modo di
                 lavorare del tuo studio.
               </p>
 
-              <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
+              <div className="mt-6 flex flex-col gap-2.5 sm:mt-8 sm:flex-row sm:flex-wrap sm:items-center sm:gap-3">
                 <a
                   id="hero-cta-demo"
                   href="#contatti"
-                  className="pp-btn-primary"
+                  className="pp-btn-primary w-full sm:w-auto"
                 >
                   Prenota una Demo per il tuo Studio
                   <ArrowRight className="h-4 w-4" />
                 </a>
-                <a
-                  id="hero-cta-simulator"
-                  href="#simulatore"
-                  className="pp-btn-secondary"
-                >
-                  Esplora il Flusso Interattivo
-                </a>
-                <Link
-                  id="hero-cta-invite"
-                  href="/signup"
-                  className="inline-flex min-h-11 items-center justify-center gap-1.5 px-3 text-sm font-semibold text-slate-700 underline-offset-4 hover:text-blue-800 hover:underline"
-                >
-                  <UserPlus className="h-4 w-4 text-blue-700" />
-                  Hai già un codice invito? Attiva qui
-                </Link>
+                <div className="grid grid-cols-2 gap-2 sm:contents">
+                  <a
+                    id="hero-cta-simulator"
+                    href="#simulatore"
+                    className="pp-btn-secondary px-3 text-xs sm:px-5 sm:text-sm"
+                  >
+                    Come funziona
+                  </a>
+                  <Link
+                    id="hero-cta-invite"
+                    href="/signup"
+                    className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white/80 px-2.5 text-xs font-semibold text-slate-700 underline-offset-4 hover:text-blue-800 sm:border-0 sm:bg-transparent sm:px-3 sm:text-sm sm:hover:underline"
+                  >
+                    <UserPlus className="h-3.5 w-3.5 shrink-0 text-blue-700 sm:h-4 sm:w-4" />
+                    <span className="sm:hidden">Codice invito</span>
+                    <span className="hidden sm:inline">
+                      Hai già un codice invito? Attiva qui
+                    </span>
+                  </Link>
+                </div>
               </div>
             </div>
 
-            {/* Striscia dati operativi verificabili (senza card annidate) */}
-            <dl className="mt-12 grid gap-6 border-t border-slate-200 pt-8 sm:grid-cols-2 lg:grid-cols-4">
+            {/* Striscia 2x2 compatta su mobile, 4 colonne su desktop */}
+            <dl className="mt-8 grid grid-cols-2 gap-3.5 border-t border-slate-200 pt-6 sm:mt-12 sm:gap-6 sm:pt-8 lg:grid-cols-4">
               <div>
-                <dt className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-500">
+                <dt className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500 sm:text-xs">
                   Documenti
                 </dt>
-                <dd className="pp-heading mt-1.5 text-2xl font-extrabold text-slate-950">
+                <dd className="pp-heading mt-1 text-base font-extrabold text-slate-950 sm:mt-1.5 sm:text-2xl">
                   Sempre in ordine
                 </dd>
-                <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                  Ogni file riconosciuto, rinominato e messo nella cartella giusta della pratica.
+                <p className="mt-0.5 text-[11px] leading-snug text-slate-600 sm:mt-1 sm:text-xs sm:leading-relaxed">
+                  Riconosciuti, rinominati e smistati per richiedente.
                 </p>
               </div>
 
-              <div className="sm:border-l sm:border-slate-200 sm:pl-6">
-                <dt className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Moduli
+              <div className="border-l border-slate-200 pl-3.5 sm:pl-6">
+                <dt className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500 sm:text-xs">
+                  Pre-scoring
                 </dt>
-                <dd className="pp-heading mt-1.5 text-2xl font-extrabold text-slate-950">
-                  Meno ricopiature
+                <dd className="pp-heading mt-1 text-base font-extrabold text-slate-950 sm:mt-1.5 sm:text-2xl">
+                  Per ogni banca
                 </dd>
-                <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                  I dati del cliente già presenti nella pratica vengono riportati nei moduli.
+                <p className="mt-0.5 text-[11px] leading-snug text-slate-600 sm:mt-1 sm:text-xs sm:leading-relaxed">
+                  Rata, R/R, sussistenza ed età sulle policy degli istituti.
                 </p>
               </div>
 
               <div className="lg:border-l lg:border-slate-200 lg:pl-6">
-                <dt className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Il tuo studio
+                <dt className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500 sm:text-xs">
+                  Moduli PDF
                 </dt>
-                <dd className="pp-heading mt-1.5 text-2xl font-extrabold text-slate-950">
-                  Su misura
+                <dd className="pp-heading mt-1 text-base font-extrabold text-slate-950 sm:mt-1.5 sm:text-2xl">
+                  Zero ricopiature
                 </dd>
-                <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                  Cartelle, checklist, banche e collaboratori configurati per il tuo studio.
+                <p className="mt-0.5 text-[11px] leading-snug text-slate-600 sm:mt-1 sm:text-xs sm:leading-relaxed">
+                  Dati pratica e Relazione riportati subito nei moduli.
                 </p>
               </div>
 
-              <div className="sm:border-l sm:border-slate-200 sm:pl-6">
-                <dt className="font-mono text-xs font-semibold uppercase tracking-wider text-slate-500">
-                  Privacy
+              <div className="border-l border-slate-200 pl-3.5 sm:pl-6">
+                <dt className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-500 sm:text-xs">
+                  Privacy UE
                 </dt>
-                <dd className="pp-heading mt-1.5 text-2xl font-extrabold text-slate-950">
+                <dd className="pp-heading mt-1 text-base font-extrabold text-slate-950 sm:mt-1.5 sm:text-2xl">
                   Dati in Europa
                 </dd>
-                <p className="mt-1 text-xs leading-relaxed text-slate-600">
-                  Archivio in UE, link di condivisione a scadenza e nessuna lettura della tua posta.
+                <p className="mt-0.5 text-[11px] leading-snug text-slate-600 sm:mt-1 sm:text-xs sm:leading-relaxed">
+                  Archivio UE, link 7 giorni e nessuna lettura della tua posta.
                 </p>
               </div>
             </dl>
@@ -354,15 +358,15 @@ export default function LandingPage() {
         </section>
 
         {/* Simulatore Interattivo 4 Fasi */}
-        <section id="simulatore" className="scroll-mt-20 py-16 sm:py-20">
+        <section id="simulatore" className="scroll-mt-16 py-10 sm:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="mb-8 max-w-3xl">
+            <div className="mb-5 max-w-3xl sm:mb-8">
               <p className="pp-eyebrow">Come funziona</p>
-              <h2 className="pp-heading mt-2 text-2xl font-extrabold text-slate-950 sm:text-4xl">
+              <h2 className="pp-heading mt-1.5 text-xl font-extrabold text-slate-950 sm:mt-2 sm:text-4xl">
                 Dal primo documento al rogito, in un unico posto.
               </h2>
-              <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
-                Scorri le 4 fasi per vedere come si lavora una pratica: documenti, calcolo, moduli e invio.
+              <p className="mt-2 text-xs leading-relaxed text-slate-600 sm:mt-3 sm:text-base">
+                Tocca una delle 4 fasi per provare il flusso reale: file, banche, moduli e invio.
               </p>
             </div>
 
@@ -370,31 +374,35 @@ export default function LandingPage() {
           </div>
         </section>
 
-        {/* Tabella Confronto Strutturata (ottimizzata per lettura rapida B2B + motori GEO) */}
+        {/* Tabella Confronto Strutturata */}
         <section
           id="confronto"
-          className="scroll-mt-20 border-y border-slate-200/80 bg-white py-16 sm:py-20"
+          className="scroll-mt-16 border-y border-slate-200/80 bg-white py-10 sm:py-20"
         >
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="max-w-3xl">
               <p className="pp-eyebrow">Prima e dopo</p>
-              <h2 className="pp-heading mt-2 text-2xl font-extrabold text-slate-950 sm:text-4xl">
+              <h2 className="pp-heading mt-1.5 text-xl font-extrabold text-slate-950 sm:mt-2 sm:text-4xl">
                 Cosa cambia rispetto a cartelle condivise e fogli Excel.
               </h2>
             </div>
 
-            {/* Mobile: card impilate senza scroll orizzontale */}
-            <div className="mt-8 space-y-3 md:hidden">
-              {COMPARISON_ROWS.map((row) => (
-                <div
+            {/* Mobile: fisarmonica compatta (1ª voce aperta, zero muro di testo, 100% indicizzata SEO) */}
+            <div className="mt-5 space-y-2 md:hidden">
+              {COMPARISON_ROWS.map((row, idx) => (
+                <details
                   key={row.task}
-                  className="rounded-xl border border-slate-200 bg-slate-50/40 p-4"
+                  open={idx === 0}
+                  className="group rounded-xl border border-slate-200 bg-slate-50/50 px-3.5 py-3"
                 >
-                  <p className="text-sm font-bold text-slate-950">{row.task}</p>
-                  <div className="mt-2.5 space-y-2 text-xs leading-relaxed">
+                  <summary className="flex cursor-pointer list-none items-center justify-between gap-3 text-sm font-bold text-slate-950">
+                    <span>{row.task}</span>
+                    <ChevronDown className="h-4 w-4 shrink-0 text-slate-500 transition-transform group-open:rotate-180" />
+                  </summary>
+                  <div className="mt-2.5 space-y-1.5 text-xs leading-relaxed">
                     <div className="rounded-lg border border-slate-200/80 bg-white px-3 py-2 text-slate-600">
                       <span className="block font-mono text-[10px] font-semibold uppercase tracking-wide text-slate-400">
-                        Come si lavora di solito
+                        Prima
                       </span>
                       {row.before}
                     </div>
@@ -405,7 +413,7 @@ export default function LandingPage() {
                       {row.after}
                     </div>
                   </div>
-                </div>
+                </details>
               ))}
             </div>
 
@@ -444,7 +452,7 @@ export default function LandingPage() {
         </section>
 
         {/* Calcolatore ROI Ore Studio */}
-        <section id="risparmio" className="scroll-mt-20 py-16 sm:py-20">
+        <section id="risparmio" className="scroll-mt-16 py-10 sm:py-20">
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <LandingRoiCalculator />
           </div>
@@ -453,53 +461,56 @@ export default function LandingPage() {
         {/* Il tuo studio, Personalizzazione & Sicurezza GDPR */}
         <section
           id="sicurezza"
-          className="scroll-mt-20 border-y border-slate-200/80 bg-white py-16 sm:py-20"
+          className="scroll-mt-16 border-y border-slate-200/80 bg-white py-10 sm:py-20"
         >
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
             <div className="max-w-3xl">
               <p className="pp-eyebrow">Il tuo studio, i tuoi dati</p>
-              <h2 className="pp-heading mt-2 text-2xl font-extrabold text-slate-950 sm:text-4xl">
+              <h2 className="pp-heading mt-1.5 text-xl font-extrabold text-slate-950 sm:mt-2 sm:text-4xl">
                 Si adatta al tuo modo di lavorare. I dati restano separati per studio.
               </h2>
-              <p className="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
-                Ogni studio ha il proprio spazio, con le sue regole, senza cambiare le abitudini della segreteria o dei collaboratori.
-              </p>
             </div>
 
-            <div className="mt-10 grid gap-6 md:grid-cols-3">
-              <article className="rounded-xl border border-slate-200 bg-slate-50/50 p-6">
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
-                  <Building2 className="h-5 w-5" />
+            <div className="mt-6 grid gap-3.5 sm:mt-10 sm:gap-6 md:grid-cols-3">
+              <article className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 sm:p-6">
+                <div className="flex items-center gap-3 md:block">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700 sm:h-10 sm:w-10">
+                    <Building2 className="h-4 w-4 sm:h-5 sm:w-5" />
+                  </div>
+                  <h3 className="pp-heading text-base font-bold text-slate-950 sm:text-lg md:mt-4">
+                    Studio e collaboratori
+                  </h3>
                 </div>
-                <h3 className="pp-heading mt-4 text-lg font-bold text-slate-950">
-                  Studio e collaboratori
-                </h3>
-                <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                <p className="mt-2 text-xs leading-relaxed text-slate-600 sm:text-sm">
                   Ricevi l&apos;account <strong>Admin</strong> già pronto e crei tu gli accessi dei tuoi broker. Ogni collaboratore vede le proprie pratiche; la direzione vede tutto il portafoglio.
                 </p>
               </article>
 
-              <article className="rounded-xl border border-slate-200 bg-slate-50/50 p-6">
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-blue-50 text-blue-700">
-                  <FolderCheck className="h-5 w-5" />
+              <article className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 sm:p-6">
+                <div className="flex items-center gap-3 md:block">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-blue-50 text-blue-700 sm:h-10 sm:w-10">
+                    <FolderCheck className="h-4 w-4 sm:h-5 sm:w-5" />
+                  </div>
+                  <h3 className="pp-heading text-base font-bold text-slate-950 sm:text-lg md:mt-4">
+                    Cartelle, checklist e policy banche
+                  </h3>
                 </div>
-                <h3 className="pp-heading mt-4 text-lg font-bold text-slate-950">
-                  Cartelle, checklist e banche
-                </h3>
-                <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                  Scegli le sottocartelle di ogni pratica, i documenti richiesti per dipendenti, autonomi e pensionati e le banche con cui lavori, con le relative policy sempre consultabili.
+                <p className="mt-2 text-xs leading-relaxed text-slate-600 sm:text-sm">
+                  Sottocartelle personalizzate, checklist per dipendenti, autonomi e pensionati e pre-scoring calibrato sulle policy delle banche con cui lavori.
                 </p>
               </article>
 
-              <article className="rounded-xl border border-slate-200 bg-slate-50/50 p-6">
-                <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700">
-                  <Lock className="h-5 w-5" />
+              <article className="rounded-xl border border-slate-200 bg-slate-50/50 p-4 sm:p-6">
+                <div className="flex items-center gap-3 md:block">
+                  <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-emerald-50 text-emerald-700 sm:h-10 sm:w-10">
+                    <Lock className="h-4 w-4 sm:h-5 sm:w-5" />
+                  </div>
+                  <h3 className="pp-heading text-base font-bold text-slate-950 sm:text-lg md:mt-4">
+                    Privacy e dati in UE
+                  </h3>
                 </div>
-                <h3 className="pp-heading mt-4 text-lg font-bold text-slate-950">
-                  Privacy e dati in UE
-                </h3>
-                <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                  Documenti archiviati nell&apos;<strong>Unione Europea</strong>, mai usati per addestrare modelli AI. Prontopratica non legge la tua posta: l&apos;email dello studio, se collegata, serve solo per inviare.
+                <p className="mt-2 text-xs leading-relaxed text-slate-600 sm:text-sm">
+                  Documenti archiviati nell&apos;<strong>Unione Europea</strong>, mai usati per addestrare modelli esterni. Prontopratica non legge la tua posta: Gmail, se collegata, serve solo per inviare.
                 </p>
               </article>
             </div>
@@ -507,28 +518,27 @@ export default function LandingPage() {
         </section>
 
         {/* Domande Frequenti (FAQ SEO + GEO) */}
-        <section id="faq" className="scroll-mt-20 py-16 sm:py-20">
+        <section id="faq" className="scroll-mt-16 py-10 sm:py-20">
           <div className="mx-auto max-w-4xl px-4 sm:px-6 lg:px-8">
             <div className="text-center">
               <p className="pp-eyebrow">Domande Frequenti</p>
-              <h2 className="pp-heading mt-2 text-2xl font-extrabold text-slate-950 sm:text-4xl">
+              <h2 className="pp-heading mt-1.5 text-xl font-extrabold text-slate-950 sm:mt-2 sm:text-4xl">
                 Domande frequenti
               </h2>
             </div>
 
-            <div className="mt-10 space-y-3">
+            <div className="mt-6 space-y-2.5 sm:mt-10 sm:space-y-3">
               {FAQ_ITEMS.map((item, idx) => (
                 <details
                   key={item.q}
                   id={`faq-item-${idx + 1}`}
-                  open={idx === 0}
-                  className="pp-faq-item group rounded-xl border border-slate-200 bg-white px-5 py-4 shadow-2xs"
+                  className="pp-faq-item group rounded-xl border border-slate-200 bg-white px-4 py-3.5 shadow-2xs sm:px-5 sm:py-4"
                 >
-                  <summary className="flex list-none items-center justify-between gap-4 text-left text-base font-bold text-slate-950">
+                  <summary className="flex list-none items-center justify-between gap-3 text-left text-sm font-bold text-slate-950 sm:gap-4 sm:text-base">
                     <span>{item.q}</span>
                     <ChevronDown className="h-4 w-4 shrink-0 text-slate-500 transition-transform group-open:rotate-180" />
                   </summary>
-                  <p className="mt-3 border-t border-slate-100 pt-3 text-sm leading-relaxed text-slate-600">
+                  <p className="mt-2.5 border-t border-slate-100 pt-2.5 text-xs leading-relaxed text-slate-600 sm:mt-3 sm:pt-3 sm:text-sm">
                     {item.a}
                   </p>
                 </details>
@@ -540,53 +550,52 @@ export default function LandingPage() {
         {/* Richiesta Demo & Onboarding Studio */}
         <section
           id="contatti"
-          className="scroll-mt-20 border-t border-slate-200/80 bg-slate-100/70 py-16 sm:py-20"
+          className="scroll-mt-16 border-t border-slate-200/80 bg-slate-100/70 py-10 sm:py-20"
         >
           <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
-            <div className="grid gap-10 lg:grid-cols-12 lg:items-start">
-              <div className="space-y-5 lg:col-span-5">
+            <div className="grid gap-6 sm:gap-10 lg:grid-cols-12 lg:items-start">
+              <div className="space-y-4 lg:col-span-5">
                 <p className="pp-eyebrow">Richiedi una demo</p>
-                <h2 className="pp-heading text-2xl font-extrabold text-slate-950 sm:text-4xl">
+                <h2 className="pp-heading text-xl font-extrabold text-slate-950 sm:text-4xl">
                   Porta il tuo studio su {APP_NAME}.
                 </h2>
-                <p className="text-sm leading-relaxed text-slate-600 sm:text-base">
+                <p className="text-xs leading-relaxed text-slate-600 sm:text-base">
                   Ti mostriamo Prontopratica con una pratica di esempio e prepariamo il tuo studio con cartelle, banche e collaboratori.
                 </p>
 
-                <ul className="space-y-3 pt-1 text-sm text-slate-700">
-                  <li className="flex items-start gap-2.5">
+                <ul className="grid gap-2 pt-0.5 text-xs text-slate-700 sm:space-y-1 sm:text-sm">
+                  <li className="flex items-start gap-2">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                     <span>
                       <strong>Setup iniziale:</strong> cartelle, checklist e banche configurate con te.
                     </span>
                   </li>
-                  <li className="flex items-start gap-2.5">
+                  <li className="flex items-start gap-2">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                     <span>
-                      <strong>Nessuna installazione:</strong>{" "}
-                      funziona da browser, su computer e smartphone.
+                      <strong>Zero installazioni:</strong> subito attivo da computer, tablet e smartphone.
                     </span>
                   </li>
-                  <li className="flex items-start gap-2.5">
+                  <li className="flex items-start gap-2">
                     <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
                     <span>
-                      <strong>Guida integrata:</strong> una pratica di prova per imparare subito.
+                      <strong>Guida integrata:</strong> una pratica di prova pronta al primo accesso.
                     </span>
                   </li>
                 </ul>
 
-                <div className="rounded-xl border border-slate-200 bg-white p-4 text-xs text-slate-600">
+                <div className="rounded-xl border border-slate-200 bg-white p-3.5 text-xs text-slate-600 sm:p-4">
                   <p className="font-semibold text-slate-900">
-                    Sei già cliente o hai ricevuto un link di attivazione?
+                    Sei già cliente o hai un codice di attivazione?
                   </p>
-                  <div className="mt-2.5 flex flex-wrap gap-3 font-semibold">
+                  <div className="mt-2 flex flex-wrap gap-3 font-semibold">
                     <Link
                       id="contact-link-login"
                       href="/login"
                       className="inline-flex items-center gap-1 text-blue-700 hover:underline"
                     >
                       <LogIn className="h-3.5 w-3.5" />
-                      Accedi alla Dashboard Studio
+                      Accedi allo Studio
                     </Link>
                     <span>·</span>
                     <Link
@@ -595,7 +604,7 @@ export default function LandingPage() {
                       className="inline-flex items-center gap-1 text-slate-800 hover:underline"
                     >
                       <FilePenLine className="h-3.5 w-3.5" />
-                      Attiva con Codice Invito
+                      Attiva Codice Invito
                     </Link>
                   </div>
                 </div>

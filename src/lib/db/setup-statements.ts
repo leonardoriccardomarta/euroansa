@@ -394,6 +394,19 @@ export const SETUP_STATEMENTS = [
      connected_by_email varchar(255),
      connected_at timestamptz NOT NULL DEFAULT now()
    )`,
+  `ALTER TABLE bank_policies ADD COLUMN IF NOT EXISTS scoring_rules jsonb`,
+  `CREATE TABLE IF NOT EXISTS global_bank_catalog (
+     slug varchar(120) PRIMARY KEY,
+     bank_name varchar(120) NOT NULL,
+     summary text,
+     rows jsonb NOT NULL DEFAULT '[]'::jsonb,
+     detail_text text,
+     scoring_rules jsonb,
+     sort_order real NOT NULL DEFAULT 0,
+     last_source_file text,
+     last_change_note text,
+     updated_at timestamptz NOT NULL DEFAULT now()
+   )`,
 ];
 
 export const PACKAGE_LINK_TTL_DAYS = 7;

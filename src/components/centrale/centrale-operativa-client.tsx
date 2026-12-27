@@ -48,6 +48,10 @@ import {
   resolveStudioOfficeFolderName,
   type StudioCustomConfig,
 } from "@/lib/config/studio-config";
+import {
+  CentraleBankIntelligencePanel,
+  type CatalogRecentUpdateItem,
+} from "@/components/centrale/centrale-bank-intelligence-panel";
 import type { DocumentType } from "@/db/schema";
 import { cn } from "@/lib/utils";
 
@@ -140,11 +144,13 @@ export function CentraleOperativaClient({
   baseUrl,
   studios,
   seedBanks,
+  recentBankUpdates = [],
 }: {
   activeStudioId: string;
   baseUrl: string;
   studios: CentraleStudioItem[];
   seedBanks: CentraleSeedBankOption[];
+  recentBankUpdates?: CatalogRecentUpdateItem[];
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -490,6 +496,9 @@ export function CentraleOperativaClient({
           </p>
         </div>
       </div>
+
+      {/* Motore Aggiornamento Intelligente Policy & Pre-scoring Banche */}
+      <CentraleBankIntelligencePanel recentUpdates={recentBankUpdates} />
 
       {/* Banner riepilogo appena creato */}
       {createdBanner ? (
