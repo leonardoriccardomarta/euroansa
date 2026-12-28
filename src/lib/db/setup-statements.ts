@@ -407,6 +407,13 @@ export const SETUP_STATEMENTS = [
      last_change_note text,
      updated_at timestamptz NOT NULL DEFAULT now()
    )`,
+  `CREATE TABLE IF NOT EXISTS practice_signatures (
+     application_id uuid NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+     role varchar(32) NOT NULL,
+     png_base64 text NOT NULL,
+     updated_at timestamptz NOT NULL DEFAULT now(),
+     PRIMARY KEY (application_id, role)
+   )`,
 ];
 
 export const PACKAGE_LINK_TTL_DAYS = 7;

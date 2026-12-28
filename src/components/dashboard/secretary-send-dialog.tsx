@@ -35,6 +35,7 @@ export function SecretarySendDialog({
   signature,
   docs,
   isResend,
+  hasRelazione = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -43,6 +44,7 @@ export function SecretarySendDialog({
   signature: string;
   docs: SecretarySendDocOption[];
   isResend: boolean;
+  hasRelazione?: boolean;
 }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -228,7 +230,9 @@ export function SecretarySendDialog({
               </ul>
             )}
             <p className="mt-2 text-[11px] text-slate-500">
-              + Relazione (sempre) · eventuale preventivo se presente
+              {hasRelazione
+                ? "+ Relazione inclusa automaticamente · eventuale preventivo se presente"
+                : "Invio attivo anche senza Relazione · eventuale preventivo incluso se presente"}
             </p>
           </div>
 

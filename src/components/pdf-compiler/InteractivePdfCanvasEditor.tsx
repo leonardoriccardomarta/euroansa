@@ -19,6 +19,7 @@ import type { RasterizedPdfPage } from "@/lib/pdf/browser-pdf-rasterizer";
 import {
   isCheckboxTruthy,
   normalizeValueForCombBoxes,
+  resolveFieldEffectiveFontPt,
   type DetectedPdfField,
   type DetectedSignatureSlot,
   type SignatureRole,
@@ -103,6 +104,33 @@ export function InteractivePdfCanvasEditor({
     overlayFields.find((f) => f.id === selectedItemId) ?? null;
   const selectedSignature =
     activeSignatures.find((s) => s.id === selectedItemId) ?? null;
+
+  function getPagePtDimensions(pg?: RasterizedPdfPage): {
+    ptW: number;
+    ptH: number;
+  } {
+    if (pg?.ptWidth && pg.ptWidth > 50 && pg.ptHeight && pg.ptHeight > 50) {
+      return { ptW: pg.ptWidth, ptH: pg.ptHeight };
+    }
+    const isLandscape = pg ? pg.width > pg.height : false;
+    return isLandscape
+      ? { ptW: 841.89, ptH: 595.28 }
+      : { ptW: 595.28, ptH: 841.89 };
+  }
+
+  const selectedFieldPageDims = selectedField
+    ? getPagePtDimensions(
+        pages.find((pg) => pg.pageNumber === (selectedField.page ?? 1)) ??
+          pages[0],
+      )
+    : { ptW: 595.28, ptH: 841.89 };
+  const selectedFieldEffectivePt = selectedField
+    ? resolveFieldEffectiveFontPt(
+        selectedField,
+        selectedFieldPageDims.ptW,
+        selectedFieldPageDims.ptH,
+      )
+    : 9.2;
 
   function updateSingleField(
     fieldId: string,
@@ -560,7 +588,7 @@ export function InteractivePdfCanvasEditor({
               </>
             )}
 
-            {/* Font size stepper */}
+            {/* Font size stepper (aggiornamento visivo live 1:1 sulla pagina PDF) */}
             <div className="inline-flex h-7 items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2 text-[11px] font-semibold text-slate-700">
               <span>Pt:</span>
               <button
@@ -568,8 +596,8 @@ export function InteractivePdfCanvasEditor({
                 onClick={() =>
                   updateSingleField(selectedField.id, {
                     fontSize: Math.max(
-                      6,
-                      Number(((selectedField.fontSize ?? 9.2) - 0.5).toFixed(1)),
+                      5.5,
+                      Number((selectedFieldEffectivePt - 0.5).toFixed(1)),
                     ),
                   })
                 }
@@ -577,16 +605,16 @@ export function InteractivePdfCanvasEditor({
               >
                 -
               </button>
-              <span className="min-w-[26px] text-center font-mono">
-                {(selectedField.fontSize ?? 9.2).toFixed(1)}
+              <span className="min-w-[28px] text-center font-mono">
+                {selectedFieldEffectivePt.toFixed(1)}
               </span>
               <button
                 type="button"
                 onClick={() =>
                   updateSingleField(selectedField.id, {
                     fontSize: Math.min(
-                      16,
-                      Number(((selectedField.fontSize ?? 9.2) + 0.5).toFixed(1)),
+                      24,
+                      Number((selectedFieldEffectivePt + 0.5).toFixed(1)),
                     ),
                   })
                 }
@@ -698,6 +726,7 @@ export function InteractivePdfCanvasEditor({
         className="max-h-[820px] space-y-5 overflow-y-auto rounded-2xl border border-slate-300 bg-slate-800 p-3 sm:p-5"
       >
         {pages.map((p) => {
+          const { ptW: pagePtW, ptH: pagePtH } = getPagePtDimensions(p);
           const pageFields = overlayFields.filter(
             (f) => (f.page ?? 1) === p.pageNumber,
           );
@@ -722,6 +751,7 @@ export function InteractivePdfCanvasEditor({
                 className="relative mx-auto w-full select-none overflow-hidden rounded-md bg-white shadow-xl"
                 style={{
                   aspectRatio: `${p.width} / ${p.height}`,
+                  containerType: "inline-size",
                 }}
               >
                 {/* Sfondo pagina PDF nitido 1:1 */}
@@ -771,6 +801,13 @@ export function InteractivePdfCanvasEditor({
                         ),
                       )
                     : [];
+                  const effectiveFontPt = resolveFieldEffectiveFontPt(
+                    field,
+                    pagePtW,
+                    pagePtH,
+                  );
+                  const liveFontSizeCss = `calc(${effectiveFontPt.toFixed(2)} * 100cqw / ${pagePtW.toFixed(2)})`;
+                  const liveMinHeightCss = `calc(${(effectiveFontPt * 1.24).toFixed(2)} * 100cqw / ${pagePtW.toFixed(2)})`;
 
                   return (
                     <div
@@ -810,9 +847,10 @@ export function InteractivePdfCanvasEditor({
                         top: `${ymin / 10}%`,
                         width: `${(xmax - xmin) / 10}%`,
                         height: `${(ymax - ymin) / 10}%`,
+                        minHeight: liveMinHeightCss,
                       }}
                       className={cn(
-                        "group absolute flex touch-none cursor-grab items-center transition-shadow active:cursor-grabbing",
+                        "group absolute flex touch-none cursor-grab items-center overflow-visible transition-shadow active:cursor-grabbing",
                         isComb
                           ? "border border-indigo-600/80 bg-indigo-500/12"
                           : field.kind === "checkbox"
@@ -829,15 +867,22 @@ export function InteractivePdfCanvasEditor({
                         <span className="pointer-events-none absolute -top-5 left-0 z-30 whitespace-nowrap rounded bg-slate-900 px-1.5 py-0.5 text-[9px] font-bold text-white shadow">
                           {field.label}
                           {isComb ? ` · ${combCount} caselle` : ""}
+                          {` · ${effectiveFontPt.toFixed(1)}pt`}
                         </span>
                       ) : null}
 
                       {field.kind === "checkbox" ? (
-                        <span className="pointer-events-none select-none text-[11px] font-black leading-none text-slate-950">
+                        <span
+                          style={{
+                            fontSize: liveFontSizeCss,
+                            lineHeight: 1,
+                          }}
+                          className="pointer-events-none select-none font-black leading-none text-slate-950"
+                        >
                           {isCheckboxTruthy(field.value) ? "X" : ""}
                         </span>
                       ) : isComb && hasCharPos ? (
-                        <div className="pointer-events-none relative h-full w-full">
+                        <div className="pointer-events-none relative h-full w-full overflow-visible">
                           {field.charPositions!.map((cx, cIdx) => {
                             const relPct =
                               ((cx - xmin) / Math.max(1, xmax - xmin)) * 100;
@@ -847,8 +892,10 @@ export function InteractivePdfCanvasEditor({
                                 style={{
                                   left: `${relPct}%`,
                                   transform: "translateX(-50%)",
+                                  fontSize: liveFontSizeCss,
+                                  lineHeight: 1.05,
                                 }}
-                                className="absolute top-0 bottom-0 flex items-center justify-center font-sans text-[10px] font-bold leading-none text-slate-950"
+                                className="absolute top-0 bottom-0 flex items-center justify-center font-sans font-bold leading-none text-slate-950"
                               >
                                 {combChars[cIdx] ?? ""}
                               </span>
@@ -857,7 +904,7 @@ export function InteractivePdfCanvasEditor({
                         </div>
                       ) : isComb ? (
                         <div
-                          className="pointer-events-none grid h-full w-full items-center"
+                          className="pointer-events-none grid h-full w-full items-center overflow-visible"
                           style={{
                             gridTemplateColumns: `repeat(${combCount}, minmax(0, 1fr))`,
                           }}
@@ -865,8 +912,12 @@ export function InteractivePdfCanvasEditor({
                           {Array.from({ length: combCount }).map((_, cIdx) => (
                             <span
                               key={cIdx}
+                              style={{
+                                fontSize: liveFontSizeCss,
+                                lineHeight: 1.05,
+                              }}
                               className={cn(
-                                "flex h-full items-center justify-center font-sans text-[10px] font-bold leading-none text-slate-950",
+                                "flex h-full items-center justify-center font-sans font-bold leading-none text-slate-950",
                                 cIdx < combCount - 1
                                   ? "border-r border-dashed border-indigo-500/65"
                                   : "",
@@ -877,7 +928,13 @@ export function InteractivePdfCanvasEditor({
                           ))}
                         </div>
                       ) : (
-                        <span className="pointer-events-none truncate px-0.5 font-sans text-[10px] font-semibold leading-none text-slate-950">
+                        <span
+                          style={{
+                            fontSize: liveFontSizeCss,
+                            lineHeight: 1.08,
+                          }}
+                          className="pointer-events-none overflow-visible whitespace-nowrap px-0.5 font-sans font-semibold leading-none text-slate-950"
+                        >
                           {field.value || (
                             <span className="italic text-slate-400">
                               {field.label}

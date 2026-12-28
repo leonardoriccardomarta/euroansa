@@ -10,6 +10,7 @@ import {
   pgEnum,
   real,
   uniqueIndex,
+  primaryKey,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 import type { StudioCustomConfig } from "@/lib/config/studio-config";
@@ -665,6 +666,22 @@ export const applicationsRelations = relations(applications, ({ one, many }) => 
   documents: many(documents),
 }));
 
+/** Firme scontornate PNG salvate per pratica (abilitate esclusivamente per Euroansa Inzago). */
+export const practiceSignatures = pgTable(
+  "practice_signatures",
+  {
+    applicationId: uuid("application_id")
+      .notNull()
+      .references(() => applications.id, { onDelete: "cascade" }),
+    role: varchar("role", { length: 32 }).notNull(),
+    pngBase64: text("png_base64").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.applicationId, t.role] })],
+);
+
 export const documentsRelations = relations(documents, ({ one }) => ({
   application: one(applications, {
     fields: [documents.applicationId],
@@ -672,12 +689,23 @@ export const documentsRelations = relations(documents, ({ one }) => ({
   }),
 }));
 
+export const practiceSignaturesRelations = relations(
+  practiceSignatures,
+  ({ one }) => ({
+    application: one(applications, {
+      fields: [practiceSignatures.applicationId],
+      references: [applications.id],
+    }),
+  }),
+);
+
 export type Studio = typeof studios.$inferSelect;
 export type StudioInvite = typeof studioInvites.$inferSelect;
 export type User = typeof users.$inferSelect;
 export type UserRole = (typeof userRoleEnum.enumValues)[number];
 export type Application = typeof applications.$inferSelect;
 export type Document = typeof documents.$inferSelect;
+export type PracticeSignature = typeof practiceSignatures.$inferSelect;
 export type SystemSettings = typeof systemSettings.$inferSelect;
 export type SecretarySendLog = typeof secretarySendLogs.$inferSelect;
 export type Lead = typeof leads.$inferSelect;

@@ -17,6 +17,9 @@ export interface RasterizedPdfPage {
   jpegBlob: Blob;
   width: number;
   height: number;
+  /** Larghezza e altezza reali della pagina in punti PDF (1 pt = 1/72 pollice, scala 1:1 con pdf-lib) */
+  ptWidth?: number;
+  ptHeight?: number;
   rgba: Uint8ClampedArray;
   textSpans: PdfPageTextSpan[];
 }
@@ -170,6 +173,8 @@ export async function rasterizePdfToPages(
       jpegBlob,
       width: canvas.width,
       height: canvas.height,
+      ptWidth: baseViewport.width,
+      ptHeight: baseViewport.height,
       rgba: imageData.data,
       textSpans,
     });

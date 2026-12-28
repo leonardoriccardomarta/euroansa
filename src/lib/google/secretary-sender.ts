@@ -134,12 +134,6 @@ export async function sendApplicationToSecretary(
 
   if (!app) throw new Error("Pratica non trovata");
 
-  if (!app.relazioneStorageKey || !isSiteStorageKey(app.relazioneStorageKey)) {
-    throw new Error(
-      "Relazione mancante sullo storage sito: carica la relazione PDF prima di inviare",
-    );
-  }
-
   const studioId = app.studioId ?? DEFAULT_EUROANSA_STUDIO_ID;
   const auth = await resolveAuthForApplication(app.brokerId, studioId);
 
@@ -282,12 +276,6 @@ export async function prepareManualSecretaryPackage(
     .limit(1);
 
   if (!app) throw new Error("Pratica non trovata");
-
-  if (!app.relazioneStorageKey || !isSiteStorageKey(app.relazioneStorageKey)) {
-    throw new Error(
-      "Relazione mancante sullo storage sito: carica la relazione PDF prima di generare il pacchetto",
-    );
-  }
 
   const studioId = app.studioId ?? DEFAULT_EUROANSA_STUDIO_ID;
   const [docs, settings, { officeFolderName }] = await Promise.all([

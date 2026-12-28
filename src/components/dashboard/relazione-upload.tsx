@@ -33,9 +33,9 @@ export function RelazioneUpload({
         <div>
           <h3 className="font-semibold text-slate-900">Relazione broker</h3>
           <p className="mt-1 text-sm text-slate-600">
-            Obbligatoria prima dell&apos;invio a segreteria. I fogli firmati dal
-            cliente vanno in cartella {officeFolderName} e partono nel pacchetto insieme a
-            questo PDF.
+            Facoltativa per l&apos;invio a segreteria: se presente viene inclusa
+            automaticamente nel pacchetto insieme ai documenti della pratica e ai
+            moduli in cartella {officeFolderName}.
           </p>
           {hasRelazione ? (
             <p className="mt-2 text-sm text-emerald-700">
@@ -56,8 +56,8 @@ export function RelazioneUpload({
               ) : null}
             </p>
           ) : (
-            <p className="mt-2 text-sm font-medium text-amber-700">
-              Mancante: senza relazione non si può inviare.
+            <p className="mt-2 text-xs text-slate-500 sm:text-sm">
+              Non caricata (facoltativa — puoi comunque inviare il fascicolo a segreteria).
             </p>
           )}
           {localName ? (

@@ -91,6 +91,193 @@ export interface AcroFormDescriptor {
   options?: string[];
 }
 
+/**
+ * Soggetto per cui compilare il modulo PDF su pratiche di coppia:
+ * - "both": pratica completa (Richiedente 1 + Cointestatario, per moduli bancari/cointestati)
+ * - "applicant": modulo individuale compilato solo per il 1° Richiedente (es. Privacy #1)
+ * - "co_applicant": modulo individuale compilato solo per il 2° Cointestatario (es. Privacy #2)
+ */
+export type CompileSubjectMode = "both" | "applicant" | "co_applicant";
+
+/**
+ * Costruisce il dossier effettivo in base al soggetto scelto dall'operatore.
+ * Quando `mode === "co_applicant"`, i dati del Cointestatario vengono promossi in `applicant`
+ * (e `coApplicant` rimosso) così qualsiasi modulo singolo (Privacy, Adeguata Verifica, Consenso CRIF)
+ * viene compilato interamente a nome del Cointestatario.
+ */
+export function buildDossierForSubject(
+  dossier: PracticeMasterDossier,
+  mode: CompileSubjectMode,
+  fallbackCoApplicantName?: string | null,
+): PracticeMasterDossier {
+  if (mode === "both") return dossier;
+
+  if (mode === "applicant") {
+    return {
+      ...dossier,
+      coApplicant: undefined,
+    };
+  }
+
+  const co = dossier.coApplicant;
+  if (!co) {
+    const fallbackFull = (fallbackCoApplicantName || "").trim();
+    if (!fallbackFull) return dossier;
+    const parts = fallbackFull.split(/\s+/);
+    const firstName = parts[0] || fallbackFull;
+    const lastName = parts.slice(1).join(" ") || "";
+    return {
+      ...dossier,
+      applicant: {
+        ...dossier.applicant,
+        firstName,
+        lastName,
+        fullName: fallbackFull,
+        fiscalCode: "",
+        birthDate: "",
+        birthPlace: "",
+        email: "",
+        iban: "",
+        identityDocument: {
+          type: "",
+          number: "",
+          issuedBy: "",
+          issueDate: "",
+          expiryDate: "",
+        },
+        employment: {
+          employer: "",
+          contractType: "",
+        },
+      },
+      coApplicant: undefined,
+    };
+  }
+
+  const hasCoResidence = Boolean(
+    co.residence &&
+      (co.residence.street?.trim() ||
+        co.residence.city?.trim() ||
+        co.residence.fullAddress?.trim()),
+  );
+  const coRealEmail =
+    co.email && !co.email.toLowerCase().includes("prontopratica.local")
+      ? co.email
+      : "";
+
+  return {
+    ...dossier,
+    applicant: {
+      firstName: co.firstName || "",
+      lastName: co.lastName || "",
+      fullName:
+        co.fullName ||
+        [co.firstName, co.lastName].filter(Boolean).join(" ").trim(),
+      fiscalCode: co.fiscalCode || "",
+      gender: co.gender || "M",
+      birthDate: co.birthDate || "",
+      birthPlace: co.birthPlace || "",
+      citizenship: co.citizenship || "Italiana",
+      email: coRealEmail,
+      phone: co.phone || dossier.applicant.phone || "",
+      residence:
+        hasCoResidence && co.residence
+          ? co.residence
+          : dossier.applicant.residence,
+      identityDocument: co.identityDocument ?? {
+        type: "",
+        number: "",
+        issuedBy: "",
+        issueDate: "",
+        expiryDate: "",
+      },
+      maritalStatus: dossier.applicant.maritalStatus,
+      maritalRegime: dossier.applicant.maritalRegime,
+      profession: co.profession || "",
+      iban: "",
+      employment: co.employment ?? {
+        employer: "",
+        contractType: "",
+      },
+    },
+    coApplicant: undefined,
+    loan: {
+      ...dossier.loan,
+      ...(co.netMonthlyIncome && co.netMonthlyIncome > 0
+        ? { netMonthlyIncome: co.netMonthlyIncome }
+        : {}),
+    },
+  };
+}
+
+/**
+ * Calcola la dimensione effettiva in punti PDF (pt) di un campo, identica tra
+ * l'editor interattivo in tempo reale ("Posiziona sul PDF") e il motore pdf-lib finale.
+ */
+export function resolveFieldEffectiveFontPt(
+  field: Pick<
+    DetectedPdfField,
+    | "kind"
+    | "layout"
+    | "boxCount"
+    | "charPositions"
+    | "value"
+    | "xmin"
+    | "ymin"
+    | "xmax"
+    | "ymax"
+    | "fontSize"
+  >,
+  pagePtWidth = 595.28,
+  pagePtHeight = 841.89,
+): number {
+  if (field.fontSize && field.fontSize >= 5.5 && field.fontSize <= 24) {
+    return Number(field.fontSize.toFixed(1));
+  }
+
+  const xmin = Math.max(0, Math.min(998, field.xmin ?? 100));
+  const ymin = Math.max(0, Math.min(998, field.ymin ?? 100));
+  const xmax = Math.max(xmin + 4, Math.min(1000, field.xmax ?? xmin + 120));
+  const ymax = Math.max(ymin + 4, Math.min(1000, field.ymax ?? ymin + 22));
+
+  const boxW = Math.max(6, ((xmax - xmin) / 1000) * pagePtWidth);
+  const boxH = Math.max(6, ((ymax - ymin) / 1000) * pagePtHeight);
+
+  if (field.kind === "checkbox") {
+    return Number(
+      Math.max(7.5, Math.min(13, Math.min(boxW, boxH) * 0.88)).toFixed(1),
+    );
+  }
+
+  const hasCustomCharPositions = Boolean(
+    field.charPositions && field.charPositions.length >= 2,
+  );
+  const isComb =
+    hasCustomCharPositions ||
+    field.layout === "comb" ||
+    Boolean(field.boxCount && field.boxCount >= 2);
+
+  if (isComb) {
+    const count = hasCustomCharPositions
+      ? field.charPositions!.length
+      : Math.max(
+          2,
+          Math.min(
+            50,
+            Math.round(field.boxCount || field.value?.trim().length || 16),
+          ),
+        );
+    const cellW = boxW / count;
+    return Number(
+      Math.max(6.8, Math.min(10.8, Math.min(cellW * 0.72, boxH * 0.68))).toFixed(
+        1,
+      ),
+    );
+  }
+
+  return Number(Math.max(7.5, Math.min(10, boxH * 0.62)).toFixed(1));
+}
+
 function sanitizeWinAnsiText(input: string): string {
   return input
     .replace(/[\u2018\u2019]/g, "'")
@@ -945,6 +1132,11 @@ export async function renderPdfWithFieldsAndSignatures(params: {
 
         if (field instanceof PDFTextField) {
           if (!val) continue;
+          if (item.fontSize && item.fontSize >= 5.5 && item.fontSize <= 24) {
+            try {
+              field.setFontSize(item.fontSize);
+            } catch {}
+          }
           const clean = sanitizeWinAnsiText(val);
           try {
             field.setText(clean);
@@ -1021,7 +1213,7 @@ export async function renderPdfWithFieldsAndSignatures(params: {
       const centerX = (boxLeftX + boxRightX) / 2;
       const centerY = (boxBottomY + boxTopY) / 2;
       const markSize =
-        item.fontSize && item.fontSize >= 6 && item.fontSize <= 18
+        item.fontSize && item.fontSize >= 5.5 && item.fontSize <= 24
           ? item.fontSize
           : Math.max(7.5, Math.min(13, Math.min(boxW, boxH) * 0.88));
       const xGlyphW = fontBold.widthOfTextAtSize("X", markSize);
@@ -1057,7 +1249,7 @@ export async function renderPdfWithFieldsAndSignatures(params: {
 
       const cellW = boxW / count;
       const combSize =
-        item.fontSize && item.fontSize >= 5.5 && item.fontSize <= 16
+        item.fontSize && item.fontSize >= 5.5 && item.fontSize <= 24
           ? item.fontSize
           : Math.max(6.8, Math.min(10.8, Math.min(cellW * 0.72, boxH * 0.68)));
       // Se agganciato a riga aperta |__|__|, appoggia 1.8pt sopra la riga; se box chiuso centra verticalmente
@@ -1098,7 +1290,7 @@ export async function renderPdfWithFieldsAndSignatures(params: {
 
     // 2C. Campo Testo Standard ("box" chiuso o "line" puntinata) con auto-fit per non sbordare
     let size =
-      item.fontSize && item.fontSize >= 5.5 && item.fontSize <= 16
+      item.fontSize && item.fontSize >= 5.5 && item.fontSize <= 24
         ? item.fontSize
         : Math.max(7.5, Math.min(10, boxH * 0.62));
     let textToDraw = sanitizeWinAnsiText(val);

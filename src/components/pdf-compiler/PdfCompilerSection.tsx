@@ -40,13 +40,17 @@ import {
 import { toast } from "sonner";
 import {
   analyzePdfForCompilationAction,
+  deletePracticeSignatureAction,
   getClientFoldersForCompilerAction,
   getPracticeDossierAction,
   getPracticePdfTemplatesAction,
+  getPracticeSavedSignaturesAction,
   loadPracticeDocumentPdfAction,
   renderCompiledPdfAction,
   saveCompiledPdfToPracticeAction,
+  savePracticeSignatureAction,
   type ClientFolderSummary,
+  type CompileSubjectMode,
   type DetectedPdfField,
   type DetectedSignatureSlot,
   type PracticeExistingPdfItem,
@@ -60,6 +64,7 @@ import {
   type RasterizedPdfPage,
 } from "@/lib/pdf/browser-pdf-rasterizer";
 import type { PracticeMasterDossier } from "@/lib/pdf/dossier-aggregator";
+import { resolveFieldEffectiveFontPt } from "@/lib/pdf/pdf-compiler-engine";
 import {
   processSignaturePhotoToPng,
   type SignatureInkMode,
@@ -85,6 +90,7 @@ interface SignaturePhotoState {
   inkMode: SignatureInkMode;
   rotationDeg: 0 | 90 | 180 | 270;
   isProcessing: boolean;
+  savedInDb: boolean;
 }
 
 function createInitialSignatureState(): SignaturePhotoState {
@@ -97,6 +103,96 @@ function createInitialSignatureState(): SignaturePhotoState {
     inkMode: "original",
     rotationDeg: 0,
     isProcessing: false,
+    savedInDb: false,
+  };
+}
+
+function base64PngToFile(pngBase64: string, fileName: string): File | null {
+  try {
+    const clean = pngBase64.trim().replace(/^data:image\/png;base64,/, "");
+    const byteChars = atob(clean);
+    const byteArray = new Uint8Array(byteChars.length);
+    for (let i = 0; i < byteChars.length; i++) {
+      byteArray[i] = byteChars.charCodeAt(i);
+    }
+    return new File([byteArray], fileName, { type: "image/png" });
+  } catch {
+    return null;
+  }
+}
+
+function sanitizeFileSegment(raw: string): string {
+  return raw
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-zA-Z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "")
+    .toUpperCase();
+}
+
+function buildCompiledOutputNames(params: {
+  pdfFileName: string;
+  compileSubject: CompileSubjectMode;
+  dossier: PracticeMasterDossier | null;
+  selectedClient?: ClientFolderSummary;
+}): { outName: string; customLabel: string } {
+  const cleanBase = params.pdfFileName
+    ? params.pdfFileName
+        .replace(/\.pdf$/i, "")
+        .replace(/_compilat[oa]$/i, "")
+        .trim() || "Modulo"
+    : "Modulo";
+
+  if (params.compileSubject === "both") {
+    const outName = cleanBase.toLowerCase().includes("compilat")
+      ? `${cleanBase}.pdf`
+      : `${cleanBase}_Compilato.pdf`;
+    return {
+      outName,
+      customLabel: `${cleanBase} (Compilato)`,
+    };
+  }
+
+  const appLast = sanitizeFileSegment(
+    params.dossier?.applicant.lastName || "",
+  );
+  const appFirst = sanitizeFileSegment(
+    params.dossier?.applicant.firstName || "",
+  );
+  const coLast = sanitizeFileSegment(
+    params.dossier?.coApplicant?.lastName || "",
+  );
+  const coFirst = sanitizeFileSegment(
+    params.dossier?.coApplicant?.firstName || "",
+  );
+  const sameSurname = Boolean(appLast && coLast && appLast === coLast);
+
+  if (params.compileSubject === "applicant") {
+    const fullLabel =
+      params.dossier?.applicant.fullName ||
+      params.selectedClient?.clientName ||
+      "1° Richiedente";
+    const tag =
+      sameSurname && appFirst
+        ? `${appLast}_${appFirst}`
+        : appLast || sanitizeFileSegment(fullLabel) || "RICHIEDENTE_1";
+    return {
+      outName: `${cleanBase}_${tag}_Compilato.pdf`,
+      customLabel: `${cleanBase} (${fullLabel})`,
+    };
+  }
+
+  const coFullLabel =
+    params.dossier?.coApplicant?.fullName ||
+    params.selectedClient?.coApplicantName ||
+    "Cointestatario";
+  const coTag =
+    sameSurname && coFirst
+      ? `${coLast}_${coFirst}`
+      : coLast || sanitizeFileSegment(coFullLabel) || "COINTESTATARIO";
+  return {
+    outName: `${cleanBase}_${coTag}_Compilato.pdf`,
+    customLabel: `${cleanBase} (${coFullLabel})`,
   };
 }
 
@@ -223,6 +319,10 @@ export function PdfCompilerSection({
     string | null
   >(null);
 
+  // Modalità soggetto per pratiche di coppia ("both" | "applicant" | "co_applicant")
+  const [compileSubject, setCompileSubject] =
+    useState<CompileSubjectMode>("both");
+
   // Foto firme (Richiedente, Cointestatario, eventuale Garante)
   const [applicantSig, setApplicantSig] = useState<SignaturePhotoState>(
     createInitialSignatureState,
@@ -243,6 +343,7 @@ export function PdfCompilerSection({
   const coApplicantSigInputRef = useRef<HTMLInputElement>(null);
   const guarantorSigInputRef = useRef<HTMLInputElement>(null);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const fontRenderTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Carica asincrono il dossier della pratica iniziale se non era già in cache SSR
   useEffect(() => {
@@ -284,6 +385,50 @@ export function PdfCompilerSection({
       mounted = false;
     };
   }, [selectedClientId]);
+
+  // Carica automaticamente le firme già salvate nella pratica (Euroansa Inzago)
+  useEffect(() => {
+    if (!signaturesEnabled || !selectedClientId) return;
+
+    let mounted = true;
+    getPracticeSavedSignaturesAction(selectedClientId)
+      .then((res) => {
+        if (!mounted || !res.ok) return;
+        const hydrate = (
+          b64: string | undefined,
+          roleName: string,
+        ): SignaturePhotoState => {
+          const clean = b64?.trim();
+          if (!clean) return createInitialSignatureState();
+          return {
+            rawFile: base64PngToFile(clean, `firma-${roleName}.png`),
+            cleanedPngBase64: clean,
+            previewDataUrl: `data:image/png;base64,${clean}`,
+            sensitivity: 55,
+            contrast: 68,
+            inkMode: "original",
+            rotationDeg: 0,
+            isProcessing: false,
+            savedInDb: true,
+          };
+        };
+
+        setApplicantSig(hydrate(res.signatures.applicant, "richiedente"));
+        setCoApplicantSig(
+          hydrate(res.signatures.co_applicant, "cointestatario"),
+        );
+        const guarHydrated = hydrate(res.signatures.guarantor, "garante");
+        setGuarantorSig(guarHydrated);
+        if (guarHydrated.cleanedPngBase64) {
+          setShowManualGuarantorSig(true);
+        }
+      })
+      .catch(() => {});
+
+    return () => {
+      mounted = false;
+    };
+  }, [selectedClientId, signaturesEnabled]);
 
   // Fallback load se il componente viene montato senza initialClients
   useEffect(() => {
@@ -421,9 +566,20 @@ export function PdfCompilerSection({
     (s) => s.enabled && s.role === "guarantor",
   ).length;
 
+  const isCouplePractice = Boolean(
+    selectedClient?.isCouple ||
+      dossier?.coApplicant ||
+      selectedClient?.coApplicantName,
+  );
+
   async function handleSelectClient(nextId: string) {
     setSelectedClientId(nextId);
     setDropdownOpen(false);
+    setCompileSubject("both");
+    setShowManualGuarantorSig(false);
+    setApplicantSig(createInitialSignatureState());
+    setCoApplicantSig(createInitialSignatureState());
+    setGuarantorSig(createInitialSignatureState());
     setCompiledPdfUrl(null);
     setCompiledPdfBase64("");
     setLastSavedInfo(null);
@@ -537,12 +693,16 @@ export function PdfCompilerSection({
       if (!fresh) return;
       targetB64 = fresh;
     }
+    const { outName } = buildCompiledOutputNames({
+      pdfFileName,
+      compileSubject: isCouplePractice ? compileSubject : "both",
+      dossier,
+      selectedClient,
+    });
     const url = base64ToPdfBlobUrl(targetB64);
     const a = document.createElement("a");
     a.href = url;
-    a.download = pdfFileName
-      ? `${pdfFileName.replace(/\.pdf$/i, "")}_compilato.pdf`
-      : "modulo_compilato.pdf";
+    a.download = outName;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -589,18 +749,18 @@ export function PdfCompilerSection({
         targetB64 = fresh;
       }
 
-      const cleanBase = pdfFileName
-        ? pdfFileName.replace(/\.pdf$/i, "")
-        : "Modulo";
-      const outName = cleanBase.toLowerCase().includes("compilat")
-        ? `${cleanBase}.pdf`
-        : `${cleanBase}_Compilato.pdf`;
+      const { outName, customLabel } = buildCompiledOutputNames({
+        pdfFileName,
+        compileSubject: isCouplePractice ? compileSubject : "both",
+        dossier,
+        selectedClient,
+      });
 
       const res = await saveCompiledPdfToPracticeAction({
         applicationId: selectedClientId,
         targetSubfolder: selectedTargetFolder || defaultOfficeFolder,
         fileName: outName,
-        customLabel: `${cleanBase} (Compilato)`,
+        customLabel,
         pdfBase64: targetB64,
       });
 
@@ -630,6 +790,8 @@ export function PdfCompilerSection({
 
   function handleFileUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
+    // Reset immediato del value così lo stesso file PDF (es. Modulo Privacy caricato 2 volte) può essere riselezionato subito!
+    e.target.value = "";
     if (!file) return;
     if (
       !file.name.toLowerCase().endsWith(".pdf") &&
@@ -750,6 +912,20 @@ export function PdfCompilerSection({
         );
       }
 
+      let persisted = false;
+      if (signaturesEnabled && selectedClientId) {
+        try {
+          const saveRes = await savePracticeSignatureAction({
+            applicationId: selectedClientId,
+            role: target,
+            pngBase64: cleaned.pngBase64,
+          });
+          persisted = saveRes.ok;
+        } catch {
+          persisted = false;
+        }
+      }
+
       setter({
         rawFile: file,
         cleanedPngBase64: cleaned.pngBase64,
@@ -759,6 +935,7 @@ export function PdfCompilerSection({
         inkMode: opts.inkMode,
         rotationDeg: opts.rotationDeg,
         isProcessing: false,
+        savedInDb: persisted,
       });
 
       if (hasAnalyzed && selectedPdfBlob) {
@@ -772,7 +949,9 @@ export function PdfCompilerSection({
         });
       } else {
         toast.success(
-          "Firma scontornata! Verrà inserita automaticamente appena compili il PDF.",
+          persisted
+            ? "Firma scontornata e salvata nella pratica! Verrà usata automaticamente su tutti i moduli."
+            : "Firma scontornata! Verrà inserita automaticamente appena compili il PDF.",
         );
       }
     } catch (err) {
@@ -785,7 +964,36 @@ export function PdfCompilerSection({
     }
   }
 
-  function handleAnalyzeAndCompile() {
+  async function handleRemoveSavedSignature(target: SignatureRole) {
+    const setter = getSignatureSetter(target);
+    setter(createInitialSignatureState());
+
+    if (signaturesEnabled && selectedClientId) {
+      try {
+        await deletePracticeSignatureAction({
+          applicationId: selectedClientId,
+          role: target,
+        });
+      } catch {
+        // ignore network hiccup
+      }
+    }
+
+    if (hasAnalyzed && selectedPdfBlob) {
+      triggerInstantRender({
+        ...(target === "applicant"
+          ? { overrideApplicantPng: "" }
+          : target === "co_applicant"
+            ? { overrideCoApplicantPng: "" }
+            : { overrideGuarantorPng: "" }),
+        silent: false,
+      });
+    } else {
+      toast.success("Firma rimossa dalla pratica.");
+    }
+  }
+
+  function handleAnalyzeAndCompile(overrideSubject?: CompileSubjectMode) {
     if (!selectedClientId) {
       toast.error("Seleziona una pratica cliente.");
       return;
@@ -796,6 +1004,10 @@ export function PdfCompilerSection({
       );
       return;
     }
+
+    const effectiveSubject: CompileSubjectMode = isCouplePractice
+      ? (overrideSubject ?? compileSubject)
+      : "both";
 
     startAnalyzeTransition(async () => {
       try {
@@ -813,6 +1025,7 @@ export function PdfCompilerSection({
         const fd = new FormData();
         fd.append("applicationId", selectedClientId);
         fd.append("fileName", pdfFileName || "modulo.pdf");
+        fd.append("compileSubject", effectiveSubject);
         fd.append("file", selectedPdfBlob, pdfFileName || "modulo.pdf");
 
         // Allega le pagine JPEG fino a un budget totale sicuro di 3.8 MB (sotto il limite body Vercel di 4.5 MB)
@@ -1033,6 +1246,48 @@ export function PdfCompilerSection({
     triggerInstantRender({ overrideSlots: nextSlots, silent: true });
   }
 
+  function getFieldEffectivePtForList(field: DetectedPdfField): number {
+    const pg =
+      rasterizedPages.find((p) => p.pageNumber === (field.page ?? 1)) ??
+      rasterizedPages[0];
+    const ptW =
+      pg?.ptWidth && pg.ptWidth > 50
+        ? pg.ptWidth
+        : pg && pg.width > pg.height
+          ? 841.89
+          : 595.28;
+    const ptH =
+      pg?.ptHeight && pg.ptHeight > 50
+        ? pg.ptHeight
+        : pg && pg.width > pg.height
+          ? 595.28
+          : 841.89;
+    return resolveFieldEffectiveFontPt(field, ptW, ptH);
+  }
+
+  function handleFieldFontSizeStep(field: DetectedPdfField, delta: number) {
+    const currentPt = getFieldEffectivePtForList(field);
+    const nextPt = Math.max(
+      5.5,
+      Math.min(24, Number((currentPt + delta).toFixed(1))),
+    );
+    const nextFields = fields.map((f) =>
+      f.id === field.id ? { ...f, fontSize: nextPt } : f,
+    );
+    setFields(nextFields);
+
+    if (viewerTab === "pdf" && selectedPdfBlob) {
+      if (fontRenderTimerRef.current) {
+        clearTimeout(fontRenderTimerRef.current);
+      }
+      fontRenderTimerRef.current = setTimeout(() => {
+        triggerInstantRender({ overrideFields: nextFields, silent: true });
+      }, 260);
+    } else {
+      setHasDirtyEdits(true);
+    }
+  }
+
   const currentIframeSrc = compiledPdfUrl || pdfPreviewUrl;
   const isBusy = isAnalyzing || isRendering;
 
@@ -1054,7 +1309,9 @@ export function PdfCompilerSection({
           {state.cleanedPngBase64 ? (
             <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 text-[10px] font-bold text-emerald-800">
               <CheckCircle2 className="h-3 w-3" />
-              Scontornata
+              {signaturesEnabled && state.savedInDb
+                ? "Salvata nella pratica"
+                : "Scontornata"}
             </span>
           ) : (
             <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-900">
@@ -1070,6 +1327,7 @@ export function PdfCompilerSection({
           className="hidden"
           onChange={(e) => {
             const f = e.target.files?.[0];
+            e.target.value = "";
             if (!f) return;
             void runSignatureCleanup(target, f, {
               sensitivity: state.sensitivity,
@@ -1135,6 +1393,18 @@ export function PdfCompilerSection({
               >
                 <RotateCw className="mr-1 h-3 w-3" />
                 Ruota 90°
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={state.isProcessing || isBusy}
+                onClick={() => void handleRemoveSavedSignature(target)}
+                title="Rimuovi firma salvata dalla pratica"
+                className="h-7 border-red-200 px-2 text-[11px] text-red-600 hover:bg-red-50 hover:text-red-700"
+              >
+                <Trash2 className="mr-1 h-3 w-3" />
+                Rimuovi
               </Button>
 
               <div className="ml-auto flex items-center gap-1 rounded-md border border-slate-200 bg-white p-0.5">
@@ -1613,11 +1883,94 @@ export function PdfCompilerSection({
             ) : null}
 
 
+            {/* Selettore soggetto per pratiche di Coppia (es. Modulo Privacy compilato singolarmente per Richiedente 1 e poi per Cointestatario) */}
+            {isCouplePractice ? (
+              <div className="mt-3.5 rounded-xl border border-indigo-200 bg-indigo-50/50 p-3">
+                <p className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold text-indigo-950">
+                  <Users className="h-3.5 w-3.5 text-indigo-600" />
+                  Per chi stai compilando questo modulo?
+                </p>
+                <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-3">
+                  {(
+                    [
+                      {
+                        mode: "both" as const,
+                        title: "Entrambi",
+                        sub: "Modulo cointestato",
+                      },
+                      {
+                        mode: "applicant" as const,
+                        title: "1° Richiedente",
+                        sub:
+                          dossier?.applicant.fullName ||
+                          selectedClient?.clientName ||
+                          "Titolare",
+                      },
+                      {
+                        mode: "co_applicant" as const,
+                        title: "2° Cointestatario",
+                        sub:
+                          dossier?.coApplicant?.fullName ||
+                          selectedClient?.coApplicantName ||
+                          "Coniuge / 2°",
+                      },
+                    ]
+                  ).map((opt) => {
+                    const active = compileSubject === opt.mode;
+                    return (
+                      <button
+                        key={opt.mode}
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => {
+                          setCompileSubject(opt.mode);
+                          if (
+                            opt.mode !== compileSubject &&
+                            hasAnalyzed &&
+                            selectedPdfBlob &&
+                            !isBusy
+                          ) {
+                            handleAnalyzeAndCompile(opt.mode);
+                          }
+                        }}
+                        className={cn(
+                          "flex flex-col items-start rounded-lg border px-2.5 py-2 text-left transition",
+                          active
+                            ? "border-indigo-600 bg-indigo-600 text-white shadow-xs"
+                            : "border-indigo-200 bg-white text-slate-800 hover:border-indigo-400 hover:bg-indigo-50/60",
+                        )}
+                      >
+                        <span className="text-[11px] font-bold leading-tight">
+                          {opt.title}
+                        </span>
+                        <span
+                          className={cn(
+                            "mt-0.5 w-full truncate text-[10px]",
+                            active ? "text-indigo-100" : "text-slate-500",
+                          )}
+                        >
+                          {opt.sub}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="mt-2 text-[10px] leading-snug text-indigo-900/80">
+                  Per moduli singoli (es. <strong>Privacy</strong>,{" "}
+                  <strong>Adeguata Verifica</strong>), compila e salva prima per{" "}
+                  <strong>1° Richiedente</strong> e poi passa a{" "}
+                  <strong>2° Cointestatario</strong> (oppure ricarica il modulo
+                  una seconda volta): i file salvati avranno i rispettivi cognomi
+                  senza sovrascriversi.
+                </p>
+              </div>
+            ) : null}
+
             <div className="mt-4">
               <Button
                 type="button"
                 disabled={isBusy || !selectedClientId || !selectedPdfBlob}
-                onClick={handleAnalyzeAndCompile}
+                onClick={() => handleAnalyzeAndCompile()}
                 className="h-10 w-full gap-2 rounded-lg bg-primary-600 text-sm font-semibold text-white shadow-sm hover:bg-primary-700"
               >
                 {isAnalyzing ? (
@@ -1631,7 +1984,11 @@ export function PdfCompilerSection({
                     <span>
                       {hasAnalyzed
                         ? "Ricompila documento"
-                        : "Compila documento"}
+                        : isCouplePractice && compileSubject === "co_applicant"
+                          ? `Compila come Cointestatario`
+                          : isCouplePractice && compileSubject === "applicant"
+                            ? `Compila come 1° Richiedente`
+                            : "Compila documento"}
                     </span>
                   </>
                 )}
@@ -1639,35 +1996,42 @@ export function PdfCompilerSection({
             </div>
           </div>
 
-          {/* STEP 3: FIRME RILEVATE & FOTO FIRMA SU SFONDO BIANCO */}
-          {hasAnalyzed && signaturesEnabled ? (
+          {/* STEP 3: FIRME SALVATE NELLA PRATICA & FOTO FIRMA SU SFONDO BIANCO (Euroansa Inzago) */}
+          {signaturesEnabled && Boolean(selectedClientId) ? (
             <div className="space-y-4 rounded-2xl border border-primary-200 bg-white p-5 shadow-sm">
               <div className="flex items-start justify-between gap-2 border-b border-slate-100 pb-3">
                 <div>
                   <div className="flex items-center gap-2">
                     <PenTool className="h-4 w-4 text-primary-600" />
                     <h2 className="text-sm font-bold text-slate-900">
-                      3. Foto Firme su Sfondo Bianco ({signatureSlots.length}{" "}
-                      spazi)
+                      3. Firme Salvate nella Pratica
+                      {hasAnalyzed
+                        ? ` (${signatureSlots.length} spazi sul PDF)`
+                        : ""}
                     </h2>
                   </div>
                   <p className="mt-0.5 text-[11px] text-slate-500">
-                    Carica la foto della firma fatta su carta bianca: sfondo e ombre vengono rimossi in automatico.
+                    Carica una sola volta la foto della firma su carta bianca:
+                    resta salvata nella pratica Euroansa Inzago per tutti i
+                    moduli successivi.
                   </p>
                 </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={handleAddManualSignatureSlot}
-                  className="h-8 shrink-0 gap-1 px-2.5 text-[11px]"
-                >
-                  <Plus className="h-3.5 w-3.5" />
-                  Spazio firma
-                </Button>
+                {hasAnalyzed ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleAddManualSignatureSlot}
+                    className="h-8 shrink-0 gap-1 px-2.5 text-[11px]"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    Spazio firma
+                  </Button>
+                ) : null}
               </div>
 
-              {activeApplicantSlotsCount > 0 &&
+              {hasAnalyzed &&
+              activeApplicantSlotsCount > 0 &&
               !applicantSig.cleanedPngBase64 ? (
                 <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
                   <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
@@ -1692,7 +2056,7 @@ export function PdfCompilerSection({
               {renderSignaturePhotoUploader(
                 "applicant",
                 `Firma Richiedente${dossier?.applicant.fullName ? ` — ${dossier.applicant.fullName}` : ""}`,
-                "Foto o scansione della firma su carta bianca (JPG/PNG)",
+                "Foto o scansione della firma su carta bianca (resta salvata nella pratica)",
                 applicantSig,
                 applicantSigInputRef,
               )}
@@ -1700,7 +2064,8 @@ export function PdfCompilerSection({
               {/* Uploader Firma Cointestatario */}
               {needsCoApplicantSignature ? (
                 <>
-                  {activeCoApplicantSlotsCount > 0 &&
+                  {hasAnalyzed &&
+                  activeCoApplicantSlotsCount > 0 &&
                   !coApplicantSig.cleanedPngBase64 ? (
                     <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
@@ -1712,8 +2077,8 @@ export function PdfCompilerSection({
                   ) : null}
                   {renderSignaturePhotoUploader(
                     "co_applicant",
-                    `Firma Cointestatario${dossier?.coApplicant?.fullName ? ` — ${dossier.coApplicant.fullName}` : ""}`,
-                    "Foto della firma del secondo richiedente / coniuge",
+                    `Firma Cointestatario${dossier?.coApplicant?.fullName ? ` — ${dossier.coApplicant.fullName}` : selectedClient?.coApplicantName ? ` — ${selectedClient.coApplicantName}` : ""}`,
+                    "Foto della firma del secondo richiedente / coniuge (resta salvata nella pratica)",
                     coApplicantSig,
                     coApplicantSigInputRef,
                   )}
@@ -1723,7 +2088,8 @@ export function PdfCompilerSection({
               {/* Uploader Firma Garante (se rilevato o attivato manualmente) */}
               {needsGuarantorSignature ? (
                 <>
-                  {activeGuarantorSlotsCount > 0 &&
+                  {hasAnalyzed &&
+                  activeGuarantorSlotsCount > 0 &&
                   !guarantorSig.cleanedPngBase64 ? (
                     <div className="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 p-3 text-xs text-amber-950">
                       <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
@@ -1751,7 +2117,7 @@ export function PdfCompilerSection({
               )}
 
               {/* Lista degli slot firma rilevati con toggle e micro-regolazione */}
-              {signatureSlots.length === 0 ? (
+              {!hasAnalyzed ? null : signatureSlots.length === 0 ? (
                 <p className="rounded-lg bg-slate-50 p-3 text-center text-xs text-slate-500">
                   Nessuna riga firma cliente rilevata automaticamente su questo PDF. Clicca{" "}
                   <strong>+ Spazio firma</strong> in alto a destra per posizionarla manualmente.
@@ -2203,7 +2569,7 @@ export function PdfCompilerSection({
                         ) : null}
 
                         {field.kind === "checkbox" ? (
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
                             <button
                               type="button"
                               onClick={() =>
@@ -2228,6 +2594,34 @@ export function PdfCompilerSection({
                                 </>
                               )}
                             </button>
+                            {isOverlay && isEnabled && checked ? (
+                              <div
+                                title="Dimensione crocetta in punti PDF (anteprima live)"
+                                className="inline-flex h-7 items-center gap-0.5 rounded-lg border border-slate-200 bg-white px-1.5 text-[10px] font-semibold text-slate-700"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleFieldFontSizeStep(field, -0.5)
+                                  }
+                                  className="rounded px-1 hover:bg-slate-100"
+                                >
+                                  -
+                                </button>
+                                <span className="min-w-[30px] text-center font-mono">
+                                  {getFieldEffectivePtForList(field).toFixed(1)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleFieldFontSizeStep(field, 0.5)
+                                  }
+                                  className="rounded px-1 hover:bg-slate-100"
+                                >
+                                  +
+                                </button>
+                              </div>
+                            ) : null}
                           </div>
                         ) : field.options && field.options.length > 0 ? (
                           <select
@@ -2259,7 +2653,7 @@ export function PdfCompilerSection({
                               onChange={(e) =>
                                 handleFieldValueChange(field.id, e.target.value)
                               }
-                              className="h-8 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 focus:border-primary-500 focus:outline-none disabled:bg-slate-100"
+                              className="h-8 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs text-slate-900 focus:border-primary-500 focus:outline-none disabled:bg-slate-100"
                             />
                             {isComb && isEnabled ? (
                               <input
@@ -2286,8 +2680,36 @@ export function PdfCompilerSection({
                                   setFields(nextFields);
                                   setHasDirtyEdits(true);
                                 }}
-                                className="h-8 w-14 rounded-lg border border-indigo-200 bg-indigo-50 px-1.5 text-center text-xs font-bold text-indigo-900"
+                                className="h-8 w-12 rounded-lg border border-indigo-200 bg-indigo-50 px-1 text-center text-xs font-bold text-indigo-900"
                               />
+                            ) : null}
+                            {isEnabled ? (
+                              <div
+                                title="Grandezza testo in punti PDF (si aggiorna subito)"
+                                className="inline-flex h-8 shrink-0 items-center gap-0.5 rounded-lg border border-slate-200 bg-white px-1.5 text-[10px] font-semibold text-slate-700"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleFieldFontSizeStep(field, -0.5)
+                                  }
+                                  className="rounded px-1 py-0.5 hover:bg-slate-100"
+                                >
+                                  -
+                                </button>
+                                <span className="min-w-[28px] text-center font-mono">
+                                  {getFieldEffectivePtForList(field).toFixed(1)}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    handleFieldFontSizeStep(field, 0.5)
+                                  }
+                                  className="rounded px-1 py-0.5 hover:bg-slate-100"
+                                >
+                                  +
+                                </button>
+                              </div>
                             ) : null}
                           </div>
                         )}

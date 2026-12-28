@@ -3,11 +3,12 @@
 import { createHash, randomUUID } from "crypto";
 import { revalidatePath } from "next/cache";
 import { GoogleGenAI, Type, type Part } from "@google/genai";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   applications,
   documents,
+  practiceSignatures,
   type ApplicationStatus,
   type ExtractedDocumentData,
 } from "@/db/schema";
@@ -28,12 +29,14 @@ import {
   type PracticeMasterDossier,
 } from "@/lib/pdf/dossier-aggregator";
 import {
+  buildDossierForSubject,
   computeManualReviewInfo,
   inferCategoryAndLabel,
   inferSignatureRoleFromText,
   inspectAcroFormAndHeuristicMap,
   renderPdfWithFieldsAndSignatures,
   type AcroFormDescriptor,
+  type CompileSubjectMode,
   type DetectedPdfField,
   type DetectedSignatureSlot,
   type PdfFieldCategory,
@@ -43,6 +46,7 @@ import {
 import { downloadBlob, uploadPracticeFile } from "@/lib/storage/blob";
 
 export type {
+  CompileSubjectMode,
   DetectedPdfField,
   DetectedSignatureSlot,
   PdfFieldCategory,
@@ -557,13 +561,177 @@ export async function saveCompiledPdfToPracticeAction(params: {
   }
 }
 
+let practiceSignaturesTableReady = false;
+
+async function ensurePracticeSignaturesTable(): Promise<void> {
+  if (practiceSignaturesTableReady) return;
+  await db.execute(sql`
+    CREATE TABLE IF NOT EXISTS practice_signatures (
+      application_id uuid NOT NULL REFERENCES applications(id) ON DELETE CASCADE,
+      role varchar(32) NOT NULL,
+      png_base64 text NOT NULL,
+      updated_at timestamptz NOT NULL DEFAULT now(),
+      PRIMARY KEY (application_id, role)
+    )
+  `);
+  practiceSignaturesTableReady = true;
+}
+
+const VALID_SIGNATURE_ROLES: SignatureRole[] = [
+  "applicant",
+  "co_applicant",
+  "guarantor",
+];
+
+/**
+ * 2e. Carica le firme scontornate PNG già salvate nella pratica (abilitato solo per Euroansa Inzago).
+ */
+export async function getPracticeSavedSignaturesAction(
+  applicationId: string,
+): Promise<
+  | { ok: true; signatures: Partial<Record<SignatureRole, string>> }
+  | { ok: false; error: string }
+> {
+  try {
+    const session = await requireSession();
+    if (session.studioId !== DEFAULT_EUROANSA_STUDIO_ID) {
+      return { ok: true, signatures: {} };
+    }
+    const access = await assertCanAccessApplication(applicationId, session);
+    if (!access.ok) return access;
+
+    await ensurePracticeSignaturesTable();
+    const rows = await db
+      .select({
+        role: practiceSignatures.role,
+        pngBase64: practiceSignatures.pngBase64,
+      })
+      .from(practiceSignatures)
+      .where(eq(practiceSignatures.applicationId, applicationId));
+
+    const signatures: Partial<Record<SignatureRole, string>> = {};
+    for (const r of rows) {
+      if (
+        VALID_SIGNATURE_ROLES.includes(r.role as SignatureRole) &&
+        r.pngBase64?.trim()
+      ) {
+        signatures[r.role as SignatureRole] = r.pngBase64.trim();
+      }
+    }
+    return { ok: true, signatures };
+  } catch (err) {
+    console.error("[getPracticeSavedSignaturesAction] error:", err);
+    return {
+      ok: false,
+      error: "Impossibile caricare le firme salvate della pratica.",
+    };
+  }
+}
+
+/**
+ * 2f. Salva/aggiorna nella pratica la firma scontornata PNG per un ruolo (Richiedente, Cointestatario, Garante)
+ *     in modo che resti memorizzata su Euroansa Inzago per tutti i moduli successivi.
+ */
+export async function savePracticeSignatureAction(params: {
+  applicationId: string;
+  role: SignatureRole;
+  pngBase64: string;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const session = await requireSession();
+    if (session.studioId !== DEFAULT_EUROANSA_STUDIO_ID) {
+      return { ok: false, error: "Funzione firme non abilitata per questo studio." };
+    }
+    if (!VALID_SIGNATURE_ROLES.includes(params.role)) {
+      return { ok: false, error: "Ruolo firma non valido." };
+    }
+    const cleanB64 = (params.pngBase64 || "")
+      .trim()
+      .replace(/^data:image\/png;base64,/, "");
+    if (!cleanB64) {
+      return { ok: false, error: "Immagine firma vuota." };
+    }
+    if (cleanB64.length > 2_500_000) {
+      return { ok: false, error: "Immagine firma troppo grande." };
+    }
+
+    const access = await assertCanAccessApplication(
+      params.applicationId,
+      session,
+    );
+    if (!access.ok) return access;
+
+    await ensurePracticeSignaturesTable();
+    await db
+      .insert(practiceSignatures)
+      .values({
+        applicationId: params.applicationId,
+        role: params.role,
+        pngBase64: cleanB64,
+        updatedAt: new Date(),
+      })
+      .onConflictDoUpdate({
+        target: [practiceSignatures.applicationId, practiceSignatures.role],
+        set: {
+          pngBase64: cleanB64,
+          updatedAt: new Date(),
+        },
+      });
+
+    return { ok: true };
+  } catch (err) {
+    console.error("[savePracticeSignatureAction] error:", err);
+    return { ok: false, error: "Errore nel salvataggio della firma nella pratica." };
+  }
+}
+
+/**
+ * 2g. Rimuove una firma salvata dalla pratica (solo Euroansa Inzago).
+ */
+export async function deletePracticeSignatureAction(params: {
+  applicationId: string;
+  role: SignatureRole;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  try {
+    const session = await requireSession();
+    if (session.studioId !== DEFAULT_EUROANSA_STUDIO_ID) {
+      return { ok: false, error: "Funzione firme non abilitata per questo studio." };
+    }
+    const access = await assertCanAccessApplication(
+      params.applicationId,
+      session,
+    );
+    if (!access.ok) return access;
+
+    await ensurePracticeSignaturesTable();
+    await db
+      .delete(practiceSignatures)
+      .where(
+        and(
+          eq(practiceSignatures.applicationId, params.applicationId),
+          eq(practiceSignatures.role, params.role),
+        ),
+      );
+    return { ok: true };
+  } catch (err) {
+    console.error("[deletePracticeSignatureAction] error:", err);
+    return { ok: false, error: "Errore nella rimozione della firma salvata." };
+  }
+}
+
 async function mapAcroFormWithGemini(params: {
   ai: GoogleGenAI;
   descriptors: AcroFormDescriptor[];
   dossier: PracticeMasterDossier;
+  compileSubject?: CompileSubjectMode;
 }): Promise<Record<string, string>> {
+  const singleSubjectNote =
+    params.compileSubject && params.compileSubject !== "both"
+      ? `\nNOTA COMPILAZIONE INDIVIDUALE: Questo modulo viene compilato SINGOLARMENTE per "${params.dossier.applicant.fullName}". Inserisci i suoi dati (presenti in "applicant") come unico interessato/richiedente del modulo e lascia VUOTI ("") eventuali campi di un secondo cointestatario.`
+      : "";
+
   const prompt = `Sei un compilatore esperto di modulistica bancaria, mutui e polizze (CONSAP Fondo Prima Casa, IDD Euroansa, Istituti Bancari, Adeguata Verifica e Moduli Privacy).
-Dato il seguente Dossier Master della pratica cliente (estratto da TUTTE le cartelle del cliente + dalla Relazione Broker, inclusi eventuale Cointestatario ed eventuale Garante) e l'elenco completo dei campi AcroForm del PDF (inclusi campi testo e crocette/checkbox), associa a ciascun campo il valore corretto.
+Dato il seguente Dossier Master della pratica cliente (estratto da TUTTE le cartelle del cliente + dalla Relazione Broker, inclusi eventuale Cointestatario ed eventuale Garante) e l'elenco completo dei campi AcroForm del PDF (inclusi campi testo e crocette/checkbox), associa a ciascun campo il valore corretto.${singleSubjectNote}
 
 DOSSIER MASTER PRATICA CLIENTE:
 ${JSON.stringify(params.dossier, null, 2)}
@@ -788,6 +956,7 @@ async function analyzeStaticPdfFieldsAndSignaturesWithGemini(params: {
   pageJpegs?: Buffer[];
   pageCount: number;
   dossier: PracticeMasterDossier;
+  compileSubject?: CompileSubjectMode;
 }): Promise<{
   fields: DetectedPdfField[];
   signatureSlots: DetectedSignatureSlot[];
@@ -798,9 +967,13 @@ async function analyzeStaticPdfFieldsAndSignaturesWithGemini(params: {
       ? params.dossier.applicant.email
       : "";
   const hasGuarantor = Boolean(params.dossier.guarantor?.fullName);
+  const singleSubjectNote =
+    params.compileSubject && params.compileSubject !== "both"
+      ? `\nNOTA COMPILAZIONE INDIVIDUALE: Questo modulo viene compilato SINGOLARMENTE solo per "${params.dossier.applicant.fullName}". Compila gli spazi dell'interessato/richiedente principale con i dati di "applicant" nel dossier e lascia VUOTI (value="") eventuali spazi di un secondo cointestatario.\n`
+      : "";
 
   const prompt = `Sei un motore di visione geometrica ad altissima precisione per moduli bancari italiani, CONSAP, IDD Euroansa, Privacy e Antiriciclaggio.
-Analizza visivamente TUTTE le pagine fornite e restituisci un JSON con "fields" (TUTTI gli spazi compilabili e TUTTE le crocette) e "signatureSlots" (righe firma).
+Analizza visivamente TUTTE le pagine fornite e restituisci un JSON con "fields" (TUTTI gli spazi compilabili e TUTTE le crocette) e "signatureSlots" (righe firma).${singleSubjectNote}
 
 DOSSIER MASTER PRATICA CLIENTE:
 ${JSON.stringify(
@@ -1112,21 +1285,68 @@ export async function analyzePdfForCompilationAction(
       }
     }
 
-    const applicantSignaturePngBase64 = String(
+    const compileSubjectRaw = String(
+      formData.get("compileSubject") ?? "both",
+    ).trim();
+    const compileSubject: CompileSubjectMode =
+      compileSubjectRaw === "applicant" || compileSubjectRaw === "co_applicant"
+        ? compileSubjectRaw
+        : "both";
+
+    let applicantSignaturePngBase64 = String(
       formData.get("applicantSignaturePngBase64") ?? "",
     ).trim();
-    const coApplicantSignaturePngBase64 = String(
+    let coApplicantSignaturePngBase64 = String(
       formData.get("coApplicantSignaturePngBase64") ?? "",
     ).trim();
-    const guarantorSignaturePngBase64 = String(
+    let guarantorSignaturePngBase64 = String(
       formData.get("guarantorSignaturePngBase64") ?? "",
     ).trim();
+
+    if (
+      signaturesAllowed &&
+      (!applicantSignaturePngBase64 ||
+        !coApplicantSignaturePngBase64 ||
+        !guarantorSignaturePngBase64)
+    ) {
+      try {
+        await ensurePracticeSignaturesTable();
+        const savedRows = await db
+          .select({
+            role: practiceSignatures.role,
+            pngBase64: practiceSignatures.pngBase64,
+          })
+          .from(practiceSignatures)
+          .where(eq(practiceSignatures.applicationId, applicationId));
+        for (const row of savedRows) {
+          const b64 = row.pngBase64?.trim();
+          if (!b64) continue;
+          if (row.role === "applicant" && !applicantSignaturePngBase64) {
+            applicantSignaturePngBase64 = b64;
+          } else if (
+            row.role === "co_applicant" &&
+            !coApplicantSignaturePngBase64
+          ) {
+            coApplicantSignaturePngBase64 = b64;
+          } else if (row.role === "guarantor" && !guarantorSignaturePngBase64) {
+            guarantorSignaturePngBase64 = b64;
+          }
+        }
+      } catch {
+        // fallback silenzioso se non ci sono firme salvate
+      }
+    }
 
     const dossierRes = await buildPracticeMasterDossier(applicationId);
     if (!dossierRes.ok) {
       return { ok: false, error: dossierRes.error };
     }
-    const dossier = dossierRes.dossier;
+    const rawDossier = dossierRes.dossier;
+    const dossier = buildDossierForSubject(
+      rawDossier,
+      compileSubject,
+      access.app.coApplicantName,
+    );
     const hasGuarantor = Boolean(dossier.guarantor?.fullName);
 
     const { pageCount, descriptors, initialFields, acroSignatureSlots } =
@@ -1149,7 +1369,7 @@ export async function analyzePdfForCompilationAction(
 
       if (ai) {
         const [mappedRes, visualSigsRes] = await Promise.allSettled([
-          mapAcroFormWithGemini({ ai, descriptors, dossier }),
+          mapAcroFormWithGemini({ ai, descriptors, dossier, compileSubject }),
           signaturesAllowed && acroSignatureSlots.length === 0
             ? detectVisualSignatureSlotsWithGemini({
                 ai,
@@ -1240,12 +1460,41 @@ export async function analyzePdfForCompilationAction(
         pageJpegs: pageJpegs.length > 0 ? pageJpegs : undefined,
         pageCount,
         dossier,
+        compileSubject,
       });
       finalFields = analyzed.fields;
       finalSignatureSlots = analyzed.signatureSlots;
     }
 
-    if (!signaturesAllowed) finalSignatureSlots = [];
+    if (!signaturesAllowed) {
+      finalSignatureSlots = [];
+    } else if (compileSubject === "applicant") {
+      finalSignatureSlots = finalSignatureSlots.map((slot) =>
+        slot.role === "co_applicant" ? { ...slot, enabled: false } : slot,
+      );
+    } else if (compileSubject === "co_applicant") {
+      const hasApplicantSlot = finalSignatureSlots.some(
+        (s) => s.role === "applicant",
+      );
+      if (hasApplicantSlot) {
+        finalSignatureSlots = finalSignatureSlots.map((slot) => {
+          if (slot.role === "co_applicant") {
+            return { ...slot, enabled: false };
+          }
+          if (slot.role === "applicant") {
+            const nextLabel = slot.label.toLowerCase().includes("cointest")
+              ? slot.label
+              : `${slot.label} (Cointestatario)`;
+            return {
+              ...slot,
+              role: "co_applicant" as const,
+              label: nextLabel,
+            };
+          }
+          return slot;
+        });
+      }
+    }
 
     const rendered = await renderPdfWithFieldsAndSignatures({
       pdfBytes,
@@ -1273,6 +1522,12 @@ export async function analyzePdfForCompilationAction(
       manualReviewCount > 0
         ? ` · ${manualReviewCount} da verificare`
         : "";
+    const subjectNotice =
+      compileSubject === "co_applicant"
+        ? ` per ${dossier.applicant.fullName || "Cointestatario"}`
+        : compileSubject === "applicant"
+          ? ` per ${dossier.applicant.fullName || "1° Richiedente"}`
+          : "";
 
     return {
       ok: true,
@@ -1284,7 +1539,7 @@ export async function analyzePdfForCompilationAction(
       filledFieldsCount: rendered.filledFieldsCount,
       stampedSignaturesCount: rendered.stampedSignaturesCount,
       manualReviewCount,
-      message: `Compilati ${finalFields.length} campi (${crocetteCount} crocette${combNotice})${sigNotice}${manualNotice}.`,
+      message: `Compilati ${finalFields.length} campi${subjectNotice} (${crocetteCount} crocette${combNotice})${sigNotice}${manualNotice}.`,
     };
   } catch (err) {
     console.error("[analyzePdfForCompilationAction] error:", err);

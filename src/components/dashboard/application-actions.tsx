@@ -50,6 +50,7 @@ export function ApplicationActions({
   const [sendOpen, setSendOpen] = useState(false);
 
   const canSendToSecretary =
+    sendDocs.length > 0 ||
     status === "DOCUMENTI_INCOMPLETI" ||
     status === "COMPLETA_DA_INOLTRARE" ||
     status === "INVIATA_IN_BANCA" ||
@@ -66,12 +67,8 @@ export function ApplicationActions({
       <div className="flex w-full flex-wrap gap-1.5 sm:w-auto sm:gap-2">
         {canSendToSecretary ? (
           <Button
-            disabled={pending || !hasRelazione}
-            title={
-              !hasRelazione
-                ? "Carica prima la relazione PDF"
-                : "Scegli file e invia link pacchetto a segreteria"
-            }
+            disabled={pending}
+            title="Scegli file e invia link pacchetto a segreteria"
             className="min-h-9 flex-1 rounded-lg bg-primary-600 font-semibold shadow-sm active:scale-95 hover:bg-primary-700 disabled:opacity-50 sm:min-h-10 sm:flex-none sm:shadow-md"
             onClick={() => setSendOpen(true)}
           >
@@ -141,12 +138,6 @@ export function ApplicationActions({
         ) : null}
       </div>
 
-      {canSendToSecretary && !hasRelazione ? (
-        <p className="text-xs text-amber-700">
-          Carica la relazione per abilitare l&apos;invio.
-        </p>
-      ) : null}
-
       <SollecitoDialog
         open={sollecitoOpen}
         onOpenChange={setSollecitoOpen}
@@ -165,6 +156,7 @@ export function ApplicationActions({
           signature={signature}
           docs={sendDocs}
           isResend={isResend}
+          hasRelazione={hasRelazione}
         />
       ) : null}
 

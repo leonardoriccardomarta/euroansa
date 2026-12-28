@@ -1992,8 +1992,7 @@ export async function refreshApplicationState(applicationId: string) {
         docs,
         studioCfg.officeFolderName,
       );
-  const hasRelazione = Boolean(app.relazioneStorageKey);
-  if (checklist.isComplete && !coherenceIssues.length && hasRelazione) {
+  if (checklist.isComplete && !coherenceIssues.length) {
     const settings = await getStudioSettings(studioId);
 
     const autoSend = settings?.autoSendToSecretary ?? true;
