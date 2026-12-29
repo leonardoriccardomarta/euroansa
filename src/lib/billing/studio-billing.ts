@@ -49,11 +49,11 @@ export function normalizeBillingStatus(
   studioId?: string,
   studioName?: string,
 ): StudioBillingStatus {
-  if (
-    studioId === DEFAULT_EUROANSA_STUDIO_ID ||
-    studioName === "Studio Demo Milano"
-  ) {
-    if (!raw || raw === "exempt") return "exempt";
+  if (studioId === DEFAULT_EUROANSA_STUDIO_ID) {
+    return "exempt";
+  }
+  if (studioName === "Studio Demo Milano" && (!raw || raw === "exempt")) {
+    return "exempt";
   }
   if (
     raw === "exempt" ||
