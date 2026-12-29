@@ -1,7 +1,9 @@
 import { eq } from "drizzle-orm";
 import { redirect } from "next/navigation";
 import { getSession, isAdminLike } from "@/lib/auth";
+import { StudioBillingGate } from "@/components/billing/studio-billing-gate";
 import { AppShell } from "@/components/layout/app-shell";
+import { evaluateStudioBilling } from "@/lib/billing/studio-billing";
 import { ensureSchema } from "@/lib/db/ensure-schema";
 import { SchemaBanner } from "@/components/dashboard/schema-banner";
 import { db } from "@/db";
@@ -18,6 +20,7 @@ export default async function DashboardLayout({
 
   const schema = await ensureSchema();
   const isSuperAdmin = session.role === "SUPER_ADMIN";
+  const adminLike = isAdminLike(session.role);
 
   const [userRow, activeStudio, allStudios] = await Promise.all([
     db
@@ -29,10 +32,14 @@ export default async function DashboardLayout({
     isSuperAdmin ? listAllStudios() : Promise.resolve([]),
   ]);
 
+  const billingSnapshot = activeStudio
+    ? evaluateStudioBilling(activeStudio)
+    : null;
+
   return (
     <AppShell
       userName={session.name}
-      isAdmin={isAdminLike(session.role)}
+      isAdmin={adminLike}
       isSuperAdmin={isSuperAdmin}
       activeStudio={
         activeStudio
@@ -53,7 +60,14 @@ export default async function DashboardLayout({
       {!schema.ok && schema.error ? (
         <SchemaBanner error={schema.error} />
       ) : null}
-      {children}
+      <StudioBillingGate
+        studioName={activeStudio?.name ?? "Studio"}
+        billing={billingSnapshot}
+        isAdmin={adminLike}
+        isSuperAdmin={isSuperAdmin}
+      >
+        {children}
+      </StudioBillingGate>
     </AppShell>
   );
 }

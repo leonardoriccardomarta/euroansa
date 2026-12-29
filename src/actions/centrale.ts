@@ -5,23 +5,37 @@ import { and, eq, ne } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { db } from "@/db";
 import {
+  agencyResources,
+  applications,
   studioInvites,
   studios,
   users,
   type DocumentType,
+  type StudioBillingPaymentMethodMode,
+  type StudioBillingStatus,
   type UserRole,
 } from "@/db/schema";
 import {
+  createSession,
   hashPassword,
   requireSuperAdmin,
 } from "@/lib/auth";
 import { BANK_POLICY_SEEDS } from "@/lib/banks/seed-policies";
+import { cancelStripeSubscriptionBestEffort } from "@/lib/billing/stripe-api";
+import {
+  normalizeBillingStatus,
+  normalizePaymentMethodMode,
+} from "@/lib/billing/studio-billing";
 import {
   DEFAULT_EUROANSA_STUDIO_ID,
   DEFAULT_STUDIO_COUPLE_TEMPLATE,
   DEFAULT_STUDIO_SINGLE_TEMPLATE,
   type StudioCustomConfig,
 } from "@/lib/config/studio-config";
+import {
+  deleteBlobByPathname,
+  deletePracticeBlobs,
+} from "@/lib/storage/blob";
 import {
   getStudioById,
   syncStudioBanksFromSelection,
@@ -56,11 +70,24 @@ function cleanFolderList(rawList: string[]): string[] {
     .filter(Boolean);
 }
 
+function sanitizeEurToCents(eurValue: number | undefined, fallbackEur: number): number {
+  const num =
+    typeof eurValue === "number" && Number.isFinite(eurValue)
+      ? eurValue
+      : fallbackEur;
+  return Math.max(0, Math.min(50_000_000, Math.round(num * 100)));
+}
+
 export async function createStudioFromCentraleAction(params: {
   name: string;
   city: string;
   maxBrokers: number;
   secretaryEmail: string;
+  trialDays?: number;
+  setupFeeEur?: number;
+  monthlyFeeEur?: number;
+  billingPaymentMethodMode?: StudioBillingPaymentMethodMode;
+  billingStatus?: StudioBillingStatus;
   officeFolderName?: string;
   singleSubfolders?: string[];
   coupleSubfolders?: string[];
@@ -93,6 +120,19 @@ export async function createStudioFromCentraleAction(params: {
   const maxBrokers = Math.min(500, Math.max(1, Math.round(params.maxBrokers || 5)));
   const secretaryEmail =
     params.secretaryEmail.trim().toLowerCase() || "segreteria@example.com";
+
+  const trialDays = Math.max(
+    0,
+    Math.min(365, Math.round(params.trialDays ?? 0)),
+  );
+  const setupFeeCents = sanitizeEurToCents(params.setupFeeEur, 2000);
+  const monthlyFeeCents = sanitizeEurToCents(params.monthlyFeeEur, 300);
+  const billingPaymentMethodMode = normalizePaymentMethodMode(
+    params.billingPaymentMethodMode,
+  );
+  const billingStatus: StudioBillingStatus = params.billingStatus
+    ? normalizeBillingStatus(params.billingStatus, undefined, name)
+    : "trialing";
 
   // Pre-valida eventuale admin diretto prima di creare lo studio
   const adminEmail = params.adminEmail?.trim().toLowerCase() || "";
@@ -158,6 +198,7 @@ export async function createStudioFromCentraleAction(params: {
       : {}),
   };
 
+  const now = new Date();
   const [createdStudio] = await db
     .insert(studios)
     .values({
@@ -167,6 +208,14 @@ export async function createStudioFromCentraleAction(params: {
       isActive: true,
       maxBrokers,
       config,
+      trialStartedAt: now,
+      trialDays,
+      setupFeeCents,
+      monthlyFeeCents,
+      billingPaymentMethodMode,
+      billingStatus,
+      createdAt: now,
+      updatedAt: now,
     })
     .returning();
 
@@ -242,6 +291,11 @@ export async function updateStudioDetailsAndConfigAction(params: {
   isActive: boolean;
   maxBrokers: number;
   secretaryEmail: string;
+  trialDays?: number;
+  setupFeeEur?: number;
+  monthlyFeeEur?: number;
+  billingPaymentMethodMode?: StudioBillingPaymentMethodMode;
+  billingStatus?: StudioBillingStatus;
   officeFolderName: string;
   singleSubfolders: string[];
   coupleSubfolders: string[];
@@ -260,15 +314,41 @@ export async function updateStudioDetailsAndConfigAction(params: {
   const city = params.city.trim() || "Milano";
   const maxBrokers = Math.min(500, Math.max(1, Math.round(params.maxBrokers || 5)));
 
-  // Lo studio storico Euroansa Inzago resta sempre attivo per sicurezza operativa
-  const isActive =
-    params.studioId === DEFAULT_EUROANSA_STUDIO_ID ? true : Boolean(params.isActive);
+  // Lo studio storico Euroansa Inzago resta sempre attivo ed esente per sicurezza operativa
+  const isDefaultEuro = params.studioId === DEFAULT_EUROANSA_STUDIO_ID;
+  const isActive = isDefaultEuro ? true : Boolean(params.isActive);
+
+  // Nota fondamentale: trialStartedAt NON viene MAI resettato, così cambiare trialDays
+  // da 7 a 8 aggiunge 1 solo giorno reale, e mettere 0 autotermina subito la prova.
+  const nextTrialDays =
+    typeof params.trialDays === "number" && Number.isFinite(params.trialDays)
+      ? Math.max(0, Math.min(365, Math.round(params.trialDays)))
+      : existingStudio.trialDays;
+  const nextSetupFeeCents =
+    typeof params.setupFeeEur === "number" && Number.isFinite(params.setupFeeEur)
+      ? sanitizeEurToCents(params.setupFeeEur, 0)
+      : existingStudio.setupFeeCents;
+  const nextMonthlyFeeCents =
+    typeof params.monthlyFeeEur === "number" &&
+    Number.isFinite(params.monthlyFeeEur)
+      ? sanitizeEurToCents(params.monthlyFeeEur, 0)
+      : existingStudio.monthlyFeeCents;
+  const nextPaymentMethodMode = params.billingPaymentMethodMode
+    ? normalizePaymentMethodMode(params.billingPaymentMethodMode)
+    : normalizePaymentMethodMode(existingStudio.billingPaymentMethodMode);
+  const nextBillingStatus: StudioBillingStatus = isDefaultEuro
+    ? "exempt"
+    : params.billingStatus
+      ? normalizeBillingStatus(params.billingStatus, params.studioId, name)
+      : normalizeBillingStatus(
+          existingStudio.billingStatus,
+          params.studioId,
+          name,
+        );
 
   const officeFolder =
     params.officeFolderName.trim() ||
-    (params.studioId === DEFAULT_EUROANSA_STUDIO_ID
-      ? "EUROANSA"
-      : "MODULI STUDIO");
+    (isDefaultEuro ? "EUROANSA" : "MODULI STUDIO");
   const singleTpl = cleanFolderList(params.singleSubfolders);
   const coupleTpl = cleanFolderList(params.coupleSubfolders);
   const enabledDocs = params.enabledDocumentTypes.filter(Boolean);
@@ -304,6 +384,11 @@ export async function updateStudioDetailsAndConfigAction(params: {
       city,
       isActive,
       maxBrokers,
+      trialDays: nextTrialDays,
+      setupFeeCents: nextSetupFeeCents,
+      monthlyFeeCents: nextMonthlyFeeCents,
+      billingPaymentMethodMode: nextPaymentMethodMode,
+      billingStatus: nextBillingStatus,
       config: nextConfig,
       updatedAt: new Date(),
     })
@@ -327,6 +412,7 @@ export async function updateStudioDetailsAndConfigAction(params: {
 
   revalidatePath("/dashboard/centrale");
   revalidatePath("/dashboard", "layout");
+  revalidatePath("/dashboard/settings");
   revalidatePath("/dashboard/banche");
   return { ok: true };
 }
@@ -535,4 +621,83 @@ export async function centraleDeleteUserAction(params: {
   revalidatePath("/dashboard/centrale");
   revalidatePath("/dashboard/users");
   return { ok: true };
+}
+
+/**
+ * Elimina definitivamente uno studio dalla Centrale Operativa:
+ * - Impedisce sempre l'eliminazione dello studio storico Euroansa Inzago (`DEFAULT_EUROANSA_STUDIO_ID`).
+ * - Protegge qualsiasi account `SUPER_ADMIN` spostandolo prima su Euroansa Inzago.
+ * - Cancella eventuale abbonamento attivo su Stripe per evitare addebiti futuri.
+ * - Rimuove best-effort i blob R2 delle pratiche e delle risorse dello studio.
+ * - Elimina lo studio con cascade su pratiche, documenti, utenti studio, inviti e settings.
+ */
+export async function deleteStudioFromCentraleAction(params: {
+  studioId: string;
+}): Promise<{ ok: true; deletedName: string } | { error: string }> {
+  const session = await requireSuperAdmin();
+  const targetId = params.studioId.trim();
+  if (!targetId) return { error: "ID studio mancante." };
+
+  if (targetId === DEFAULT_EUROANSA_STUDIO_ID) {
+    return {
+      error:
+        "Lo studio storico Euroansa Inzago è protetto e non può essere eliminato.",
+    };
+  }
+
+  const existing = await getStudioById(targetId);
+  if (!existing) {
+    return { error: "Studio non trovato o già eliminato." };
+  }
+
+  // 1. Salvaguardia assoluta per qualsiasi account SUPER_ADMIN eventualmente agganciato a questo studio
+  await db
+    .update(users)
+    .set({ studioId: DEFAULT_EUROANSA_STUDIO_ID })
+    .where(and(eq(users.studioId, targetId), eq(users.role, "SUPER_ADMIN")));
+
+  // 2. Se il Super-Admin aveva selezionato questo studio come contesto attivo, riportalo su Euroansa Inzago
+  if (session.studioId === targetId) {
+    await createSession({
+      id: session.id,
+      email: session.email,
+      name: session.name,
+      role: "SUPER_ADMIN",
+      studioId: DEFAULT_EUROANSA_STUDIO_ID,
+      activeStudioId: DEFAULT_EUROANSA_STUDIO_ID,
+    });
+  }
+
+  // 3. Cancella best-effort l'abbonamento su Stripe se presente
+  await cancelStripeSubscriptionBestEffort(existing.stripeSubscriptionId);
+
+  // 4. Pulizia best-effort dei file su Cloudflare R2 (pratiche + risorse)
+  try {
+    const [studioApps, studioResources] = await Promise.all([
+      db
+        .select({ id: applications.id })
+        .from(applications)
+        .where(eq(applications.studioId, targetId)),
+      db
+        .select({ storageKey: agencyResources.storageKey })
+        .from(agencyResources)
+        .where(eq(agencyResources.studioId, targetId)),
+    ]);
+
+    await Promise.allSettled([
+      ...studioApps.map((a) => deletePracticeBlobs(a.id)),
+      ...studioResources
+        .filter((r) => Boolean(r.storageKey))
+        .map((r) => deleteBlobByPathname(r.storageKey)),
+    ]);
+  } catch {
+    // Non bloccare l'eliminazione DB se R2 non risponde su singoli file
+  }
+
+  // 5. Eliminazione definitiva dello studio (ON DELETE CASCADE su tutte le tabelle figlie)
+  await db.delete(studios).where(eq(studios.id, targetId));
+
+  revalidatePath("/dashboard/centrale");
+  revalidatePath("/dashboard", "layout");
+  return { ok: true, deletedName: existing.name };
 }

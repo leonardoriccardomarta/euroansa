@@ -246,6 +246,7 @@ export async function createDemoStudioAction(): Promise<
       city: "Milano",
       maxBrokers: 3,
       secretaryEmail: DEMO_SECRETARY_EMAIL,
+      billingStatus: "exempt",
       generateAdminInvite: false,
       adminName: "Demo Admin",
       adminEmail: DEMO_ADMIN_EMAIL,
@@ -257,6 +258,11 @@ export async function createDemoStudioAction(): Promise<
       .from(studios)
       .where(eq(studios.id, created.studioId))
       .limit(1);
+  } else if (studio.billingStatus !== "exempt") {
+    await db
+      .update(studios)
+      .set({ billingStatus: "exempt", updatedAt: new Date() })
+      .where(eq(studios.id, studio.id));
   }
   if (!studio) return { error: "Studio demo non trovato dopo la creazione." };
 

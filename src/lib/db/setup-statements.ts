@@ -414,6 +414,21 @@ export const SETUP_STATEMENTS = [
      updated_at timestamptz NOT NULL DEFAULT now(),
      PRIMARY KEY (application_id, role)
    )`,
+  `ALTER TABLE studios ADD COLUMN IF NOT EXISTS trial_started_at timestamptz NOT NULL DEFAULT now()`,
+  `ALTER TABLE studios ADD COLUMN IF NOT EXISTS trial_days integer NOT NULL DEFAULT 0`,
+  `ALTER TABLE studios ADD COLUMN IF NOT EXISTS setup_fee_cents integer NOT NULL DEFAULT 200000`,
+  `ALTER TABLE studios ADD COLUMN IF NOT EXISTS monthly_fee_cents integer NOT NULL DEFAULT 30000`,
+  `ALTER TABLE studios ADD COLUMN IF NOT EXISTS billing_payment_method_mode varchar(32) NOT NULL DEFAULT 'sepa_only'`,
+  `ALTER TABLE studios ADD COLUMN IF NOT EXISTS billing_status varchar(32) NOT NULL DEFAULT 'trialing'`,
+  `ALTER TABLE studios ADD COLUMN IF NOT EXISTS stripe_customer_id varchar(120)`,
+  `ALTER TABLE studios ADD COLUMN IF NOT EXISTS stripe_subscription_id varchar(120)`,
+  `ALTER TABLE studios ADD COLUMN IF NOT EXISTS billing_paid_at timestamptz`,
+  `ALTER TABLE studios ADD COLUMN IF NOT EXISTS billing_current_period_end timestamptz`,
+  `ALTER TABLE studios ADD COLUMN IF NOT EXISTS cancel_at_period_end boolean NOT NULL DEFAULT false`,
+  `UPDATE studios
+   SET billing_status = 'exempt'
+   WHERE (id = '00000000-0000-4000-8000-000000000001'::uuid OR name = 'Studio Demo Milano')
+     AND billing_status <> 'exempt'`,
 ];
 
 export const PACKAGE_LINK_TTL_DAYS = 7;

@@ -16,6 +16,8 @@ import {
   ensureBankPolicySeed,
   getEffectiveBankSeedsForStudio,
 } from "@/lib/banks/ensure-seed";
+import { isStripeConfigured } from "@/lib/billing/stripe-api";
+import { evaluateStudioBilling } from "@/lib/billing/studio-billing";
 import { getStudioSettings } from "@/lib/studio-context";
 import {
   CentraleOperativaClient,
@@ -30,6 +32,7 @@ export default async function CentraleOperativaPage() {
   if (session.role !== "SUPER_ADMIN") redirect("/dashboard");
 
   await ensureBankPolicySeed(DEFAULT_EUROANSA_STUDIO_ID);
+  const stripeReady = isStripeConfigured();
 
   const [
     allStudios,
@@ -97,6 +100,7 @@ export default async function CentraleOperativaPage() {
         (b) => (b.studioId ?? DEFAULT_EUROANSA_STUDIO_ID) === studio.id,
       );
       const settings = await getStudioSettings(studio.id);
+      const billing = evaluateStudioBilling(studio);
 
       const activeBankSlugs = sBanks
         .filter((b) => seedSlugSet.has(b.slug))
@@ -119,6 +123,7 @@ export default async function CentraleOperativaPage() {
         adminCount: sUsers.filter((u) => u.role === "ADMIN").length,
         applicationCount: sApps.length,
         rogitateCount: sApps.filter((a) => a.status === "ROGITATA").length,
+        billing,
         users: sUsers.map((u) => ({
           id: u.id,
           name: u.name,
@@ -148,6 +153,7 @@ export default async function CentraleOperativaPage() {
     <CentraleOperativaClient
       activeStudioId={session.studioId}
       baseUrl={getAppBaseUrl()}
+      stripeConfigured={stripeReady}
       studios={studiosData}
       seedBanks={effectiveSeeds.map((b) => ({
         slug: b.slug,

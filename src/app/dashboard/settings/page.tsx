@@ -1,7 +1,11 @@
 import { redirect } from "next/navigation";
 import { getSession, isAdminLike } from "@/lib/auth";
 import { updateSettingsAction } from "@/actions/applications";
+import { syncStripeCheckoutReturnIfPresent } from "@/actions/billing";
 import { disconnectGoogleAction } from "@/actions/google";
+import { StudioBillingSettingsCard } from "@/components/billing/studio-billing-settings-card";
+import { isStripeConfigured } from "@/lib/billing/stripe-api";
+import { evaluateStudioBilling } from "@/lib/billing/studio-billing";
 import { getOfficeGoogleHub } from "@/lib/google/auth";
 import {
   getStudioConfigAndFolder,
@@ -21,18 +25,35 @@ export const dynamic = "force-dynamic";
 export default async function SettingsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ google?: string; msg?: string }>;
+  searchParams: Promise<{
+    google?: string;
+    msg?: string;
+    billing?: string;
+    session_id?: string;
+  }>;
 }) {
   const session = await getSession();
   if (!session) redirect("/login");
   if (!isAdminLike(session.role)) redirect("/dashboard");
 
   const params = await searchParams;
+  if (params.billing === "success" && params.session_id) {
+    await syncStripeCheckoutReturnIfPresent(
+      session.studioId,
+      params.session_id,
+    );
+  }
+
   const [hub, settings, studioInfo] = await Promise.all([
     getOfficeGoogleHub(session.studioId),
     getStudioSettings(session.studioId),
     getStudioConfigAndFolder(session.studioId),
   ]);
+
+  const billingSnapshot = studioInfo.studio
+    ? evaluateStudioBilling(studioInfo.studio)
+    : null;
+  const stripeReady = isStripeConfigured();
 
   const googleConnected = Boolean(hub?.googleRefreshToken);
   const connectedByMe = hub?.id === session.id;
@@ -59,6 +80,15 @@ export default async function SettingsPage({
           e account.
         </p>
       </div>
+
+      {billingSnapshot ? (
+        <StudioBillingSettingsCard
+          studioName={studioInfo.studio?.name ?? "Studio"}
+          billing={billingSnapshot}
+          stripeConfigured={stripeReady}
+          billingQueryState={params.billing}
+        />
+      ) : null}
 
       {params.google === "ok" ? (
         <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs text-emerald-800 sm:px-4 sm:py-3 sm:text-sm">

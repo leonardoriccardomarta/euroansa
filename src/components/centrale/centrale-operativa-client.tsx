@@ -7,6 +7,7 @@ import {
   Check,
   CheckSquare,
   Copy,
+  CreditCard,
   FileCheck2,
   FolderTree,
   KeyRound,
@@ -33,13 +34,19 @@ import {
   centraleToggleUserActiveAction,
   createStudioFromCentraleAction,
   createStudioInviteAction,
+  deleteStudioFromCentraleAction,
   deleteStudioInviteAction,
   toggleStudioInviteAction,
   updateStudioDetailsAndConfigAction,
 } from "@/actions/centrale";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import {
+  formatEurFromCents,
+  type StudioBillingSnapshot,
+} from "@/lib/billing/studio-billing";
 import { SHEET_SECTIONS } from "@/lib/config/documents";
 import {
   DEFAULT_EUROANSA_STUDIO_ID,
@@ -52,7 +59,11 @@ import {
   CentraleBankIntelligencePanel,
   type CatalogRecentUpdateItem,
 } from "@/components/centrale/centrale-bank-intelligence-panel";
-import type { DocumentType } from "@/db/schema";
+import type {
+  DocumentType,
+  StudioBillingPaymentMethodMode,
+  StudioBillingStatus,
+} from "@/db/schema";
 import { cn } from "@/lib/utils";
 
 export interface CentraleStudioUserItem {
@@ -90,6 +101,7 @@ export interface CentraleStudioItem {
   adminCount: number;
   applicationCount: number;
   rogitateCount: number;
+  billing: StudioBillingSnapshot;
   users: CentraleStudioUserItem[];
   invites: CentraleStudioInviteItem[];
   activeBankSlugs: string[];
@@ -142,12 +154,14 @@ function parseLines(raw: string): string[] {
 export function CentraleOperativaClient({
   activeStudioId,
   baseUrl,
+  stripeConfigured = false,
   studios,
   seedBanks,
   recentBankUpdates = [],
 }: {
   activeStudioId: string;
   baseUrl: string;
+  stripeConfigured?: boolean;
   studios: CentraleStudioItem[];
   seedBanks: CentraleSeedBankOption[];
   recentBankUpdates?: CatalogRecentUpdateItem[];
@@ -161,6 +175,11 @@ export function CentraleOperativaClient({
   const [newCity, setNewCity] = useState("Milano");
   const [newMaxBrokers, setNewMaxBrokers] = useState(5);
   const [newSecretaryEmail, setNewSecretaryEmail] = useState("");
+  const [newTrialDays, setNewTrialDays] = useState(0);
+  const [newSetupFeeEur, setNewSetupFeeEur] = useState(2000);
+  const [newMonthlyFeeEur, setNewMonthlyFeeEur] = useState(300);
+  const [newPaymentMethodMode, setNewPaymentMethodMode] =
+    useState<StudioBillingPaymentMethodMode>("sepa_only");
   const [newOfficeFolder, setNewOfficeFolder] = useState("MODULI STUDIO");
   const [newSingleTplText, setNewSingleTplText] = useState(
     DEFAULT_STUDIO_SINGLE_TEMPLATE.join("\n"),
@@ -192,6 +211,8 @@ export function CentraleOperativaClient({
   // Pannello modifica studio esistente
   const [editingStudioId, setEditingStudioId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<StudioConfigTab>("users");
+  const [studioToDelete, setStudioToDelete] =
+    useState<CentraleStudioItem | null>(null);
 
   // Stati form di modifica studio
   const [editName, setEditName] = useState("");
@@ -199,6 +220,13 @@ export function CentraleOperativaClient({
   const [editIsActive, setEditIsActive] = useState(true);
   const [editMaxBrokers, setEditMaxBrokers] = useState(5);
   const [editSecretaryEmail, setEditSecretaryEmail] = useState("");
+  const [editTrialDays, setEditTrialDays] = useState(0);
+  const [editSetupFeeEur, setEditSetupFeeEur] = useState(2000);
+  const [editMonthlyFeeEur, setEditMonthlyFeeEur] = useState(300);
+  const [editPaymentMethodMode, setEditPaymentMethodMode] =
+    useState<StudioBillingPaymentMethodMode>("sepa_only");
+  const [editBillingStatus, setEditBillingStatus] =
+    useState<StudioBillingStatus>("trialing");
   const [editOfficeFolder, setEditOfficeFolder] = useState("");
   const [editSingleTplText, setEditSingleTplText] = useState("");
   const [editCoupleTplText, setEditCoupleTplText] = useState("");
@@ -228,6 +256,19 @@ export function CentraleOperativaClient({
   const totalBrokers = studios.reduce((acc, s) => acc + s.brokerCount, 0);
   const totalApps = studios.reduce((acc, s) => acc + s.applicationCount, 0);
   const totalRogitate = studios.reduce((acc, s) => acc + s.rogitateCount, 0);
+  const activeMrrCents = studios.reduce((acc, s) => {
+    if (
+      s.billing.status === "active" ||
+      s.billing.status === "sepa_processing"
+    ) {
+      return acc + s.billing.monthlyFeeCents;
+    }
+    return acc;
+  }, 0);
+  const paidStudiosCount = studios.filter(
+    (s) =>
+      s.billing.status === "active" || s.billing.status === "sepa_processing",
+  ).length;
 
   function inviteLinkForCode(code: string): string {
     const origin =
@@ -252,6 +293,11 @@ export function CentraleOperativaClient({
     setEditIsActive(studio.isActive);
     setEditMaxBrokers(studio.maxBrokers);
     setEditSecretaryEmail(studio.secretaryEmail);
+    setEditTrialDays(studio.billing.trialDays);
+    setEditSetupFeeEur(studio.billing.setupFeeEur);
+    setEditMonthlyFeeEur(studio.billing.monthlyFeeEur);
+    setEditPaymentMethodMode(studio.billing.paymentMethodMode);
+    setEditBillingStatus(studio.billing.status);
     setEditOfficeFolder(resolveStudioOfficeFolderName(cfg, isDefaultEuro));
     setEditSingleTplText(
       (cfg.singleSubfoldersTemplate && cfg.singleSubfoldersTemplate.length > 0
@@ -306,6 +352,10 @@ export function CentraleOperativaClient({
         city: newCity,
         maxBrokers: newMaxBrokers,
         secretaryEmail: newSecretaryEmail,
+        trialDays: newTrialDays,
+        setupFeeEur: newSetupFeeEur,
+        monthlyFeeEur: newMonthlyFeeEur,
+        billingPaymentMethodMode: newPaymentMethodMode,
         officeFolderName: newOfficeFolder,
         singleSubfolders: parseLines(newSingleTplText),
         coupleSubfolders: parseLines(newCoupleTplText),
@@ -381,6 +431,11 @@ export function CentraleOperativaClient({
         isActive: editIsActive,
         maxBrokers: editMaxBrokers,
         secretaryEmail: editSecretaryEmail,
+        trialDays: editTrialDays,
+        setupFeeEur: editSetupFeeEur,
+        monthlyFeeEur: editMonthlyFeeEur,
+        billingPaymentMethodMode: editPaymentMethodMode,
+        billingStatus: editBillingStatus,
         officeFolderName: editOfficeFolder,
         singleSubfolders: parseLines(editSingleTplText),
         coupleSubfolders: parseLines(editCoupleTplText),
@@ -395,6 +450,26 @@ export function CentraleOperativaClient({
         return;
       }
       toast.success(`Configurazione "${editName}" salvata!`);
+      router.refresh();
+    });
+  }
+
+  function handleConfirmDeleteStudio() {
+    if (!studioToDelete) return;
+    const target = studioToDelete;
+    startTransition(async () => {
+      const res = await deleteStudioFromCentraleAction({
+        studioId: target.id,
+      });
+      if ("error" in res) {
+        toast.error(res.error);
+        return;
+      }
+      if (editingStudioId === target.id) {
+        setEditingStudioId(null);
+      }
+      setStudioToDelete(null);
+      toast.success(`Studio "${res.deletedName}" eliminato definitivamente.`);
       router.refresh();
     });
   }
@@ -458,8 +533,8 @@ export function CentraleOperativaClient({
         </div>
       </div>
 
-      {/* KPI globali */}
-      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-4">
+      {/* KPI globali + MRR Stripe */}
+      <div className="grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-5">
         <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs sm:p-4">
           <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:text-xs">
             Studi Attivi
@@ -468,6 +543,30 @@ export function CentraleOperativaClient({
             {activeStudiosCount}{" "}
             <span className="text-xs font-medium text-slate-500 sm:text-sm">
               / {totalStudios}
+            </span>
+          </p>
+        </div>
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5 shadow-xs sm:p-4">
+          <div className="flex items-center justify-between gap-1">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-800 sm:text-xs">
+              MRR Attivo ({paidStudiosCount} paganti)
+            </p>
+            <span
+              className={cn(
+                "h-2 w-2 rounded-full",
+                stripeConfigured ? "bg-emerald-500" : "bg-amber-400",
+              )}
+              title={
+                stripeConfigured
+                  ? "Stripe collegato"
+                  : "STRIPE_SECRET_KEY da inserire su Vercel"
+              }
+            />
+          </div>
+          <p className="mt-1 text-lg font-extrabold text-emerald-900 sm:text-2xl">
+            {formatEurFromCents(activeMrrCents)}
+            <span className="text-xs font-medium text-emerald-700">
+              /mese
             </span>
           </p>
         </div>
@@ -487,7 +586,7 @@ export function CentraleOperativaClient({
             {totalApps}
           </p>
         </div>
-        <div className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs sm:p-4">
+        <div className="col-span-2 rounded-xl border border-slate-200 bg-white p-3.5 shadow-xs sm:p-4 lg:col-span-1">
           <p className="text-[10px] font-semibold uppercase tracking-wide text-slate-500 sm:text-xs">
             Pratiche Rogitate
           </p>
@@ -655,6 +754,92 @@ export function CentraleOperativaClient({
                 placeholder="segreteria@studio.it"
                 className="h-10"
               />
+            </div>
+          </div>
+
+          {/* Piano Economico Dinamico Stripe & Giorni di Prova */}
+          <div className="space-y-3 rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase text-emerald-900">
+                <CreditCard className="h-4 w-4 text-emerald-600" />
+                Prezzi Dinamici Stripe &amp; Giorni di Prova Studio
+              </div>
+              <span className="text-[11px] font-medium text-emerald-800">
+                Setup addebitato subito (1° mese incluso) · Canone mensile dal
+                2° mese (dopo 30 gg)
+              </span>
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-800">
+                  Giorni di prova (0 = paga subito)
+                </Label>
+                <Input
+                  type="number"
+                  min={0}
+                  max={365}
+                  value={newTrialDays}
+                  onChange={(e) =>
+                    setNewTrialDays(Math.max(0, Number(e.target.value) || 0))
+                  }
+                  className="h-9 bg-white"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-800">
+                  Costo Setup (€ · 1° mese incluso)
+                </Label>
+                <Input
+                  type="number"
+                  min={0}
+                  step={50}
+                  value={newSetupFeeEur}
+                  onChange={(e) =>
+                    setNewSetupFeeEur(Math.max(0, Number(e.target.value) || 0))
+                  }
+                  className="h-9 bg-white"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-800">
+                  Canone Mensile dal 2° mese (€/mese)
+                </Label>
+                <Input
+                  type="number"
+                  min={0}
+                  step={10}
+                  value={newMonthlyFeeEur}
+                  onChange={(e) =>
+                    setNewMonthlyFeeEur(
+                      Math.max(0, Number(e.target.value) || 0),
+                    )
+                  }
+                  className="h-9 bg-white"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-slate-800">
+                  Metodo Pagamento Stripe
+                </Label>
+                <select
+                  value={newPaymentMethodMode}
+                  onChange={(e) =>
+                    setNewPaymentMethodMode(
+                      e.target.value === "sepa_and_card"
+                        ? "sepa_and_card"
+                        : "sepa_only",
+                    )
+                  }
+                  className="h-9 w-full rounded-md border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800"
+                >
+                  <option value="sepa_only">
+                    Solo Addebito SEPA / IBAN (~5€ comm.)
+                  </option>
+                  <option value="sepa_and_card">
+                    Addebito SEPA (IBAN) + Carta
+                  </option>
+                </select>
+              </div>
             </div>
           </div>
 
@@ -948,6 +1133,23 @@ export function CentraleOperativaClient({
                     >
                       {studio.isActive ? "Attivo" : "Sospeso"}
                     </span>
+                    <span
+                      className={cn(
+                        "inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-bold",
+                        studio.billing.badgeTone === "emerald"
+                          ? "border-emerald-300 bg-emerald-50 text-emerald-800"
+                          : studio.billing.badgeTone === "indigo"
+                            ? "border-indigo-300 bg-indigo-50 text-indigo-800"
+                            : studio.billing.badgeTone === "red"
+                              ? "border-red-300 bg-red-50 text-red-800"
+                              : studio.billing.badgeTone === "slate"
+                                ? "border-slate-200 bg-slate-100 text-slate-700"
+                                : "border-amber-300 bg-amber-50 text-amber-900",
+                      )}
+                    >
+                      <CreditCard className="h-3 w-3" />
+                      {studio.billing.badgeLabel}
+                    </span>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-4 text-xs text-slate-600">
@@ -971,6 +1173,20 @@ export function CentraleOperativaClient({
                           studio.customBankNames.length || seedBanks.length}
                       </strong>
                     </span>
+                    {studio.billing.status !== "exempt" ? (
+                      <span className="flex items-center gap-1 font-medium text-slate-700">
+                        <CreditCard className="h-3.5 w-3.5 text-emerald-600" />
+                        Setup:{" "}
+                        <strong>
+                          {formatEurFromCents(studio.billing.setupFeeCents)}
+                        </strong>{" "}
+                        · Mensile:{" "}
+                        <strong>
+                          {formatEurFromCents(studio.billing.monthlyFeeCents)}
+                          /mese
+                        </strong>
+                      </span>
+                    ) : null}
                   </div>
                 </div>
 
@@ -990,6 +1206,19 @@ export function CentraleOperativaClient({
                     >
                       <Copy className="h-3.5 w-3.5" />
                       Copia Link Invito
+                    </Button>
+                  ) : null}
+
+                  {!isDefaultEuro ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => openStudioEditor(studio, "general")}
+                      className="h-9 gap-1.5 rounded-lg border-emerald-200 bg-emerald-50/40 text-xs font-semibold text-emerald-900 hover:bg-emerald-100"
+                    >
+                      <CreditCard className="h-3.5 w-3.5 text-emerald-700" />
+                      Prezzi &amp; Prova
                     </Button>
                   ) : null}
 
@@ -1018,6 +1247,21 @@ export function CentraleOperativaClient({
                     <LogIn className="h-3.5 w-3.5" />
                     Entra nello Studio
                   </Button>
+
+                  {!isDefaultEuro ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      disabled={pending}
+                      onClick={() => setStudioToDelete(studio)}
+                      title={`Elimina definitivamente lo studio ${studio.name}`}
+                      className="h-9 gap-1 rounded-lg border-red-200 px-2.5 text-xs font-semibold text-red-600 hover:bg-red-50 hover:text-red-700"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Elimina
+                    </Button>
+                  ) : null}
                 </div>
               </div>
 
@@ -1031,7 +1275,7 @@ export function CentraleOperativaClient({
                         ["folders", "Sottocartelle", FolderTree],
                         ["docs", "Documenti Checklist", CheckSquare],
                         ["banks", "Banche Studio", Landmark],
-                        ["general", "Piano & Impostazioni", Settings2],
+                        ["general", "Piano, Billing & Prova", CreditCard],
                       ] as const
                     ).map(([tabKey, tabLabel, Icon]) => (
                       <button
@@ -1624,62 +1868,292 @@ export function CentraleOperativaClient({
                     </div>
                   ) : null}
 
-                  {/* TAB 5: PIANO & IMPOSTAZIONI STUDIO */}
+                  {/* TAB 5: PIANO, BILLING STRIPE & IMPOSTAZIONI STUDIO */}
                   {activeTab === "general" ? (
-                    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                      <div className="space-y-1.5">
-                        <Label className="text-xs font-bold">Nome Studio</Label>
-                        <Input
-                          value={editName}
-                          onChange={(e) => setEditName(e.target.value)}
-                          className="h-10"
-                        />
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label className="text-xs font-bold">Città</Label>
-                        <Input
-                          value={editCity}
-                          onChange={(e) => setEditCity(e.target.value)}
-                          className="h-10"
-                        />
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label className="text-xs font-bold">
-                          Limite Massimo Broker
-                        </Label>
-                        <Input
-                          type="number"
-                          min={1}
-                          max={500}
-                          value={editMaxBrokers}
-                          onChange={(e) =>
-                            setEditMaxBrokers(Number(e.target.value) || 5)
-                          }
-                          className="h-10"
-                        />
-                      </div>
-                      <div className="space-y-1.5">
-                        <Label className="text-xs font-bold">
-                          Email Segreteria Studio
-                        </Label>
-                        <Input
-                          type="email"
-                          value={editSecretaryEmail}
-                          onChange={(e) => setEditSecretaryEmail(e.target.value)}
-                          className="h-10"
-                        />
-                      </div>
-                      {!isDefaultEuro ? (
-                        <label className="flex items-center gap-2 text-xs font-bold text-slate-700 sm:col-span-2">
-                          <input
-                            type="checkbox"
-                            checked={editIsActive}
-                            onChange={(e) => setEditIsActive(e.target.checked)}
-                            className="h-4 w-4 accent-primary-600"
+                    <div className="space-y-5">
+                      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                        <div className="space-y-1.5">
+                          <Label className="text-xs font-bold">Nome Studio</Label>
+                          <Input
+                            value={editName}
+                            onChange={(e) => setEditName(e.target.value)}
+                            className="h-10"
                           />
-                          Studio attivo (se disattivo, gli utenti dello studio non
-                          possono accedere)
-                        </label>
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label className="text-xs font-bold">Città</Label>
+                          <Input
+                            value={editCity}
+                            onChange={(e) => setEditCity(e.target.value)}
+                            className="h-10"
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label className="text-xs font-bold">
+                            Limite Massimo Broker
+                          </Label>
+                          <Input
+                            type="number"
+                            min={1}
+                            max={500}
+                            value={editMaxBrokers}
+                            onChange={(e) =>
+                              setEditMaxBrokers(Number(e.target.value) || 5)
+                            }
+                            className="h-10"
+                          />
+                        </div>
+                        <div className="space-y-1.5">
+                          <Label className="text-xs font-bold">
+                            Email Segreteria Studio
+                          </Label>
+                          <Input
+                            type="email"
+                            value={editSecretaryEmail}
+                            onChange={(e) =>
+                              setEditSecretaryEmail(e.target.value)
+                            }
+                            className="h-10"
+                          />
+                        </div>
+                      </div>
+
+                      {!isDefaultEuro ? (
+                        <div className="space-y-4 rounded-xl border border-emerald-200 bg-emerald-50/40 p-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="flex items-center gap-2 text-xs font-bold uppercase text-emerald-950">
+                              <CreditCard className="h-4 w-4 text-emerald-600" />
+                              Prezzi Dinamici Stripe, Giorni di Prova &amp; Stato
+                              Abbonamento
+                            </p>
+                            {editingStudio.billing.stripeCustomerId ? (
+                              <code className="rounded bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-600">
+                                Stripe: {editingStudio.billing.stripeCustomerId}
+                              </code>
+                            ) : null}
+                          </div>
+
+                          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                            <div className="space-y-1.5">
+                              <Label className="text-xs font-bold text-slate-800">
+                                Giorni totali di prova (0 = termina ora)
+                              </Label>
+                              <Input
+                                type="number"
+                                min={0}
+                                max={365}
+                                value={editTrialDays}
+                                onChange={(e) =>
+                                  setEditTrialDays(
+                                    Math.max(
+                                      0,
+                                      Math.round(Number(e.target.value) || 0),
+                                    ),
+                                  )
+                                }
+                                className="h-9 bg-white"
+                              />
+                              <div className="flex flex-wrap gap-1 pt-0.5">
+                                <button
+                                  type="button"
+                                  onClick={() => setEditTrialDays(0)}
+                                  className="rounded border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-900 hover:bg-amber-100"
+                                >
+                                  0 gg (Termina ora)
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditTrialDays(7)}
+                                  className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-100"
+                                >
+                                  7 gg
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setEditTrialDays((d) => Math.max(0, d + 1))
+                                  }
+                                  className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-100"
+                                >
+                                  +1 gg
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setEditTrialDays((d) => Math.max(0, d + 7))
+                                  }
+                                  className="rounded border border-slate-200 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-100"
+                                >
+                                  +7 gg
+                                </button>
+                              </div>
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <Label className="text-xs font-bold text-slate-800">
+                                Setup Iniziale (€ · 1° mese incluso)
+                              </Label>
+                              <Input
+                                type="number"
+                                min={0}
+                                step={50}
+                                value={editSetupFeeEur}
+                                onChange={(e) =>
+                                  setEditSetupFeeEur(
+                                    Math.max(0, Number(e.target.value) || 0),
+                                  )
+                                }
+                                className="h-9 bg-white"
+                              />
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <Label className="text-xs font-bold text-slate-800">
+                                Canone Mensile dal 2° mese (€/mese)
+                              </Label>
+                              <Input
+                                type="number"
+                                min={0}
+                                step={10}
+                                value={editMonthlyFeeEur}
+                                onChange={(e) =>
+                                  setEditMonthlyFeeEur(
+                                    Math.max(0, Number(e.target.value) || 0),
+                                  )
+                                }
+                                className="h-9 bg-white"
+                              />
+                            </div>
+
+                            <div className="space-y-1.5">
+                              <Label className="text-xs font-bold text-slate-800">
+                                Metodo Pagamento Checkout
+                              </Label>
+                              <select
+                                value={editPaymentMethodMode}
+                                onChange={(e) =>
+                                  setEditPaymentMethodMode(
+                                    e.target.value === "sepa_and_card"
+                                      ? "sepa_and_card"
+                                      : "sepa_only",
+                                  )
+                                }
+                                className="h-9 w-full rounded-md border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-800"
+                              >
+                                <option value="sepa_only">
+                                  Solo Addebito SEPA / IBAN (~5€ comm.)
+                                </option>
+                                <option value="sepa_and_card">
+                                  Addebito SEPA (IBAN) + Carta
+                                </option>
+                              </select>
+                            </div>
+                          </div>
+
+                          {/* Calcolo live senza reset di trialStartedAt + stato manuale */}
+                          {(() => {
+                            const startMs = new Date(
+                              editingStudio.billing.trialStartedAtIso,
+                            ).getTime();
+                            const endMs =
+                              startMs + Math.max(0, editTrialDays) * 86_400_000;
+                            const nowMs = Date.now();
+                            const previewRemaining =
+                              editTrialDays > 0 && nowMs < endMs
+                                ? Math.max(
+                                    0,
+                                    Math.ceil((endMs - nowMs) / 86_400_000),
+                                  )
+                                : 0;
+
+                            return (
+                              <div className="grid gap-3 border-t border-emerald-200/70 pt-3 sm:grid-cols-2 sm:items-center">
+                                <p className="text-xs text-slate-700">
+                                  Trascorsi dalla creazione:{" "}
+                                  <strong>
+                                    {editingStudio.billing.elapsedTrialDays} gg
+                                  </strong>{" "}
+                                  (mai resettati) · Rimangono:{" "}
+                                  <strong
+                                    className={
+                                      previewRemaining > 0
+                                        ? "text-indigo-700"
+                                        : "text-amber-800"
+                                    }
+                                  >
+                                    {previewRemaining} gg
+                                  </strong>
+                                  {previewRemaining === 0
+                                    ? " (vede subito il bottone di pagamento in Impostazioni)"
+                                    : ""}
+                                </p>
+
+                                <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+                                  <Label className="text-xs font-bold text-slate-700">
+                                    Stato Billing:
+                                  </Label>
+                                  <select
+                                    value={editBillingStatus}
+                                    onChange={(e) =>
+                                      setEditBillingStatus(
+                                        e.target.value as StudioBillingStatus,
+                                      )
+                                    }
+                                    className="h-9 rounded-md border border-slate-200 bg-white px-2.5 text-xs font-bold text-slate-800"
+                                  >
+                                    <option value="trialing">
+                                      In prova / Da pagare su Stripe
+                                    </option>
+                                    <option value="active">
+                                      Pagato · Attivo
+                                    </option>
+                                    <option value="sepa_processing">
+                                      SEPA firmato · In incasso
+                                    </option>
+                                    <option value="past_due">
+                                      Pagamento in ritardo (Giallo)
+                                    </option>
+                                    <option value="canceled">
+                                      Disdetto / Bloccato (Rosso)
+                                    </option>
+                                    <option value="exempt">
+                                      Esente / Uso interno
+                                    </option>
+                                  </select>
+                                </div>
+                              </div>
+                            );
+                          })()}
+                        </div>
+                      ) : null}
+
+                      {!isDefaultEuro ? (
+                        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                          <label className="flex items-center gap-2 text-xs font-bold text-slate-700">
+                            <input
+                              type="checkbox"
+                              checked={editIsActive}
+                              onChange={(e) =>
+                                setEditIsActive(e.target.checked)
+                              }
+                              className="h-4 w-4 accent-primary-600"
+                            />
+                            Login studio abilitato (togli la spunta per bloccare
+                            anche il login allo studio)
+                          </label>
+
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={pending}
+                            onClick={() => setStudioToDelete(editingStudio)}
+                            className="h-8 gap-1.5 border-red-200 text-xs font-semibold text-red-600 hover:bg-red-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Elimina definitivamente lo studio
+                          </Button>
+                        </div>
                       ) : null}
                     </div>
                   ) : null}
@@ -1703,6 +2177,29 @@ export function CentraleOperativaClient({
           );
         })}
       </div>
+
+      {/* Modale conferma eliminazione definitiva studio */}
+      <ConfirmDialog
+        open={Boolean(studioToDelete)}
+        onOpenChange={(open) => {
+          if (!open) setStudioToDelete(null);
+        }}
+        title={
+          studioToDelete
+            ? `Eliminare definitivamente "${studioToDelete.name}"?`
+            : "Eliminare lo studio?"
+        }
+        description={
+          studioToDelete
+            ? `Verranno rimossi definitivamente lo studio "${studioToDelete.name}", i suoi ${studioToDelete.users.length} account utente, le ${studioToDelete.applicationCount} pratiche con i relativi file su storage e l'eventuale abbonamento Stripe collegato. Lo studio storico Euroansa Inzago non viene mai toccato.`
+            : ""
+        }
+        confirmLabel={pending ? "Eliminazione..." : "Sì, elimina studio"}
+        cancelLabel="Annulla"
+        destructive
+        pending={pending}
+        onConfirm={handleConfirmDeleteStudio}
+      />
     </div>
   );
 }

@@ -194,6 +194,17 @@ export type ExtractedDocumentData = {
   alsoCovers?: DocumentType[] | null;
 };
 
+export type StudioBillingStatus =
+  | "exempt"
+  | "trialing"
+  | "sepa_processing"
+  | "active"
+  | "past_due"
+  | "unpaid"
+  | "canceled";
+
+export type StudioBillingPaymentMethodMode = "sepa_only" | "sepa_and_card";
+
 export const studios = pgTable("studios", {
   id: uuid("id").defaultRandom().primaryKey(),
   name: varchar("name", { length: 255 }).notNull(),
@@ -202,6 +213,33 @@ export const studios = pgTable("studios", {
   isActive: boolean("is_active").notNull().default(true),
   maxBrokers: integer("max_brokers").notNull().default(5),
   config: jsonb("config").$type<StudioCustomConfig>().notNull().default({}),
+  /** Timestamp fisso di inizio prova (non si resetta mai cambiando trialDays) */
+  trialStartedAt: timestamp("trial_started_at", { withTimezone: true })
+    .defaultNow()
+    .notNull(),
+  /** Giorni totali di prova concessi (0 = prova disattivata / autoterminata subito) */
+  trialDays: integer("trial_days").notNull().default(0),
+  /** Costo di setup iniziale una tantum in centesimi di euro (1° mese incluso se > 0) */
+  setupFeeCents: integer("setup_fee_cents").notNull().default(200000),
+  /** Canone mensile ricorrente in centesimi di euro (parte 30 giorni dopo il setup) */
+  monthlyFeeCents: integer("monthly_fee_cents").notNull().default(30000),
+  /** Metodo pagamento Stripe Checkout: 'sepa_only' (solo IBAN SEPA) | 'sepa_and_card' */
+  billingPaymentMethodMode: varchar("billing_payment_method_mode", {
+    length: 32,
+  })
+    .notNull()
+    .default("sepa_only"),
+  /** Stato abbonamento: exempt | trialing | sepa_processing | active | past_due | unpaid | canceled */
+  billingStatus: varchar("billing_status", { length: 32 })
+    .notNull()
+    .default("trialing"),
+  stripeCustomerId: varchar("stripe_customer_id", { length: 120 }),
+  stripeSubscriptionId: varchar("stripe_subscription_id", { length: 120 }),
+  billingPaidAt: timestamp("billing_paid_at", { withTimezone: true }),
+  billingCurrentPeriodEnd: timestamp("billing_current_period_end", {
+    withTimezone: true,
+  }),
+  cancelAtPeriodEnd: boolean("cancel_at_period_end").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 });
