@@ -549,7 +549,7 @@ export function CentraleOperativaClient({
         <div className="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5 shadow-xs sm:p-4">
           <div className="flex items-center justify-between gap-1">
             <p className="text-[10px] font-semibold uppercase tracking-wide text-emerald-800 sm:text-xs">
-              MRR Attivo ({paidStudiosCount} paganti)
+              MRR Netto ({paidStudiosCount} paganti)
             </p>
             <span
               className={cn(
@@ -566,7 +566,7 @@ export function CentraleOperativaClient({
           <p className="mt-1 text-lg font-extrabold text-emerald-900 sm:text-2xl">
             {formatEurFromCents(activeMrrCents)}
             <span className="text-xs font-medium text-emerald-700">
-              /mese
+              /mese + IVA
             </span>
           </p>
         </div>
@@ -762,11 +762,12 @@ export function CentraleOperativaClient({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2 text-xs font-bold uppercase text-emerald-900">
                 <CreditCard className="h-4 w-4 text-emerald-600" />
-                Prezzi Dinamici Stripe &amp; Giorni di Prova Studio
+                Prezzi Dinamici Stripe (Netti + IVA 22% Auto) &amp; Giorni di
+                Prova
               </div>
               <span className="text-[11px] font-medium text-emerald-800">
-                Setup addebitato subito (1° mese incluso) · Canone mensile dal
-                2° mese (dopo 30 gg)
+                Inserisci prezzi netti: Stripe aggiunge +22% IVA al Checkout a 0€
+                di commissioni extra
               </span>
             </div>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -787,7 +788,7 @@ export function CentraleOperativaClient({
               </div>
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold text-slate-800">
-                  Costo Setup (€ · 1° mese incluso)
+                  Setup Netto (€ + IVA · 1° mese incl.)
                 </Label>
                 <Input
                   type="number"
@@ -802,7 +803,7 @@ export function CentraleOperativaClient({
               </div>
               <div className="space-y-1.5">
                 <Label className="text-xs font-semibold text-slate-800">
-                  Canone Mensile dal 2° mese (€/mese)
+                  Canone Netto dal 2° mese (€/mese + IVA)
                 </Label>
                 <Input
                   type="number"
@@ -1178,12 +1179,13 @@ export function CentraleOperativaClient({
                         <CreditCard className="h-3.5 w-3.5 text-emerald-600" />
                         Setup:{" "}
                         <strong>
-                          {formatEurFromCents(studio.billing.setupFeeCents)}
+                          {formatEurFromCents(studio.billing.setupFeeCents)} +
+                          IVA
                         </strong>{" "}
                         · Mensile:{" "}
                         <strong>
                           {formatEurFromCents(studio.billing.monthlyFeeCents)}
-                          /mese
+                          /mese + IVA
                         </strong>
                       </span>
                     ) : null}
@@ -1923,8 +1925,8 @@ export function CentraleOperativaClient({
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <p className="flex items-center gap-2 text-xs font-bold uppercase text-emerald-950">
                               <CreditCard className="h-4 w-4 text-emerald-600" />
-                              Prezzi Dinamici Stripe, Giorni di Prova &amp; Stato
-                              Abbonamento
+                              Prezzi Dinamici Stripe (Netti + IVA 22% Auto) &amp;
+                              Stato Abbonamento
                             </p>
                             {editingStudio.billing.stripeCustomerId ? (
                               <code className="rounded bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-600">
@@ -1991,7 +1993,7 @@ export function CentraleOperativaClient({
 
                             <div className="space-y-1.5">
                               <Label className="text-xs font-bold text-slate-800">
-                                Setup Iniziale (€ · 1° mese incluso)
+                                Setup Netto (€ + IVA · 1° mese incl.)
                               </Label>
                               <Input
                                 type="number"
@@ -2009,7 +2011,7 @@ export function CentraleOperativaClient({
 
                             <div className="space-y-1.5">
                               <Label className="text-xs font-bold text-slate-800">
-                                Canone Mensile dal 2° mese (€/mese)
+                                Canone Netto dal 2° mese (€/mese + IVA)
                               </Label>
                               <Input
                                 type="number"

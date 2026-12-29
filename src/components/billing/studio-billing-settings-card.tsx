@@ -154,7 +154,7 @@ export function StudioBillingSettingsCard({
         </span>
       </div>
 
-      {/* Riepilogo economico personalizzato dello studio */}
+      {/* Riepilogo economico personalizzato dello studio (importi B2B netti + IVA 22% calcolata al Checkout) */}
       <div className="mt-4 grid gap-2.5 rounded-xl border border-slate-200/90 bg-slate-50/80 p-3.5 sm:grid-cols-2">
         {billing.setupFeeCents > 0 ? (
           <div>
@@ -164,7 +164,7 @@ export function StudioBillingSettingsCard({
             <p className="mt-0.5 text-base font-extrabold text-slate-900 sm:text-lg">
               {formatEurFromCents(billing.setupFeeCents)}{" "}
               <span className="text-xs font-medium text-slate-500">
-                una tantum
+                + IVA · una tantum
               </span>
             </p>
           </div>
@@ -179,7 +179,9 @@ export function StudioBillingSettingsCard({
             </p>
             <p className="mt-0.5 text-base font-extrabold text-slate-900 sm:text-lg">
               {formatEurFromCents(billing.monthlyFeeCents)}{" "}
-              <span className="text-xs font-medium text-slate-500">/ mese</span>
+              <span className="text-xs font-medium text-slate-500">
+                / mese + IVA
+              </span>
             </p>
           </div>
         ) : null}
@@ -195,7 +197,10 @@ export function StudioBillingSettingsCard({
               {billing.paymentMethodMode === "sepa_only"
                 ? "Addebito Diretto SEPA tramite IBAN aziendale"
                 : "Addebito SEPA (IBAN) o Carta aziendale"}
-            </strong>
+            </strong>{" "}
+            <span className="text-slate-500">
+              (IVA 22% calcolata in automatico su Stripe)
+            </span>
           </span>
         </p>
 
@@ -256,8 +261,8 @@ export function StudioBillingSettingsCard({
               <CreditCard className="h-4 w-4" />
             )}
             {billing.setupFeeCents > 0
-              ? `Attiva ora (${formatEurFromCents(billing.setupFeeCents)} · 1° mese incluso)`
-              : `Attiva abbonamento (${formatEurFromCents(billing.monthlyFeeCents)}/mese)`}
+              ? `Attiva ora (${formatEurFromCents(billing.setupFeeCents)} + IVA · 1° mese incluso)`
+              : `Attiva abbonamento (${formatEurFromCents(billing.monthlyFeeCents)}/mese + IVA)`}
           </Button>
         ) : null}
       </div>

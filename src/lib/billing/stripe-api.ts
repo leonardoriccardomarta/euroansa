@@ -97,6 +97,71 @@ export interface StripeSubscriptionObject {
   };
 }
 
+export interface StripeTaxRateObject {
+  id: string;
+  active: boolean;
+  display_name: string;
+  percentage: number;
+  inclusive: boolean;
+  country?: string | null;
+}
+
+const cachedVatTaxRateByMode = new Map<string, string>();
+
+/**
+ * Restituisce (o crea automaticamente al primo utilizzo, a costo 0 € senza il +0,5% di Stripe Tax)
+ * l'aliquota fiscale fissa Stripe "IVA 22%" esclusa (`inclusive: false`), separata tra Test e Live mode.
+ */
+async function getOrCreateItalianVat22TaxRateId(): Promise<string> {
+  const envOverride = process.env.STRIPE_ITALIAN_VAT_TAX_RATE_ID?.trim();
+  if (envOverride) {
+    return envOverride;
+  }
+
+  const secretKey = getStripeSecretKey();
+  const modeCacheKey = secretKey.startsWith("sk_live_") ? "live" : "test";
+  const cached = cachedVatTaxRateByMode.get(modeCacheKey);
+  if (cached) {
+    return cached;
+  }
+
+  const existingList = await stripeRequest<{ data?: StripeTaxRateObject[] }>(
+    "/tax_rates?active=true&limit=100",
+    "GET",
+  );
+
+  const match = (existingList.data ?? []).find(
+    (rate) =>
+      rate.active &&
+      !rate.inclusive &&
+      Math.abs(Number(rate.percentage) - 22) < 0.001 &&
+      (rate.country === "IT" ||
+        rate.display_name.trim().toUpperCase() === "IVA"),
+  );
+
+  if (match?.id) {
+    cachedVatTaxRateByMode.set(modeCacheKey, match.id);
+    return match.id;
+  }
+
+  const createForm = new URLSearchParams();
+  createForm.set("display_name", "IVA");
+  createForm.set("description", "IVA 22%");
+  createForm.set("percentage", "22");
+  createForm.set("inclusive", "false");
+  createForm.set("country", "IT");
+  createForm.set("jurisdiction", "IT");
+
+  const created = await stripeRequest<StripeTaxRateObject>(
+    "/tax_rates",
+    "POST",
+    createForm,
+  );
+
+  cachedVatTaxRateByMode.set(modeCacheKey, created.id);
+  return created.id;
+}
+
 export async function createOrEnsureStripeCustomer(params: {
   existingCustomerId?: string | null;
   studioId: string;
@@ -134,15 +199,16 @@ export async function createOrEnsureStripeCustomer(params: {
 }
 
 /**
- * Crea la sessione Stripe Checkout dinamica per lo studio:
+ * Crea la sessione Stripe Checkout dinamica per lo studio (importi netti B2B + IVA 22% calcolata
+ * automaticamente da Stripe tramite Tax Rate gratuita senza lo 0,5% extra di Stripe Tax):
  * - Se `setupFeeCents > 0` e `monthlyFeeCents > 0`:
- *   1) Addebita SUBITO il Setup una tantum ("Setup e Attivazione Prontopratica — 1° mese incluso")
- *   2) Crea l'abbonamento mensile ricorrente che parte esattamente 30 giorni dopo il pagamento
+ *   1) Addebita SUBITO il Setup una tantum + IVA 22% ("Setup e Attivazione Prontopratica — 1° mese incluso")
+ *   2) Crea l'abbonamento mensile ricorrente (+ IVA 22%) che parte esattamente 30 giorni dopo il pagamento
  *      (`subscription_data[trial_period_days] = 30`, SENZA sommare eventuali giorni residui della prova gratuita!).
  * - Se `setupFeeCents === 0` e `monthlyFeeCents > 0`:
- *   Addebita subito il 1° mese e rinnova ogni mese dalla data del pagamento.
+ *   Addebita subito il 1° mese + IVA 22% e rinnova ogni mese dalla data del pagamento.
  * - Se `setupFeeCents > 0` e `monthlyFeeCents === 0`:
- *   Pagamento unico `mode = payment`.
+ *   Pagamento unico `mode = payment` + IVA 22%.
  */
 export async function createStudioStripeCheckoutSession(params: {
   customerId: string;
@@ -162,6 +228,8 @@ export async function createStudioStripeCheckoutSession(params: {
       "Importo piano pari a 0 €: imposta il Setup o il Canone mensile in Centrale Operativa.",
     );
   }
+
+  const vatTaxRateId = await getOrCreateItalianVat22TaxRateId();
 
   const form = new URLSearchParams();
   form.set("customer", params.customerId);
@@ -199,8 +267,9 @@ export async function createStudioStripeCheckoutSession(params: {
 
     let idx = 0;
     if (setupCents > 0) {
-      // Voce 1 (addebitata subito al checkout): Setup con 1° mese incluso
+      // Voce 1 (addebitata subito al checkout): Setup netto + IVA 22% con 1° mese incluso
       form.set(`line_items[${idx}][quantity]`, "1");
+      form.set(`line_items[${idx}][tax_rates][0]`, vatTaxRateId);
       form.set(`line_items[${idx}][price_data][currency]`, "eur");
       form.set(
         `line_items[${idx}][price_data][unit_amount]`,
@@ -220,8 +289,9 @@ export async function createStudioStripeCheckoutSession(params: {
       form.set("subscription_data[trial_period_days]", "30");
     }
 
-    // Voce ricorrente mensile
+    // Voce ricorrente mensile (+ IVA 22% ad ogni rinnovo)
     form.set(`line_items[${idx}][quantity]`, "1");
+    form.set(`line_items[${idx}][tax_rates][0]`, vatTaxRateId);
     form.set(`line_items[${idx}][price_data][currency]`, "eur");
     form.set(
       `line_items[${idx}][price_data][unit_amount]`,
@@ -233,9 +303,10 @@ export async function createStudioStripeCheckoutSession(params: {
       `Abbonamento Mensile Prontopratica — ${params.studioName}`,
     );
   } else {
-    // Solo pagamento una tantum
+    // Solo pagamento una tantum (+ IVA 22%)
     form.set("mode", "payment");
     form.set("line_items[0][quantity]", "1");
+    form.set("line_items[0][tax_rates][0]", vatTaxRateId);
     form.set("line_items[0][price_data][currency]", "eur");
     form.set("line_items[0][price_data][unit_amount]", String(setupCents));
     form.set(
