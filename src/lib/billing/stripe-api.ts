@@ -239,6 +239,8 @@ export async function createStudioStripeCheckoutSession(params: {
   form.set("cancel_url", params.cancelUrl);
   form.set("billing_address_collection", "required");
   form.set("tax_id_collection[enabled]", "true");
+  // P.IVA obbligatoria (dove supportato, Italia inclusa): serve per la fattura elettronica automatica
+  form.set("tax_id_collection[required]", "if_supported");
   form.set("customer_update[name]", "auto");
   form.set("customer_update[address]", "auto");
   form.set("metadata[studio_id]", params.studioId);
