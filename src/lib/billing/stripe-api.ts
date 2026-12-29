@@ -217,6 +217,10 @@ export async function createStudioStripeCheckoutSession(params: {
   setupFeeCents: number;
   monthlyFeeCents: number;
   paymentMethodMode: StudioBillingPaymentMethodMode;
+  /** Codice Destinatario SDI (7 caratteri), vuoto se si usa la PEC */
+  sdiCode?: string;
+  /** PEC di fatturazione, vuota se si usa il Codice Destinatario */
+  pec?: string;
   successUrl: string;
   cancelUrl: string;
 }): Promise<{ id: string; url: string }> {
@@ -230,6 +234,22 @@ export async function createStudioStripeCheckoutSession(params: {
   }
 
   const vatTaxRateId = await getOrCreateItalianVat22TaxRateId();
+
+  const sdiCode = params.sdiCode?.trim().toUpperCase() || "";
+  const pec = params.pec?.trim().toLowerCase() || "";
+
+  // ProFattura legge SDI/PEC degli abbonamenti dai metadati e dai custom field fattura del cliente
+  const invoiceFieldValue = sdiCode || pec;
+  if (invoiceFieldValue) {
+    const customerForm = new URLSearchParams();
+    customerForm.set("invoice_settings[custom_fields][0][name]", "Codice SDI o PEC");
+    customerForm.set("invoice_settings[custom_fields][0][value]", invoiceFieldValue);
+    await stripeRequest<StripeCustomerObject>(
+      `/customers/${encodeURIComponent(params.customerId)}`,
+      "POST",
+      customerForm,
+    );
+  }
 
   const form = new URLSearchParams();
   form.set("customer", params.customerId);
@@ -245,15 +265,17 @@ export async function createStudioStripeCheckoutSession(params: {
   form.set("customer_update[address]", "auto");
   form.set("metadata[studio_id]", params.studioId);
 
-  // Raccolta Codice SDI / PEC per Fatture in Cloud e fatturazione elettronica italiana
-  form.set("custom_fields[0][key]", "codice_sdi_pec");
-  form.set("custom_fields[0][label][type]", "custom");
-  form.set(
-    "custom_fields[0][label][custom]",
-    "Codice Destinatario SDI o PEC Fatturazione",
-  );
-  form.set("custom_fields[0][type]", "text");
-  form.set("custom_fields[0][optional]", "false");
+  // Pagamento unico: ProFattura legge il custom field del Checkout (per gli abbonamenti no: usa i metadati)
+  if (monthlyCents <= 0) {
+    form.set("custom_fields[0][key]", "codice_sdi_pec");
+    form.set("custom_fields[0][label][type]", "custom");
+    form.set(
+      "custom_fields[0][label][custom]",
+      "Codice Destinatario SDI o PEC Fatturazione",
+    );
+    form.set("custom_fields[0][type]", "text");
+    form.set("custom_fields[0][optional]", sdiCode || pec ? "true" : "false");
+  }
 
   // Metodi di pagamento: SEPA Direct Debit (IBAN) prioritario per commissioni minime (~5€ cap)
   if (params.paymentMethodMode === "sepa_only") {
@@ -266,6 +288,8 @@ export async function createStudioStripeCheckoutSession(params: {
   if (monthlyCents > 0) {
     form.set("mode", "subscription");
     form.set("subscription_data[metadata][studio_id]", params.studioId);
+    if (sdiCode) form.set("subscription_data[metadata][codice_sdi]", sdiCode);
+    if (pec) form.set("subscription_data[metadata][pec]", pec);
 
     let idx = 0;
     if (setupCents > 0) {
@@ -307,6 +331,8 @@ export async function createStudioStripeCheckoutSession(params: {
   } else {
     // Solo pagamento una tantum (+ IVA 22%)
     form.set("mode", "payment");
+    if (sdiCode) form.set("payment_intent_data[metadata][codice_sdi]", sdiCode);
+    if (pec) form.set("payment_intent_data[metadata][pec]", pec);
     form.set("line_items[0][quantity]", "1");
     form.set("line_items[0][tax_rates][0]", vatTaxRateId);
     form.set("line_items[0][price_data][currency]", "eur");

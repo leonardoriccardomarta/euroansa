@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -17,6 +17,7 @@ import {
   startStudioStripeCheckoutAction,
 } from "@/actions/billing";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import {
   formatEurFromCents,
   type StudioBillingSnapshot,
@@ -35,6 +36,7 @@ export function StudioBillingSettingsCard({
   billingQueryState?: string;
 }) {
   const [pending, startTransition] = useTransition();
+  const [sdiOrPec, setSdiOrPec] = useState("");
 
   if (billing.status === "exempt") {
     return null;
@@ -42,7 +44,7 @@ export function StudioBillingSettingsCard({
 
   function handleStartCheckout() {
     startTransition(async () => {
-      const res = await startStudioStripeCheckoutAction();
+      const res = await startStudioStripeCheckoutAction(sdiOrPec);
       if ("error" in res) {
         toast.error(res.error);
         return;
@@ -230,6 +232,28 @@ export function StudioBillingSettingsCard({
           </p>
         ) : null}
       </div>
+
+      {billing.canStartCheckout ? (
+        <div className="mt-4 space-y-1.5">
+          <label
+            htmlFor="billing-sdi-pec"
+            className="text-xs font-semibold text-slate-800"
+          >
+            Codice Destinatario SDI o PEC di fatturazione *
+          </label>
+          <Input
+            id="billing-sdi-pec"
+            value={sdiOrPec}
+            onChange={(e) => setSdiOrPec(e.target.value)}
+            placeholder="Es. KRRH6B9 oppure studio@pec.it"
+            className="h-9 bg-white text-sm sm:h-10"
+          />
+          <p className="text-[11px] text-slate-500">
+            Serve per ricevere la fattura elettronica in automatico. La P.IVA
+            ti viene chiesta nel pagamento.
+          </p>
+        </div>
+      ) : null}
 
       <div className="mt-4 flex flex-col gap-2.5 sm:flex-row sm:items-center">
         {billing.canOpenCustomerPortal ? (

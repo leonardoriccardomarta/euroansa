@@ -24,7 +24,9 @@ function extractId(val: string | { id: string } | null | undefined): string | nu
   return val.id || null;
 }
 
-export async function startStudioStripeCheckoutAction(): Promise<
+export async function startStudioStripeCheckoutAction(
+  sdiOrPec: string,
+): Promise<
   { ok: true; url: string } | { error: string }
 > {
   try {
@@ -33,6 +35,23 @@ export async function startStudioStripeCheckoutAction(): Promise<
       return {
         error:
           "Pagamenti Stripe non ancora collegati: aggiungi STRIPE_SECRET_KEY nelle variabili d'ambiente.",
+      };
+    }
+
+    const rawInvoiceTarget = (sdiOrPec ?? "").trim();
+    let sdiCode = "";
+    let pec = "";
+    if (rawInvoiceTarget.includes("@")) {
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(rawInvoiceTarget)) {
+        return { error: "PEC di fatturazione non valida." };
+      }
+      pec = rawInvoiceTarget.toLowerCase();
+    } else if (/^[A-Za-z0-9]{7}$/.test(rawInvoiceTarget)) {
+      sdiCode = rawInvoiceTarget.toUpperCase();
+    } else {
+      return {
+        error:
+          "Inserisci il Codice Destinatario SDI (7 caratteri) oppure la PEC di fatturazione dello studio.",
       };
     }
 
@@ -72,6 +91,8 @@ export async function startStudioStripeCheckoutAction(): Promise<
       setupFeeCents: studio.setupFeeCents ?? 0,
       monthlyFeeCents: studio.monthlyFeeCents ?? 0,
       paymentMethodMode,
+      sdiCode,
+      pec,
       successUrl: `${baseUrl}/dashboard/settings?billing=success&session_id={CHECKOUT_SESSION_ID}`,
       cancelUrl: `${baseUrl}/dashboard/settings?billing=cancel`,
     });
